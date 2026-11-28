@@ -12,6 +12,7 @@ public partial class SettingsWindow
         TrayPaint.HideBars(PagePet);
         var pet = DeskPetStore.Current;
         PetBox.IsChecked = pet.Enabled;
+        PetRoam.IsChecked = pet.Roam;
         PaintPetKind(PetDraw.KindId(PetDraw.KindOf(pet.Kind)));
     }
 
@@ -69,5 +70,16 @@ public partial class SettingsWindow
         DeskPetStore.Save(pet);
         DeskPetWindow.SetEnabled(pet.Enabled);
         Note(pet.Enabled ? "Зверёк на столе." : "Зверёк спрятан.");
+    }
+
+    private void OnPetRoam(object sender, RoutedEventArgs e)
+    {
+        if (_suspend)
+            return;
+        var pet = DeskPetStore.Current;
+        pet.Roam = PetRoam.IsChecked == true;
+        DeskPetStore.Save(pet);
+        DeskPetWindow.SetRoam(pet.Roam);
+        Note(pet.Roam ? "Зверёк иногда гуляет по экрану." : "Зверёк сидит там, где его оставили.");
     }
 }

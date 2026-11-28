@@ -33,6 +33,15 @@ public sealed class DeskPetWindow : Window
     int _paceMs;
     bool _want = true;
     bool _chase;
+    bool _roam = true;
+    bool _roamOn;
+    double _roamX;
+    double _roamY;
+    double _roamWait = 8;
+    double _step;
+    double _gait;
+    double _bliss;
+    double _moodWait = 5;
     bool _down;
     bool _dragged;
     bool _over;
@@ -180,6 +189,21 @@ public sealed class DeskPetWindow : Window
             ClosePet();
     }
 
+    public static void SetRoam(bool on)
+    {
+        var pet = _live;
+        if (pet == null)
+            return;
+        pet._roam = on;
+        if (!on)
+        {
+            pet._roamOn = false;
+            pet._roamWait = 8;
+        }
+        else if (!pet._roamOn)
+            pet._roamWait = 4;
+    }
+
     public static void SetKind(string id)
     {
         var pet = _live;
@@ -208,6 +232,7 @@ public sealed class DeskPetWindow : Window
         CacheDpi();
         var saved = DeskPetStore.Current;
         _chase = saved.Chase;
+        _roam = saved.Roam;
         _kind = PetDraw.KindOf(saved.Kind);
         if (!double.IsNaN(saved.X) && !double.IsNaN(saved.Y))
         {
@@ -284,6 +309,7 @@ public sealed class DeskPetWindow : Window
     {
         double speed = _vx * _vx + _vy * _vy;
         if (_board > 0.04 || _bubbleCount > 0 || _press > 0.02 || _mouseHold > 0 || _dragged || _down || _sparkCount > 0 || _blinkLeft > 0
+            || _roamOn || _step > 0.06 || _bliss > 0.04 || _gait > 0.08
             || _kick > 0.04 || _born < 0.98 || _squash > 0.05 || _stroke > 0.05 || _happy > 0.08
             || _startle > 0.05 || _yawn > 0.05 || _dizzy > 0.05 || _shake > 0.05
             || _curious > 0.08 || _greet > 0.05 || speed > 36 || _sleep < 0.86 || _kind == 2)
@@ -314,6 +340,9 @@ public sealed class DeskPetWindow : Window
         _cursorY = cursor.Y;
 
         bool moved = false;
+        bool steering = false;
+        double dirX = nx;
+        double dirY = ny;
         if (_dragged)
         {
             double nextX = cursor.X - _grabX;
@@ -323,74 +352,108 @@ public sealed class DeskPetWindow : Window
             _y = nextY;
             _vx = 0;
             _vy = 0;
+            _roamOn = false;
             NoteSpin(cursor.X, cursor.Y, dt);
         }
-        else if (_chase)
+        else
         {
-            const double stop = 90;
-            if (dist > stop)
+            if (_chase && dist > 58)
             {
-                double want = Math.Min(320, (dist - stop) * 3.1);
-                Ease(ref _vx, nx * want, dt, 7);
-                Ease(ref _vy, ny * want, dt, 7);
+                steering = true;
+                bool run = dist > 230;
+                double want = Math.Min(run ? 370 : 142, (dist - 58) * (run ? 2.15 : 1.28));
+                Ease(ref _vx, nx * want, dt, run ? 5.6 : 3.5);
+                Ease(ref _vy, ny * want, dt, run ? 5.6 : 3.5);
             }
-            else
+            else if (_roam && _roamOn && _board < 0.1 && _sleep < 0.42)
             {
-                Ease(ref _vx, 0, dt, 9);
-                Ease(ref _vy, 0, dt, 9);
+                double rdx = _roamX - _x;
+                double rdy = _roamY - _y;
+                double rd = Math.Sqrt(rdx * rdx + rdy * rdy);
+                if (rd > 36)
+                {
+                    steering = true;
+                    dirX = rdx / rd;
+                    dirY = rdy / rd;
+                    bool run = rd > 560;
+                    double want = Math.Min(run ? 240 : 112, (rd - 24) * (run ? 0.9 : 0.72));
+                    Ease(ref _vx, dirX * want, dt, run ? 4.4 : 2.7);
+                    Ease(ref _vy, dirY * want, dt, run ? 4.4 : 2.7);
+                }
+                else
+                {
+                    _roamOn = false;
+                    _roamWait = 12 + Random.Shared.NextDouble() * 16;
+                    _squash = 0.62;
+                    _bliss = Math.Max(_bliss, 0.85);
+                    _kick = Math.Max(_kick, 0.45);
+                }
+            }
+            else if (_roam && !_chase && _board < 0.08 && _sleep < 0.35 && !_down)
+            {
+                _roamWait -= dt;
+                if (_roamWait <= 0)
+                    BeginRoam();
             }
 
-            if (Math.Abs(_vx) > 0.4 || Math.Abs(_vy) > 0.4)
+            if (!steering)
+            {
+                double brake = _chase && dist < 110 ? 8 : 3.4;
+                Ease(ref _vx, 0, dt, brake);
+                Ease(ref _vy, 0, dt, brake);
+            }
+
+            if (Math.Abs(_vx) > 0.35 || Math.Abs(_vy) > 0.35)
             {
                 _x += _vx * dt;
                 _y += _vy * dt;
                 moved = true;
             }
         }
-        else if (Math.Abs(_vx) > 0.4 || Math.Abs(_vy) > 0.4)
-        {
-            Ease(ref _vx, 0, dt, 8);
-            Ease(ref _vy, 0, dt, 8);
-            _x += _vx * dt;
-            _y += _vy * dt;
-            moved = true;
-        }
 
         if (moved)
             Clamp();
 
         double speed = Math.Sqrt(_vx * _vx + _vy * _vy);
-        if (speed > 20)
-            _run += dt * (6.2 + speed * 0.02);
+        double gaitWant = speed < 26 ? 0 : speed < 168 ? 0.36 : 1;
+        Ease(ref _gait, gaitWant, dt, 3.2);
+        Ease(ref _step, speed < 14 ? 0 : 1, dt, speed < 14 ? 4.5 : 6.5);
+        if (speed > 12)
+            _run += dt * (2.4 + _gait * 5.4 + speed * 0.011);
 
         double wantFace = _face >= 0 ? 1 : -1;
-        if (Math.Abs(_vx) > 40)
+        if (Math.Abs(_vx) > 14)
             wantFace = _vx > 0 ? 1 : -1;
-        else if (Math.Abs(dx) > 80)
+        else if (_roamOn && Math.Abs(_roamX - _x) > 48)
+            wantFace = _roamX > _x ? 1 : -1;
+        else if (Math.Abs(dx) > 70)
             wantFace = dx > 0 ? 1 : -1;
         Ease(ref _face, wantFace, dt, 14);
 
-        double lookX = Math.Clamp(dx / 160, -1, 1);
-        double lookY = Math.Clamp(dy / 160, -1, 1);
+        double eyeX = _x + (BodyOx() + 80) * _toPx;
+        double eyeY = _y + 74 * _toPx;
+        double lookX = Gaze(cursor.X - eyeX, 96);
+        double lookY = Gaze(cursor.Y - eyeY, 58);
         if (_glance > 0 && speed < 24 && !_dragged && !_over)
         {
             _glance -= dt;
-            lookX = Math.Clamp(lookX + _glanceSide * 0.9, -1, 1);
+            lookX = Math.Clamp(lookX + _glanceSide * 0.55, -1, 1);
         }
-        else if (!_chase && !_dragged && !_over && speed < 16 && _calm > 2)
+        else if (!_chase && !_dragged && !_over && !_roamOn && speed < 16 && _calm > 2)
         {
             _glanceWait -= dt;
             if (_glanceWait <= 0)
             {
-                _glance = 0.45;
+                _glance = 0.42;
                 _glanceSide = Random.Shared.Next(2) == 0 ? -1 : 1;
                 _glanceWait = 4.5 + Random.Shared.NextDouble() * 5;
             }
         }
 
-        Ease(ref _lookX, lookX * (_face >= 0 ? 1 : -1), dt, 11);
-        Ease(ref _lookY, _dragged ? 0.35 : lookY, dt, 11);
-        Ease(ref _tilt, Math.Clamp(-_vx / 900, -0.16, 0.16), dt, 6);
+        Ease(ref _lookX, lookX * (_face >= 0 ? 1 : -1), dt, 18);
+        Ease(ref _lookY, _dragged ? 0.2 : lookY, dt, 18);
+        double lean = _dragged ? 0 : Math.Clamp(-_vx / 460, -0.34, 0.34);
+        Ease(ref _tilt, lean, dt, 5);
 
         bool stroking = _over && !_down && _stroke > 0.2;
         _stroke = Math.Max(0, _stroke - dt * 1.1);
@@ -446,6 +509,35 @@ public sealed class DeskPetWindow : Window
             _yawn = 1;
             _yawnCd = 13 + Random.Shared.NextDouble() * 9;
         }
+
+        bool busy = _dragged || _chase || _roamOn || _board > 0.12 || speed > 48 || _sleep > 0.4;
+        if (!busy && _yawn < 0.08 && _bliss < 0.08)
+        {
+            _moodWait -= dt;
+            if (_moodWait <= 0)
+            {
+                int roll = Random.Shared.Next(6);
+                if (roll <= 1)
+                {
+                    _yawn = 1;
+                    _yawnCd = 8;
+                }
+                else if (roll <= 4)
+                    _bliss = 1;
+                else
+                {
+                    _bliss = 0.55;
+                    _kick = Math.Max(_kick, 0.7);
+                }
+
+                _moodWait = 7 + Random.Shared.NextDouble() * 8;
+                _calm = Math.Min(_calm, 6);
+            }
+        }
+        else if (busy)
+            _moodWait = Math.Max(_moodWait, 3.5);
+
+        _bliss = Math.Max(0, _bliss - dt * 0.4);
 
         if (_calm > 16 && _fidgetCd <= 0 && _yawn < 0.15 && _sleep < 0.5)
         {
@@ -703,6 +795,44 @@ public sealed class DeskPetWindow : Window
 
     double BodyOx() => _board > 0.02 ? PetDraw.PetX : 0;
 
+    static double Gaze(double delta, double reach)
+    {
+        double u = delta / reach;
+        if (u > 1.35)
+            u = 1.35;
+        else if (u < -1.35)
+            u = -1.35;
+        double a = Math.Abs(u);
+        double s = a > 1 ? 1 : a * (0.58 + 0.42 * a);
+        return Math.CopySign(s, u);
+    }
+
+    void BeginRoam()
+    {
+        var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)_x, (int)_y));
+        var area = screen.WorkingArea;
+        double wPx = BoxW * _toPx;
+        double hPx = BoxH * _toPx;
+        double minX = area.Left + 16;
+        double maxX = Math.Max(minX, area.Right - wPx - 16);
+        double minY = area.Top + 16;
+        double maxY = Math.Max(minY, area.Bottom - hPx - 24);
+        for (int i = 0; i < 6; i++)
+        {
+            double x = minX + Random.Shared.NextDouble() * (maxX - minX);
+            double y = minY + Random.Shared.NextDouble() * (maxY - minY);
+            double ddx = x - _x;
+            double ddy = y - _y;
+            if (i == 5 || ddx * ddx + ddy * ddy > 200 * 200)
+            {
+                _roamX = x;
+                _roamY = y;
+                _roamOn = true;
+                return;
+            }
+        }
+    }
+
     void NoteSpin(double x, double y, double dt)
     {
         double ang = Math.Atan2(y - (_y + BoxH * _toPx * 0.5), x - (_x + (BodyOx() + BoxW * 0.5) * _toPx));
@@ -807,7 +937,9 @@ public sealed class DeskPetWindow : Window
         _pose.Squash = _squash;
         _pose.Run = _run;
         _pose.Move = Math.Clamp(speed / 260, 0, 1);
-        _pose.Happy = _happy;
+        _pose.Happy = Math.Max(_happy, _bliss * 0.96);
+        _pose.Step = _step;
+        _pose.Gait = _gait;
         double rest = 1 - _sleep * 0.82;
         _pose.Wag = Math.Sin(_time * (3.4 + speed * 0.008)) * (0.78 + _happy * 0.28 + _pose.Move * 0.4 + _curious * 0.12) * rest;
         _pose.Board = _board;
@@ -914,6 +1046,8 @@ public sealed class DeskPetWindow : Window
         else
         {
             _chase = !_chase;
+            if (_chase)
+                _roamOn = false;
             _kick = 1;
             _sleep = 0;
             _calm = 0;
@@ -1076,6 +1210,8 @@ sealed class PetPose
     public double Squash;
     public double Run;
     public double Move;
+    public double Step;
+    public double Gait;
     public double Happy;
     public double Wag;
     public double Board;
@@ -1194,13 +1330,17 @@ static class PetDraw
         double cy = 146 * 0.56;
         double born = pose.Born < 0.02 ? 0.02 : pose.Born > 1.08 ? 1.08 : pose.Born;
         double squash = pose.Squash;
-        double sx = born * (1 + pose.Move * 0.07 + squash * 0.14 + pose.Startle * 0.06);
-        double sy = born * (1 - pose.Move * 0.05 - squash * 0.16 + pose.Breath * 0.025 - pose.Startle * 0.04 + pose.Yawn * 0.03);
-        double rise = pose.Lift * 14 + pose.Kick * 12 + Math.Abs(Math.Sin(pose.Run)) * pose.Move * 7 + pose.Curious * 3 + pose.Startle * 8;
+        double bounce = Math.Sin(pose.Run * 2);
+        double hop = bounce * bounce * pose.Step * (4.5 + pose.Gait * 6);
+        double plant = Math.Max(0, Math.Cos(pose.Run * 2)) * pose.Step;
+        double sway = Math.Sin(pose.Run) * pose.Step * 2.6;
+        double sx = born * (1 + pose.Move * 0.04 + squash * 0.14 + pose.Startle * 0.06 + plant * 0.045);
+        double sy = born * (1 - pose.Move * 0.02 - squash * 0.16 + pose.Breath * 0.025 - pose.Startle * 0.04 + pose.Yawn * 0.035 - plant * 0.04);
+        double rise = pose.Lift * 14 + pose.Kick * 12 + hop + pose.Curious * 3 + pose.Startle * 8;
         double wobble = Math.Sin(pose.Time * (pose.Shake > 0.05 ? 38 : 14)) * (pose.Shake * 0.22 + pose.Dizzy * 0.18);
 
         dc.PushOpacity(1 - pose.Lift * 0.65);
-        dc.DrawEllipse(Shadow, null, new Point(cx, 146 * 0.90), 26 * (1 - pose.Lift * 0.35), 7);
+        dc.DrawEllipse(Shadow, null, new Point(cx + sway * 0.25, 146 * 0.90), 26 * (1 - pose.Lift * 0.35) * (1 - hop * 0.012), 6.4 * (1 - hop * 0.028));
         dc.Pop();
 
         var sparks = pose.Sparks;
@@ -1222,7 +1362,7 @@ static class PetDraw
             face = -1.15;
 
         var coat = Looks[pose.Kind < 0 || pose.Kind > 2 ? 0 : pose.Kind];
-        dc.PushTransform(Move(0, -rise));
+        dc.PushTransform(Move(sway, -rise));
         dc.PushTransform(Spin((pose.Tilt + wobble) * 180 / Math.PI, cx, cy));
         dc.PushTransform(Zoom(sx * face, sy, cx, cy));
 
@@ -1231,7 +1371,7 @@ static class PetDraw
 
         Tail(dc, cx, cy, pose.Wag, pose.Time, coat);
 
-        double perk = pose.Curious * 12 - pose.Startle * 14;
+        double perk = pose.Curious * 12 - pose.Startle * 14 - pose.Yawn * 18 - pose.LookY * 14 + pose.Happy * 6;
         var ear = coat.RoundEar ? EarSoftShape : EarShape;
         var earIn = coat.RoundEar ? EarSoftInnerShape : EarInnerShape;
         Ear(dc, cx - 20, cy - 16, -28 + perk + Math.Sin(pose.Time * 1.6) * 3, 1, coat, ear, earIn);
@@ -1246,15 +1386,23 @@ static class PetDraw
             if (tuck > 0.02)
                 dc.PushOpacity(1 - tuck);
             double arm = pose.Lift * 10 + pose.Happy * 6 + pose.Startle * 8 + pose.Curious * 2;
-            Limb(dc, cx - 32, cy + 6 - arm, -18 - arm * 0.6, coat);
-            Limb(dc, cx + 32, cy + 6 - arm, 18 + arm * 0.6, coat);
+            double swing = Math.Sin(pose.Run) * (12 + pose.Gait * 8) * pose.Step;
+            Limb(dc, cx - 32, cy + 8 - arm, -16 - swing - arm * 0.35, coat);
+            Limb(dc, cx + 32, cy + 8 - arm, 16 + swing + arm * 0.35, coat);
 
-            double step = Math.Sin(pose.Run);
-            double hang = pose.Lift * (6 + Math.Sin(pose.Time * 9) * 2.2);
-            double footL = pose.Lift > 0.2 ? hang : Math.Max(0, step) * pose.Move * 8;
-            double footR = pose.Lift > 0.2 ? hang * 0.8 : Math.Max(0, -step) * pose.Move * 8;
-            Paw(dc, cx - 15, cy + 32 - footL, coat);
-            Paw(dc, cx + 15, cy + 32 - footR, coat);
+            double stride = Math.Sin(pose.Run) * (5 + pose.Gait * 3.5) * pose.Step;
+            double liftL = Math.Max(0, -Math.Cos(pose.Run)) * (4.2 + pose.Gait * 2.8) * pose.Step;
+            double liftR = Math.Max(0, Math.Cos(pose.Run)) * (4.2 + pose.Gait * 2.8) * pose.Step;
+            if (pose.Lift > 0.2)
+            {
+                double hang = pose.Lift * (6 + Math.Sin(pose.Time * 9) * 2.2);
+                liftL = hang;
+                liftR = hang * 0.8;
+                stride = 0;
+            }
+
+            Paw(dc, cx - 16 + stride, cy + 32 - liftL, coat);
+            Paw(dc, cx + 16 - stride, cy + 32 - liftR, coat);
             if (tuck > 0.02)
                 dc.Pop();
         }
@@ -1272,19 +1420,21 @@ static class PetDraw
             open = 0.08;
         else if (open > 1)
             open = 1;
-        double eyeScale = (1 + pose.Curious * 0.1 + pose.Startle * 0.22) * (1 - pose.Dizzy * 0.12);
-        Eye(dc, new Point(cx - 12, cy - 2), open, pose.LookX, pose.LookY, pose.Happy, eyeScale, pose.Dizzy, pose.Startle, pose.Time, pose.Curious, -1, coat);
-        Eye(dc, new Point(cx + 13, cy - 3), open, pose.LookX, pose.LookY, pose.Happy, eyeScale * 0.94, pose.Dizzy, pose.Startle, pose.Time + 0.4, pose.Curious, 1, coat);
+        double eyeScale = (1 + pose.Curious * 0.1 + pose.Startle * 0.22 + Math.Max(0, -pose.LookY) * 0.08) * (1 - pose.Dizzy * 0.12);
+        double gx = pose.LookX * 1.7;
+        double gy = pose.LookY * 4.2;
+        Eye(dc, new Point(cx - 12 + gx, cy - 2 + gy), open, pose.LookX, pose.LookY, pose.Happy, eyeScale, pose.Dizzy, pose.Startle, pose.Time, pose.Curious, -1, coat);
+        Eye(dc, new Point(cx + 13 + gx, cy - 3 + gy), open, pose.LookX, pose.LookY, pose.Happy, eyeScale * 0.94, pose.Dizzy, pose.Startle, pose.Time + 0.4, pose.Curious, 1, coat);
 
         if (pose.Happy > 0.15 || pose.Curious > 0.4)
         {
             dc.PushOpacity(Math.Max(pose.Happy, pose.Curious * 0.45));
-            Stamp(dc, CheekShape, Blush, null, cx - 22, cy + 6);
-            Stamp(dc, CheekShape, Blush, null, cx + 22, cy + 6, 0, 0, 0, -1);
+            Stamp(dc, CheekShape, Blush, null, cx - 22, cy + 6 + gy * 0.35);
+            Stamp(dc, CheekShape, Blush, null, cx + 22, cy + 6 + gy * 0.35, 0, 0, 0, -1);
             dc.Pop();
         }
 
-        Stamp(dc, NoseShape, coat.Deep, Line, cx + 0.5, cy + 6);
+        Stamp(dc, NoseShape, coat.Deep, Line, cx + 0.5 + gx * 0.35, cy + 6 + gy * 0.45);
 
         if (pose.Yawn > 0.18)
         {
@@ -1295,8 +1445,9 @@ static class PetDraw
         }
         else
         {
-            double drop = pose.Startle * 2;
-            Stamp(dc, coat.Fang > 1.4 ? SmileWideShape : SmileShape, null, Smile, cx + 1, cy + 11 + drop);
+            double drop = pose.Startle * 2 + gy * 0.35 + pose.Happy * 1.4;
+            var smile = coat.Fang > 1.4 || pose.Happy > 0.45 ? SmileWideShape : SmileShape;
+            Stamp(dc, smile, null, Smile, cx + 1 + gx * 0.2, cy + 11 + drop, 0, 0, 0, 1, 1 + pose.Happy * 0.16);
             Stamp(dc, PocketShape, Mouth, null, cx + 1, cy + 12 + drop, 0, 0, 0, 1, coat.Fang > 1.4 ? 1.18 : 1);
             Teeth(dc, cx, cy + 12 + drop, coat);
         }
@@ -1710,9 +1861,10 @@ static class PetDraw
             else
             {
                 double half = 7.6 * open;
-                dc.PushClip(Clip(new Rect(-12, -half, 24, half * 2)));
+                double bias = lookY * 3.1 * open;
+                dc.PushClip(Clip(new Rect(-13, -half + bias, 26, half * 2)));
                 dc.DrawGeometry(White, Line, EyeShape);
-                var irisAt = new Point(lookX * 2.3, lookY * 1.4);
+                var irisAt = new Point(lookX * 4.15, lookY * 3.7);
                 dc.DrawEllipse(coat.Deep, null, irisAt, 3.2, 3.2);
                 double pupilScale = (1 - startle * 0.45) * (dizzy > 0.45 ? 0 : 1);
                 if (pupilScale > 0.05)
@@ -1744,7 +1896,7 @@ static class PetDraw
             dc.Pop();
         }
 
-        double browY = -8.2 - curious * 1.6 + startle * 1.4;
+        double browY = -8.2 - curious * 1.6 + startle * 1.4 + lookY * 3.4;
         double browDeg = side * (startle * 16 - curious * 8);
         dc.Pop();
         dc.Pop();

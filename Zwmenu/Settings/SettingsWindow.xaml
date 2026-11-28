@@ -1058,10 +1058,13 @@
                 <StackPanel MaxWidth="560" HorizontalAlignment="Left">
                     <TextBlock Text="Зверёк" FontSize="16" FontWeight="SemiBold"/>
                     <TextBlock Margin="0,4,0,14" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
-                               Text="Маленький зверёк на рабочем столе. Щелчок: бежит за курсором или сидит и смотрит. Потяни, чтобы переставить. Поводи курсором, чтобы погладить. Резкий курсор его пугает, в тишине он зевает и засыпает, а если покрутить его в руке, закружится голова."/>
+                               Text="Маленький зверёк на рабочем столе. Щелчок: бежит за курсором или сидит и смотрит. Потяни, чтобы переставить. Поводи курсором, чтобы погладить. Он следит за курсором, иногда зевает и жмурится, а если покрутить его в руке, закружится голова."/>
                     <CheckBox x:Name="PetBox" Click="OnPetEnabled"
                               Foreground="#FFF5F0E8" FontSize="13.5"
                               Content="Показывать на столе"/>
+                    <CheckBox x:Name="PetRoam" Margin="0,8,0,0" Click="OnPetRoam"
+                              Foreground="#FFF5F0E8" FontSize="13.5"
+                              Content="Иногда гуляет по экрану"/>
                     <TextBlock Text="Облик" Margin="0,18,0,8" FontSize="13.5" FontWeight="SemiBold"/>
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="PetKindTooth" Content="Зубастик" Margin="0,0,8,0" Padding="12,7" Tag="tooth" Click="OnPetKind"/>

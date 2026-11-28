@@ -8,6 +8,7 @@ public sealed class DeskPetSettings
 {
     public bool Enabled { get; set; } = true;
     public bool Chase { get; set; }
+    public bool Roam { get; set; } = true;
     public string Kind { get; set; } = "tooth";
     public double X { get; set; } = double.NaN;
     public double Y { get; set; } = double.NaN;
