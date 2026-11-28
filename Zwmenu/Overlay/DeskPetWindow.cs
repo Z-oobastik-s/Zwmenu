@@ -23,7 +23,7 @@ public sealed class DeskPetWindow : Window
     readonly PetInk _ink = new();
     readonly PetPose _pose = new();
     readonly Spark[] _sparks = new Spark[6];
-    readonly Tap[] _taps = new Tap[6];
+    readonly Bubble[] _bubbles = new Bubble[6];
     static readonly byte[] KeyState = new byte[256];
     static readonly char[] KeyBuf = new char[4];
     readonly DispatcherTimer _tick;
@@ -90,16 +90,27 @@ public sealed class DeskPetWindow : Window
     bool _placed;
     int _kind;
     int _stamp = int.MinValue;
-    int _tapCount;
-    int _reachSlot;
-    char _lastCh;
+    int _bubbleCount;
+    int _hand = -1;
+    int _handSlot;
+    int _lastVk;
     long _pokeMs;
     double _board;
     double _boardHold;
-    double _reach;
-    double _reachLag;
-    double _missX;
-    double _missY;
+    double _mouseHold;
+    double _press;
+    double _sink;
+    double _lx;
+    double _ly;
+    double _rx;
+    double _ry;
+    double _mouseX;
+    double _mouseY;
+    double _goalX;
+    double _goalY;
+    double _nudgeX;
+    double _nudgeY;
+    bool _desk;
 
     DeskPetWindow()
     {
@@ -272,7 +283,7 @@ public sealed class DeskPetWindow : Window
     int PickPace()
     {
         double speed = _vx * _vx + _vy * _vy;
-        if (_board > 0.04 || _tapCount > 0 || _dragged || _down || _sparkCount > 0 || _blinkLeft > 0
+        if (_board > 0.04 || _bubbleCount > 0 || _press > 0.02 || _mouseHold > 0 || _dragged || _down || _sparkCount > 0 || _blinkLeft > 0
             || _kick > 0.04 || _born < 0.98 || _squash > 0.05 || _stroke > 0.05 || _happy > 0.08
             || _startle > 0.05 || _yawn > 0.05 || _dizzy > 0.05 || _shake > 0.05
             || _curious > 0.08 || _greet > 0.05 || speed > 36 || _sleep < 0.86 || _kind == 2)
@@ -286,16 +297,19 @@ public sealed class DeskPetWindow : Window
         var cursor = System.Windows.Forms.Cursor.Position;
         double wPx = BoxW * _toPx;
         double hPx = BoxH * _toPx;
-        double cx = _x + wPx * 0.52;
+        double cx = _x + (BodyOx() + BoxW * 0.52) * _toPx;
         double cy = _y + hPx * 0.58;
         double dx = cursor.X - cx;
         double dy = cursor.Y - cy;
         double dist = Math.Sqrt(dx * dx + dy * dy);
         double nx = dist > 1 ? dx / dist : 0;
         double ny = dist > 1 ? dy / dist : 1;
-        double cdx = cursor.X - _cursorX;
-        double cdy = cursor.Y - _cursorY;
+        bool cursorKnown = _cursorX != 0 || _cursorY != 0;
+        double cdx = cursorKnown ? cursor.X - _cursorX : 0;
+        double cdy = cursorKnown ? cursor.Y - _cursorY : 0;
         double cursorSpeed = dt > 0 ? Math.Sqrt(cdx * cdx + cdy * cdy) / dt : 0;
+        _nudgeX = cdx;
+        _nudgeY = cdy;
         _cursorX = cursor.X;
         _cursorY = cursor.Y;
 
@@ -478,7 +492,7 @@ public sealed class DeskPetWindow : Window
         char ch = PeekChar(vk, scan);
         if (ch == '\0')
             return;
-        pet.HitKey(ch);
+        pet.HitKey(vk, ch);
     }
 
     static char PeekChar(int vk, int scan)
@@ -500,98 +514,198 @@ public sealed class DeskPetWindow : Window
         return ch;
     }
 
-    void HitKey(char ch)
+    void HitKey(int vk, char ch)
     {
         long now = Environment.TickCount64;
-        if (ch == _lastCh && now - _pokeMs < 150)
+        if (vk == _lastVk && now - _pokeMs < 180)
             return;
-        _lastCh = ch;
+        _lastVk = vk;
         _pokeMs = now;
-        _boardHold = 2.5;
-        if (_board < 0.16)
-            _board = 0.16;
-        int slot = ch == ' ' ? 11 : (ch * 13) % 11;
-        int at = -1;
-        for (int i = 0; i < _tapCount; i++)
+        _boardHold = 2.8;
+        if (_board < 0.22)
+            _board = 0.22;
+        int slot = PetDraw.SlotOf(vk);
+        double bx = PetDraw.PetX + 80;
+        double by = 108;
+        if (slot >= 0)
         {
-            if (_taps[i].Slot == slot)
-            {
-                at = i;
-                break;
-            }
+            PetDraw.KeyCenter(slot, out bx, out by);
+            _handSlot = slot;
+            _hand = bx < PetDraw.PetX + 80 ? 0 : 1;
+            _press = 1;
         }
 
-        if (at < 0)
-        {
-            if (_tapCount < _taps.Length)
-                at = _tapCount++;
-            else
-            {
-                at = 0;
-                for (int i = 1; i < _taps.Length; i++)
-                {
-                    if (_taps[i].Press < _taps[at].Press)
-                        at = i;
-                }
-            }
-        }
-
-        _taps[at].Glyph = ch;
-        _taps[at].Slot = slot;
-        _taps[at].Press = 1;
-        _taps[at].Y = 3.4;
-        _taps[at].Vel = -176;
-        _reachSlot = slot;
-        _reachLag = 0.07;
-        _missX = (slot & 1) == 0 ? -4.2 : 3.6;
-        _missY = (slot % 3 - 1) * 2.6;
+        if (ch != ' ')
+            SpawnBubble(ch, bx, by - 16);
         _sleep = 0;
         _calm = 0;
         Arm(PaceHot);
     }
 
-    void StepBoard(double dt)
+    void SpawnBubble(char ch, double x, double y)
     {
-        if (_boardHold > 0)
-            _boardHold -= dt;
-        double want = _boardHold > 0 ? 1 : 0;
-        Ease(ref _board, want, dt, want > 0 ? 12 : 2.6);
-        if (_reachLag > 0)
-            _reachLag -= dt;
-        double reachWant = _boardHold > 0.12 && _reachLag <= 0 ? 1 : 0;
-        Ease(ref _reach, reachWant, dt, 9);
-        int keep = 0;
-        for (int i = 0; i < _tapCount; i++)
+        if (ch == '\0')
+            return;
+        if (_bubbleCount >= _bubbles.Length)
         {
-            var tap = _taps[i];
-            tap.Vel += -tap.Y * 82 * dt;
-            tap.Vel *= Math.Exp(-5.2 * dt);
-            tap.Y += tap.Vel * dt;
-            tap.Press -= dt * 0.38;
-            if (tap.Press < 0)
-                tap.Press = 0;
-            if (tap.Press <= 0.02 && Math.Abs(tap.Y) < 0.3 && Math.Abs(tap.Vel) < 10)
-                continue;
-            _taps[keep++] = tap;
+            for (int i = 1; i < _bubbles.Length; i++)
+                _bubbles[i - 1] = _bubbles[i];
+            _bubbleCount = _bubbles.Length - 1;
         }
 
-        _tapCount = keep;
+        _bubbles[_bubbleCount++] = new Bubble { G = ch, X = x, Y = y, Life = 1 };
+    }
+
+    // Клавиатура под зверьком. Место клавиши из кода, поэтому я слева, а ю справа.
+    // Буква всплывает и тает. Лапки тянутся от плеча к клавише. Мышка слева едет за курсором.
+    void StepBoard(double dt)
+    {
+        double nx = Math.Clamp(_nudgeX, -42, 42);
+        double ny = Math.Clamp(_nudgeY, -30, 30);
+        _nudgeX = 0;
+        _nudgeY = 0;
+        double travel = Math.Sqrt(nx * nx + ny * ny);
+        if (travel > 5 && _sleep < 0.62 && !_dragged)
+            _mouseHold = 1.7;
+        if (_boardHold > 0)
+            _boardHold -= dt;
+        if (_mouseHold > 0)
+            _mouseHold -= dt;
+
+        bool want = _boardHold > 0 || _mouseHold > 0;
+        if (want && _board < 0.22)
+            _board = 0.22;
+        Ease(ref _board, want ? 1 : 0, dt, want ? 10 : 2.8);
+        if (_press > 0)
+            _press = Math.Max(0, _press - dt * 1.25);
+
+        _goalX = Math.Clamp(_goalX + nx * 0.08, -16, 16);
+        _goalY = Math.Clamp(_goalY + ny * 0.06, -11, 11);
+        Ease(ref _goalX, 0, dt, 1.15);
+        Ease(ref _goalY, 0, dt, 1.15);
+
+        double scx = PetDraw.PetX + 80;
+        double scy = BoxH * 0.56;
+        if (want && !_desk)
+        {
+            _lx = scx - 22;
+            _ly = scy + 18;
+            _rx = scx + 22;
+            _ry = scy + 18;
+            _mouseX = 0;
+            _mouseY = 0;
+            _desk = true;
+        }
+
+        if (!want && _board < 0.04)
+            _desk = false;
+
+        PetDraw.MouseHome(out double hx, out double hy);
+        bool leftType = want && _hand == 0 && _press > 0.04 && _handSlot >= 0;
+        bool rightType = want && _hand == 1 && _press > 0.04 && _handSlot >= 0;
+        double ltx = scx - 22;
+        double lty = scy + 30;
+        double rtx = scx + 22;
+        double rty = scy + 30;
+        if (!want)
+        {
+            ltx = scx - 22;
+            lty = scy + 30;
+            rtx = scx + 22;
+            rty = scy + 30;
+        }
+        else if (leftType)
+            PetDraw.KeyCenter(_handSlot, out ltx, out lty);
+        else
+        {
+            ltx = hx + _goalX + Math.Sin(_time * 7.2) * 1.5;
+            lty = hy + _goalY - 8 + Math.Cos(_time * 5.8) * 1.1;
+        }
+
+        if (want && rightType)
+            PetDraw.KeyCenter(_handSlot, out rtx, out rty);
+        else if (want)
+        {
+            PetDraw.KeyCenter(29, out rtx, out rty);
+            rtx += Math.Sin(_time * 5.2) * 0.7;
+            rty += Math.Cos(_time * 4.4) * 0.45;
+        }
+
+        double near = 0;
+        if ((leftType || rightType) && _handSlot >= 0)
+        {
+            PetDraw.KeyCenter(_handSlot, out double kx, out double ky);
+            double px = _hand == 0 ? _lx : _rx;
+            double py = _hand == 0 ? _ly : _ry;
+            double ddx = px - kx;
+            double ddy = py - ky;
+            double dist = Math.Sqrt(ddx * ddx + ddy * ddy);
+            near = dist < 26 ? 1 - dist / 26 : 0;
+        }
+
+        _sink = near * Math.Min(1, _press * 1.6) * 3.2;
+        if (leftType)
+            lty += _sink;
+        if (rightType)
+            rty += _sink;
+
+        double rate = want ? 8.2 : 6;
+        Ease(ref _lx, ltx, dt, rate);
+        Ease(ref _ly, lty, dt, rate);
+        Ease(ref _rx, rtx, dt, rate);
+        Ease(ref _ry, rty, dt, rate);
+
+        bool pawOnMouse = !leftType && Math.Abs(_lx - (hx + _goalX)) < 34 && Math.Abs(_ly - (hy + _goalY - 8)) < 34;
+        if (pawOnMouse)
+        {
+            Ease(ref _mouseX, _lx - hx + 1, dt, 16);
+            Ease(ref _mouseY, _ly - hy + 8, dt, 16);
+        }
+        else
+        {
+            Ease(ref _mouseX, _goalX * 0.15, dt, 4);
+            Ease(ref _mouseY, _goalY * 0.15, dt, 4);
+        }
+
+        int keep = 0;
+        for (int i = 0; i < _bubbleCount; i++)
+        {
+            var bubble = _bubbles[i];
+            bubble.Life -= dt / 0.86;
+            bubble.Y -= 32 * dt;
+            if (bubble.Life <= 0)
+                continue;
+            _bubbles[keep++] = bubble;
+        }
+
+        _bubbleCount = keep;
     }
 
     void FitBoard()
     {
-        double w = _board > 0.08 ? BoxW + PetDraw.BoardW : BoxW;
-        if (Math.Abs(Width - w) < 0.5)
+        bool open = _board > 0.02;
+        double w = open ? PetDraw.DeckW : BoxW;
+        double h = open ? PetDraw.OpenH : BoxH;
+        if (Math.Abs(Width - w) < 0.5 && Math.Abs(Height - h) < 0.5)
             return;
+        double oldPet = Width > BoxW + 8 ? PetDraw.PetX : 0;
+        double newPet = open ? PetDraw.PetX : 0;
+        double shift = (oldPet - newPet) * _toPx;
+        _x += shift;
+        if (_down)
+            _grabX -= shift;
         Width = w;
+        Height = h;
         _placedX = double.NaN;
         Clamp();
         Place();
     }
 
+    double BodyOx() => _board > 0.02 ? PetDraw.PetX : 0;
+
     void NoteSpin(double x, double y, double dt)
     {
-        double ang = Math.Atan2(y - (_y + BoxH * _toPx * 0.5), x - (_x + BoxW * _toPx * 0.5));
+        double ang = Math.Atan2(y - (_y + BoxH * _toPx * 0.5), x - (_x + (BodyOx() + BoxW * 0.5) * _toPx));
         if (_hasDragAng)
         {
             double delta = ang - _dragAng;
@@ -656,6 +770,8 @@ public sealed class DeskPetWindow : Window
     {
         if (_sparkCount >= _sparks.Length)
             return;
+        if (Width > BoxW + 8)
+            x += PetDraw.PetX;
         _sparks[_sparkCount++] = new Spark { X = x, Y = y, Kind = kind };
     }
 
@@ -669,7 +785,7 @@ public sealed class DeskPetWindow : Window
             if (spark.Kind == 0)
                 spark.Y -= dt * 16;
             else
-                spark.X += (spark.X < 66 ? -1 : 1) * dt * 8;
+                spark.X += (spark.X < (Width > BoxW + 8 ? PetDraw.PetX : 0) + 80 ? -1 : 1) * dt * 8;
             if (spark.Age < 1)
                 _sparks[keep++] = spark;
         }
@@ -695,12 +811,18 @@ public sealed class DeskPetWindow : Window
         double rest = 1 - _sleep * 0.82;
         _pose.Wag = Math.Sin(_time * (3.4 + speed * 0.008)) * (0.78 + _happy * 0.28 + _pose.Move * 0.4 + _curious * 0.12) * rest;
         _pose.Board = _board;
-        _pose.Reach = _reach;
-        _pose.ReachSlot = _reachSlot;
-        _pose.MissX = _missX;
-        _pose.MissY = _missY;
-        _pose.Taps = _taps;
-        _pose.TapCount = _tapCount;
+        _pose.Lx = _lx;
+        _pose.Ly = _ly;
+        _pose.Rx = _rx;
+        _pose.Ry = _ry;
+        _pose.MouseX = _mouseX;
+        _pose.MouseY = _mouseY;
+        _pose.Hand = _hand;
+        _pose.DownSlot = _handSlot;
+        _pose.Press = _press;
+        _pose.Sink = _sink;
+        _pose.Bubbles = _bubbles;
+        _pose.BubbleCount = _bubbleCount;
         _pose.Sleep = _sleep;
         _pose.Curious = _curious;
         _pose.Startle = _startle;
@@ -724,17 +846,17 @@ public sealed class DeskPetWindow : Window
         int time = 0;
         if (_shake > 0.04 || _dizzy > 0.04 || _sleep > 0.4 || _kind == 2 || _startle > 0.05 || _board > 0.04)
             time = (int)(_time * 8);
-        int taps = _tapCount;
-        for (int i = 0; i < _tapCount; i++)
-            taps = unchecked(taps * 19 + _taps[i].Glyph + Q(_taps[i].Y) + Q(_taps[i].Press));
+        int bub = _bubbleCount;
+        for (int i = 0; i < _bubbleCount; i++)
+            bub = unchecked(bub * 23 + _bubbles[i].G + Q(_bubbles[i].Y) + Q(_bubbles[i].Life));
         return HashCode.Combine(
             Q(_pose.Breath), Q(_pose.Blink), Q(_pose.LookX), Q(_pose.LookY),
             Q(_pose.Face), Q(_pose.Lift), Q(_pose.Kick),
             HashCode.Combine(
-                Q(_pose.Wag), Q(_pose.Board), Q(_pose.Reach), Q(_pose.Happy),
-                HashCode.Combine(Q(_pose.Sleep), Q(_pose.Curious), Q(_pose.Startle), Q(_pose.Yawn),
-                    Q(_pose.Dizzy), Q(_pose.Shake), Q(_pose.Move),
-                    HashCode.Combine(Q(_pose.Run), _kind, spark, time, taps))));
+                Q(_pose.Wag), Q(_pose.Board), Q(_lx), Q(_ly), Q(_rx), Q(_ry), Q(_mouseX),
+                HashCode.Combine(
+                    Q(_mouseY), Q(_sink), Q(_pose.Happy), Q(_pose.Sleep), Q(_pose.Curious), Q(_pose.Startle), Q(_pose.Yawn),
+                    HashCode.Combine(Q(_pose.Dizzy), Q(_pose.Shake), Q(_pose.Move), Q(_pose.Run), _kind, spark, time, bub))));
     }
 
     void OnDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -799,9 +921,8 @@ public sealed class DeskPetWindow : Window
             if (_chase)
             {
                 var cursor = System.Windows.Forms.Cursor.Position;
-                double wPx = BoxW * _toPx;
                 double hPx = BoxH * _toPx;
-                double dx = cursor.X - (_x + wPx * 0.52);
+                double dx = cursor.X - (_x + (BodyOx() + BoxW * 0.52) * _toPx);
                 double dy = cursor.Y - (_y + hPx * 0.58);
                 double dist = Math.Sqrt(dx * dx + dy * dy);
                 if (dist > 1)
@@ -837,8 +958,9 @@ public sealed class DeskPetWindow : Window
 
     void Clamp()
     {
-        double wPx = (_board > 0.08 ? BoxW + PetDraw.BoardW : BoxW) * _toPx;
-        double hPx = BoxH * _toPx;
+        bool open = _board > 0.02;
+        double wPx = (open ? PetDraw.DeckW : BoxW) * _toPx;
+        double hPx = (open ? PetDraw.OpenH : BoxH) * _toPx;
         var vs = System.Windows.Forms.SystemInformation.VirtualScreen;
         _x = Math.Clamp(_x, vs.Left, Math.Max(vs.Left, vs.Right - wPx));
         _y = Math.Clamp(_y, vs.Top, Math.Max(vs.Top, vs.Bottom - hPx));
@@ -892,7 +1014,8 @@ public sealed class DeskPetWindow : Window
         int sy = (short)((packed >> 16) & 0xFFFF);
         double lx = sx * _toDip - Left;
         double ly = sy * _toDip - Top;
-        double dx = (lx - BoxW * 0.50) / 72;
+        double petLeft = Width > BoxW + 8 ? PetDraw.PetX : 0;
+        double dx = (lx - (petLeft + BoxW * 0.50)) / 72;
         double dy = (ly - BoxH * 0.56) / 64;
         if (dx * dx + dy * dy > 1)
         {
@@ -924,13 +1047,12 @@ struct Spark
     public int Kind;
 }
 
-struct Tap
+struct Bubble
 {
-    public char Glyph;
-    public int Slot;
-    public double Press;
+    public char G;
+    public double X;
     public double Y;
-    public double Vel;
+    public double Life;
 }
 
 struct GlyphMark
@@ -957,12 +1079,18 @@ sealed class PetPose
     public double Happy;
     public double Wag;
     public double Board;
-    public double Reach;
-    public double MissX;
-    public double MissY;
-    public int ReachSlot;
-    public Tap[] Taps = Array.Empty<Tap>();
-    public int TapCount;
+    public double Lx;
+    public double Ly;
+    public double Rx;
+    public double Ry;
+    public double MouseX;
+    public double MouseY;
+    public int Hand;
+    public int DownSlot;
+    public double Press;
+    public double Sink;
+    public Bubble[] Bubbles = Array.Empty<Bubble>();
+    public int BubbleCount;
     public double Sleep;
     public double Curious;
     public double Startle;
@@ -1029,9 +1157,14 @@ static class PetDraw
     static readonly StreamGeometry TongueShape = Shape(TongueOf);
     static readonly StreamGeometry PawShape = Shape(PawOf);
     static readonly StreamGeometry ArmShape = Shape(ArmOf);
+    static readonly StreamGeometry LimbBar = Shape(LimbBarOf);
     static readonly StreamGeometry TailBitShape = Shape(TailBitOf);
-    static readonly SolidColorBrush Deck = Solid(Color.FromRgb(0x16, 0x13, 0x1C));
-    static readonly SolidColorBrush Cap = Solid(Color.FromRgb(0x3A, 0x32, 0x48));
+    static readonly SolidColorBrush Deck = Solid(Color.FromRgb(0x34, 0x2C, 0x2A));
+    static readonly SolidColorBrush Cap = Solid(Color.FromRgb(0xF7, 0xF2, 0xE8));
+    static readonly SolidColorBrush CapSide = Solid(Color.FromRgb(0xD4, 0xCB, 0xBC));
+    static readonly SolidColorBrush CapDown = Solid(Color.FromRgb(0xE3, 0xDB, 0xCC));
+    static readonly SolidColorBrush MouseBody = Solid(Color.FromRgb(0xF8, 0xF4, 0xEE));
+    static readonly SolidColorBrush MouseShade = Solid(Color.FromRgb(0xC6, 0xBC, 0xAE));
     static readonly Typeface KeyFace = new("Segoe UI");
     static readonly GlyphMark[] Glyphs = new GlyphMark[40];
     static int _glyphCount;
@@ -1056,8 +1189,9 @@ static class PetDraw
     public static void Paint(DrawingContext dc, PetPose pose, double w, double h)
     {
         BeginFrame();
-        double cx = w * 0.50;
-        double cy = h * 0.56;
+        double petOx = w > 168 ? PetX : 0;
+        double cx = petOx + 80;
+        double cy = 146 * 0.56;
         double born = pose.Born < 0.02 ? 0.02 : pose.Born > 1.08 ? 1.08 : pose.Born;
         double squash = pose.Squash;
         double sx = born * (1 + pose.Move * 0.07 + squash * 0.14 + pose.Startle * 0.06);
@@ -1066,7 +1200,7 @@ static class PetDraw
         double wobble = Math.Sin(pose.Time * (pose.Shake > 0.05 ? 38 : 14)) * (pose.Shake * 0.22 + pose.Dizzy * 0.18);
 
         dc.PushOpacity(1 - pose.Lift * 0.65);
-        dc.DrawEllipse(Shadow, null, new Point(cx, h * 0.90), 26 * (1 - pose.Lift * 0.35), 7);
+        dc.DrawEllipse(Shadow, null, new Point(cx, 146 * 0.90), 26 * (1 - pose.Lift * 0.35), 7);
         dc.Pop();
 
         var sparks = pose.Sparks;
@@ -1106,16 +1240,24 @@ static class PetDraw
         Stamp(dc, BodyShape, coat.Body, Line, cx, cy + 4);
         Stamp(dc, BellyShape, coat.Belly, null, cx + 1, cy + 12);
 
-        double arm = pose.Lift * 10 + pose.Happy * 6 + pose.Startle * 8 + pose.Curious * 2;
-        Limb(dc, cx - 32, cy + 6 - arm, -18 - arm * 0.6, coat);
-        Limb(dc, cx + 32, cy + 6 - arm, 18 + arm * 0.6, coat);
+        double tuck = pose.Board > 1 ? 1 : pose.Board < 0 ? 0 : pose.Board;
+        if (tuck < 0.98)
+        {
+            if (tuck > 0.02)
+                dc.PushOpacity(1 - tuck);
+            double arm = pose.Lift * 10 + pose.Happy * 6 + pose.Startle * 8 + pose.Curious * 2;
+            Limb(dc, cx - 32, cy + 6 - arm, -18 - arm * 0.6, coat);
+            Limb(dc, cx + 32, cy + 6 - arm, 18 + arm * 0.6, coat);
 
-        double step = Math.Sin(pose.Run);
-        double hang = pose.Lift * (6 + Math.Sin(pose.Time * 9) * 2.2);
-        double footL = pose.Lift > 0.2 ? hang : Math.Max(0, step) * pose.Move * 8;
-        double footR = pose.Lift > 0.2 ? hang * 0.8 : Math.Max(0, -step) * pose.Move * 8;
-        Paw(dc, cx - 15, cy + 32 - footL, coat);
-        Paw(dc, cx + 15, cy + 32 - footR, coat);
+            double step = Math.Sin(pose.Run);
+            double hang = pose.Lift * (6 + Math.Sin(pose.Time * 9) * 2.2);
+            double footL = pose.Lift > 0.2 ? hang : Math.Max(0, step) * pose.Move * 8;
+            double footR = pose.Lift > 0.2 ? hang * 0.8 : Math.Max(0, -step) * pose.Move * 8;
+            Paw(dc, cx - 15, cy + 32 - footL, coat);
+            Paw(dc, cx + 15, cy + 32 - footR, coat);
+            if (tuck > 0.02)
+                dc.Pop();
+        }
 
         if (coat.Horns)
         {
@@ -1183,7 +1325,7 @@ static class PetDraw
         if (pose.Board > 0.02)
         {
             dc.PushOpacity(pose.Board > 1 ? 1 : pose.Board);
-            Keys(dc, pose, coat);
+            Keys(dc, pose, coat, w);
             dc.Pop();
         }
 
@@ -1195,7 +1337,13 @@ static class PetDraw
         }
     }
 
-    public const double BoardW = 136;
+    public const double PetX = 71;
+    public const double DeckW = 258;
+    public const double OpenH = 220;
+    const double Key = 13;
+    const double Gap = 2.4;
+    const double KeysX = 60;
+    const double KeysY = 134;
 
     static void Tail(DrawingContext dc, double cx, double cy, double wag, double time, Coat coat)
     {
@@ -1219,78 +1367,236 @@ static class PetDraw
         dc.Pop();
     }
 
-    static void Keys(DrawingContext dc, PetPose pose, Coat coat)
-    {
-        dc.DrawRoundedRectangle(Deck, Line, new Rect(164, 46, 128, 78), 12, 12);
-        for (int slot = 0; slot < 12; slot++)
-        {
-            KeySpot(slot, out double x, out double y, out double w, out double h);
-            Tap tap = default;
-            bool hot = false;
-            var taps = pose.Taps;
-            int count = pose.TapCount;
-            for (int i = 0; i < count; i++)
-            {
-                if (taps[i].Slot != slot)
-                    continue;
-                tap = taps[i];
-                hot = true;
-                break;
-            }
+    static double RowW => 12 * Key + 11 * Gap;
 
-            double lift = hot ? tap.Y : 0;
-            double press = hot ? tap.Press : 0;
-            double kh = h * (1 - press * 0.16);
-            var fill = press > 0.28 ? Mint : Cap;
-            dc.DrawRoundedRectangle(fill, null, new Rect(x, y + lift + (h - kh), w, kh), 4, 4);
-            if (!hot || tap.Glyph == ' ' || tap.Glyph == '\0')
-                continue;
-            var glyph = GlyphOf(tap.Glyph);
-            if (glyph.G == null)
-                continue;
-            double gx = x + w * 0.5 - glyph.W * 0.5;
-            double gy = y + lift + (h - kh) * 0.5 - glyph.H * 0.5 + 1;
-            dc.PushTransform(Move(gx, gy));
-            dc.DrawGeometry(press > 0.28 ? Pupil : Cream, null, glyph.G);
-            dc.Pop();
+    public static int SlotOf(int vk)
+    {
+        if (vk == 0x20)
+            return 45;
+        if (vk is >= 0x30 and <= 0x39)
+            return vk == 0x30 ? 9 : vk - 0x31;
+        if (vk is >= 0x60 and <= 0x69)
+            return vk == 0x60 ? 9 : vk - 0x61;
+        if (vk == 0xBD)
+            return 10;
+        if (vk == 0xBB)
+            return 11;
+        if (vk is >= 0x41 and <= 0x5A)
+        {
+            int q = "QWERTYUIOP".IndexOf((char)vk);
+            if (q >= 0)
+                return 12 + q;
+            int a = "ASDFGHJKL".IndexOf((char)vk);
+            if (a >= 0)
+                return 24 + a;
+            int z = "ZXCVBNM".IndexOf((char)vk);
+            if (z >= 0)
+                return 35 + z;
         }
 
-        if (pose.Reach < 0.04)
+        if (vk == 0xDB)
+            return 22;
+        if (vk == 0xDD)
+            return 23;
+        if (vk == 0xBA)
+            return 33;
+        if (vk == 0xDE)
+            return 34;
+        if (vk == 0xBC)
+            return 42;
+        if (vk == 0xBE)
+            return 43;
+        if (vk == 0xBF)
+            return 44;
+        return -1;
+    }
+
+    public static void KeyCenter(int slot, out double x, out double y)
+    {
+        KeySpot(slot, out double kx, out double ky, out double kw, out double kh);
+        x = kx + kw * 0.5;
+        y = ky + kh * 0.62;
+    }
+
+    public static void MouseHome(out double x, out double y)
+    {
+        x = 24;
+        y = KeysY + (Key + Gap) * 2.15;
+    }
+
+    static void Keys(DrawingContext dc, PetPose pose, Coat coat, double winW)
+    {
+        double rowW = RowW;
+        double caseX = KeysX - 10;
+        double caseY = KeysY - 9;
+        double caseW = rowW + 20;
+        double caseH = 5 * (Key + Gap) + 8;
+        dc.DrawEllipse(Shadow, null, new Point(caseX + caseW * 0.5, caseY + caseH - 2), caseW * 0.42, 6);
+        dc.DrawRoundedRectangle(Deck, Line, new Rect(caseX, caseY, caseW, caseH), 12, 12);
+        ToyMouse(dc, pose);
+        for (int slot = 0; slot <= 45; slot++)
+        {
+            KeySpot(slot, out double x, out double y, out double kw, out double kh);
+            double sink = slot == pose.DownSlot && pose.Press > 0.04 ? pose.Sink : 0;
+            dc.DrawRoundedRectangle(CapSide, null, new Rect(x, y + 2.2, kw, kh), 3.6, 3.6);
+            var fill = sink > 1.2 ? CapDown : Cap;
+            dc.DrawRoundedRectangle(fill, null, new Rect(x, y + sink * 0.85, kw, kh - 1.3), 3.6, 3.6);
+        }
+
+        double rise = pose.Lift * 14 + pose.Kick * 12 + pose.Startle * 8 + pose.Curious * 3;
+        double scx = (winW > 168 ? PetX : 0) + 80;
+        double scy = 146 * 0.56 + 18 - rise;
+        double squash = pose.Sink > 0.2 ? Math.Min(1, pose.Sink / 3.2) : 0;
+        if (pose.Hand == 0)
+        {
+            Reach(dc, scx + 22, scy, pose.Rx, pose.Ry, 14, coat, 0, winW);
+            Reach(dc, scx - 22, scy, pose.Lx, pose.Ly, -14, coat, squash, winW);
+        }
+        else
+        {
+            Reach(dc, scx - 22, scy, pose.Lx, pose.Ly, -14, coat, pose.Hand == 1 ? 0 : squash, winW);
+            Reach(dc, scx + 22, scy, pose.Rx, pose.Ry, 14, coat, pose.Hand == 1 ? squash : 0, winW);
+        }
+
+        var bubbles = pose.Bubbles;
+        int count = pose.BubbleCount;
+        for (int i = 0; i < count; i++)
+        {
+            var bubble = bubbles[i];
+            var glyph = GlyphOf(bubble.G);
+            if (glyph.G == null)
+                continue;
+            double fade = bubble.Life < 0.28 ? bubble.Life / 0.28 : 1;
+            if (bubble.Life > 0.9)
+                fade = (1 - bubble.Life) / 0.1;
+            dc.PushOpacity(fade);
+            double bw = glyph.W + 14;
+            double bh = glyph.H + 8;
+            dc.DrawRoundedRectangle(White, Line, new Rect(bubble.X - bw * 0.5, bubble.Y - bh * 0.5, bw, bh), 7, 7);
+            dc.PushTransform(Move(bubble.X - glyph.W * 0.5, bubble.Y - glyph.H * 0.5));
+            dc.DrawGeometry(Pupil, null, glyph.G);
+            dc.Pop();
+            dc.Pop();
+        }
+    }
+
+    static void ToyMouse(DrawingContext dc, PetPose pose)
+    {
+        MouseHome(out double hx, out double hy);
+        double mx = hx + pose.MouseX;
+        double my = hy + pose.MouseY;
+        dc.PushTransform(Move(mx, my));
+        dc.PushTransform(Spin(pose.MouseX * 1.5, 0, 0));
+        dc.DrawEllipse(MouseShade, null, new Point(1.4, 3.2), 13, 16);
+        dc.DrawEllipse(MouseBody, Line, new Point(0, 0), 12.5, 15.5);
+        dc.DrawLine(Line, new Point(0, -15), new Point(0, -1.5));
+        dc.DrawEllipse(CapSide, null, new Point(0, -2.2), 2.3, 4.2);
+        dc.Pop();
+        dc.Pop();
+    }
+
+    static void Reach(DrawingContext dc, double x0, double y0, double x1, double y1, double bend, Coat coat, double squash, double limit)
+    {
+        double ex = (x0 + x1) * 0.5 + bend;
+        double ey = (y0 + y1) * 0.5 - Math.Min(12, Math.Abs(y1 - y0) * 0.14);
+        if (ex < 8)
+            ex = 8;
+        if (ex > limit - 8)
+            ex = limit - 8;
+        dc.DrawEllipse(coat.Mid, null, new Point(x0, y0), 8.2, 8.2);
+        Bone(dc, x0, y0, ex, ey, coat.Mid);
+        Bone(dc, ex, ey, x1, y1, coat.Mid);
+        double aim = Math.Atan2(y1 - y0, x1 - x0) * 180 / Math.PI - 90;
+        if (aim > 38)
+            aim = 38;
+        else if (aim < -38)
+            aim = -38;
+        dc.PushTransform(Move(x1, y1));
+        dc.PushTransform(Spin(aim, 0, 0));
+        if (bend > 0)
+            dc.PushTransform(FlipX);
+        dc.PushTransform(Zoom(1.22 + squash * 0.08, 1.16 - squash * 0.22, 0, 0));
+        dc.DrawGeometry(coat.Foot, Line, PawShape);
+        dc.DrawEllipse(coat.Belly, null, new Point(-2.3, 0.7), 1.15, 0.9);
+        dc.DrawEllipse(coat.Belly, null, new Point(2.2, 0.9), 1.05, 0.85);
+        dc.DrawEllipse(coat.Belly, null, new Point(0, 2.3), 1.2, 0.95);
+        dc.Pop();
+        dc.Pop();
+        if (bend > 0)
+            dc.Pop();
+        dc.Pop();
+    }
+
+    static void Bone(DrawingContext dc, double x0, double y0, double x1, double y1, System.Windows.Media.Brush fill)
+    {
+        double dx = x1 - x0;
+        double dy = y1 - y0;
+        double len = Math.Sqrt(dx * dx + dy * dy);
+        if (len < 1)
             return;
-        KeySpot(pose.ReachSlot, out double kx, out double ky, out double kw, out double khit);
-        double tx = kx + kw * 0.5 + pose.MissX;
-        double ty = ky + khit * 0.55 + pose.MissY;
-        double sx = 112;
-        double sy = 112;
-        double px = sx + (tx - sx) * pose.Reach;
-        double py = sy + (ty - sy) * pose.Reach - Math.Sin(pose.Reach * Math.PI) * 8;
-        double wob = Math.Sin(pose.Time * 14) * 8 * (1.15 - pose.Reach);
-        Stamp(dc, PawShape, coat.Foot, Line, px, py + wob * 0.15, wob, 0, 0, 1, 1.12);
+        double deg = Math.Atan2(dy, dx) * 180 / Math.PI - 90;
+        dc.PushTransform(Move(x0, y0));
+        dc.PushTransform(Spin(deg, 0, 0));
+        dc.PushTransform(Zoom(1, len / 14.0, 0, 0));
+        dc.DrawGeometry(fill, null, LimbBar);
+        dc.Pop();
+        dc.Pop();
+        dc.Pop();
+        dc.DrawEllipse(fill, null, new Point(x1, y1), 8.2, 8.2);
+    }
+
+    static void LimbBarOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-7.4, 0), true, true);
+        g.LineTo(new Point(7.4, 0), true, false);
+        g.LineTo(new Point(6.6, 14), true, false);
+        g.LineTo(new Point(-6.6, 14), true, false);
     }
 
     static void KeySpot(int slot, out double x, out double y, out double w, out double h)
     {
-        const double ox = 172;
-        const double oy = 54;
-        const double kw = 16;
-        const double kh = 14;
-        const double gap = 3.5;
-        if (slot >= 11)
+        w = Key;
+        h = Key * 0.92;
+        if (slot >= 45)
         {
-            x = ox + 10;
-            y = oy + 2 * (kh + gap);
-            w = kw * 4 + gap * 3;
-            h = kh;
+            w = Key * 5.6;
+            x = KeysX + (RowW - w) * 0.5;
+            y = KeysY + 4 * (Key + Gap);
             return;
         }
 
-        int row = slot < 6 ? 0 : 1;
-        int col = row == 0 ? slot : slot - 6;
-        double indent = row == 0 ? 0 : 9;
-        x = ox + indent + col * (kw + gap);
-        y = oy + row * (kh + gap);
-        w = kw;
-        h = kh;
+        int row;
+        int col;
+        int cols;
+        if (slot < 12)
+        {
+            row = 0;
+            col = slot;
+            cols = 12;
+        }
+        else if (slot < 24)
+        {
+            row = 1;
+            col = slot - 12;
+            cols = 12;
+        }
+        else if (slot < 35)
+        {
+            row = 2;
+            col = slot - 24;
+            cols = 11;
+        }
+        else
+        {
+            row = 3;
+            col = slot - 35;
+            cols = 10;
+        }
+
+        double used = cols * Key + (cols - 1) * Gap;
+        double indent = (RowW - used) * 0.5;
+        x = KeysX + indent + col * (Key + Gap);
+        y = KeysY + row * (Key + Gap);
     }
 
     static void Wings(DrawingContext dc, double cx, double cy, PetPose pose, Coat coat)
@@ -1738,7 +2044,7 @@ static class PetDraw
                 System.Globalization.CultureInfo.CurrentUICulture,
                 System.Windows.FlowDirection.LeftToRight,
                 KeyFace,
-                11,
+                13,
                 Cream,
                 1);
             var geo = text.BuildGeometry(new Point(0, 0));
