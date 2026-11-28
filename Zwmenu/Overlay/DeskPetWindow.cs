@@ -13,9 +13,9 @@ namespace Zwmenu.Overlay;
 /// </summary>
 public sealed class DeskPetWindow : Window
 {
-    const double BoxW = 132;
-    const double BoxH = 120;
-    const int PaceHot = 32;
+    const double BoxW = 160;
+    const double BoxH = 146;
+    const int PaceHot = 50;
     const int PaceCalm = 80;
     const int PaceDoze = 160;
     const int PaceSleep = 240;
@@ -454,7 +454,7 @@ public sealed class DeskPetWindow : Window
         if (stroking && _happy > 0.55 && _heart <= 0)
         {
             _heart = 0.5;
-            AddSpark(62 + Random.Shared.NextDouble() * 22, 34, 0);
+            AddSpark(74 + Random.Shared.NextDouble() * 20, 36, 0);
         }
 
         AgeSparks(dt);
@@ -645,8 +645,8 @@ public sealed class DeskPetWindow : Window
             _dragged = false;
             _squash = 1;
             _kick = 0;
-            AddSpark(42, 104, 1);
-            AddSpark(90, 104, 1);
+            AddSpark(52, 124, 1);
+            AddSpark(112, 124, 1);
             Remember();
         }
         else
@@ -752,8 +752,8 @@ public sealed class DeskPetWindow : Window
         int sy = (short)((packed >> 16) & 0xFFFF);
         double lx = sx * _toDip - Left;
         double ly = sy * _toDip - Top;
-        double dx = (lx - 68) / 52;
-        double dy = (ly - 70) / 48;
+        double dx = (lx - BoxW * 0.50) / 72;
+        double dy = (ly - BoxH * 0.56) / 64;
         if (dx * dx + dy * dy > 1)
         {
             handled = true;
@@ -812,13 +812,13 @@ sealed class PetInk : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        PetDraw.Paint(dc, Pose, ActualWidth > 1 ? ActualWidth : 132, ActualHeight > 1 ? ActualHeight : 120);
+        PetDraw.Paint(dc, Pose, ActualWidth > 1 ? ActualWidth : 160, ActualHeight > 1 ? ActualHeight : 146);
     }
 }
 
 static class PetDraw
 {
-    static readonly System.Windows.Media.Pen Line = PenOf(Color.FromArgb(0xCC, 0x1A, 0x12, 0x24), 1.55);
+    static readonly System.Windows.Media.Pen Line = PenOf(Color.FromArgb(0xD0, 0x1A, 0x12, 0x24), 1.15);
     static readonly System.Windows.Media.Pen Smile = PenOf(Color.FromArgb(0xF0, 0x2A, 0x1C, 0x34), 1.7);
     static readonly System.Windows.Media.Pen JoyEye = PenOf(Color.FromArgb(0xF2, 0x2A, 0x1C, 0x34), 2.05);
     static readonly SolidColorBrush Cream = Solid(Color.FromRgb(0xF4, 0xE2, 0xCC));
@@ -833,6 +833,40 @@ static class PetDraw
     static readonly RadialGradientBrush Plush = MakePlush();
     static readonly RadialGradientBrush Shadow = MakeShadow();
     static readonly Coat[] Looks = { Tooth(), Fangy(), Winged() };
+    static readonly SolidColorBrush Mouth = Solid(Color.FromRgb(0x2C, 0x16, 0x22));
+    static readonly SolidColorBrush Tongue = Solid(Color.FromRgb(0xE0, 0x78, 0x88));
+    static readonly System.Windows.Media.Pen ShinePen = PenOf(Color.FromArgb(0xEE, 0xFF, 0xFF, 0xFF), 0.8);
+    static readonly System.Windows.Media.Pen VeinPen = PenOf(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF), 0.65);
+    static readonly StreamGeometry BodyShape = Shape(BodyOf);
+    static readonly StreamGeometry BellyShape = Shape(BellyOf);
+    static readonly StreamGeometry EarShape = Shape(EarOf);
+    static readonly StreamGeometry EarInnerShape = Shape(EarInnerOf);
+    static readonly StreamGeometry EarSoftShape = Shape(EarSoftOf);
+    static readonly StreamGeometry EarSoftInnerShape = Shape(EarSoftInnerOf);
+    static readonly StreamGeometry HornShape = Shape(HornOf);
+    static readonly StreamGeometry TuftShape = Shape(TuftOf);
+    static readonly StreamGeometry FangSmallShape = Shape(g => FangOf(g, 2.1, 7.2));
+    static readonly StreamGeometry FangMidShape = Shape(g => FangOf(g, 2.5, 10.2));
+    static readonly StreamGeometry FangBigShape = Shape(g => FangOf(g, 3.3, 15.4));
+    static readonly StreamGeometry EyeShape = Shape(EyeOf);
+    static readonly StreamGeometry LidShape = Shape(LidOf);
+    static readonly StreamGeometry BrowShape = Shape(BrowOf);
+    static readonly StreamGeometry HappyEyeShape = Shape(HappyEyeOf);
+    static readonly StreamGeometry SmileShape = Shape(g => SmileOf(g, 7.4, 4.4));
+    static readonly StreamGeometry SmileWideShape = Shape(g => SmileOf(g, 10.2, 3.6));
+    static readonly StreamGeometry PocketShape = Shape(PocketOf);
+    static readonly StreamGeometry YawnShape = Shape(YawnOf);
+    static readonly StreamGeometry TongueShape = Shape(TongueOf);
+    static readonly StreamGeometry PawShape = Shape(PawOf);
+    static readonly StreamGeometry ArmShape = Shape(ArmOf);
+    static readonly StreamGeometry TailShape = Shape(TailOf);
+    static readonly StreamGeometry FluffShape = Shape(FluffOf);
+    static readonly StreamGeometry FeatherShape = Shape(g => FeatherOf(g, 27));
+    static readonly StreamGeometry FeatherSmallShape = Shape(g => FeatherOf(g, 18));
+    static readonly StreamGeometry VeinShape = Shape(VeinOf);
+    static readonly StreamGeometry HeartShape = Shape(HeartOf);
+    static readonly StreamGeometry CheekShape = Shape(CheekOf);
+    static readonly StreamGeometry NoseShape = Shape(NoseOf);
 
     public static int KindOf(string? id)
     {
@@ -847,8 +881,9 @@ static class PetDraw
 
     public static void Paint(DrawingContext dc, PetPose pose, double w, double h)
     {
-        double cx = w * 0.515;
-        double cy = h * 0.60;
+        BeginFrame();
+        double cx = w * 0.50;
+        double cy = h * 0.56;
         double born = pose.Born < 0.02 ? 0.02 : pose.Born > 1.08 ? 1.08 : pose.Born;
         double squash = pose.Squash;
         double sx = born * (1 + pose.Move * 0.07 + squash * 0.14 + pose.Startle * 0.06);
@@ -879,90 +914,91 @@ static class PetDraw
             face = -1.15;
 
         var coat = Looks[pose.Kind < 0 || pose.Kind > 2 ? 0 : pose.Kind];
-        dc.PushTransform(new TranslateTransform(0, -rise));
-        dc.PushTransform(new RotateTransform((pose.Tilt + wobble) * 180 / Math.PI, cx, cy));
-        dc.PushTransform(new ScaleTransform(sx * face, sy, cx, cy));
+        dc.PushTransform(Move(0, -rise));
+        dc.PushTransform(Spin((pose.Tilt + wobble) * 180 / Math.PI, cx, cy));
+        dc.PushTransform(Zoom(sx * face, sy, cx, cy));
 
         if (coat.Wings)
             Wings(dc, cx, cy, pose, coat);
 
         Tail(dc, cx, cy, pose.Wag, coat);
 
-        double perk = pose.Curious * 0.22 - pose.Startle * 0.28;
-        Ear(dc, new Point(cx - 16, cy - 28), -0.5 + perk + Math.Sin(pose.Time * 1.6) * 0.05, 1, coat);
-        Ear(dc, new Point(cx + 16, cy - 30), 0.45 - perk + Math.Sin(pose.Time * 1.4 + 1) * 0.05, -1, coat);
+        double perk = pose.Curious * 12 - pose.Startle * 14;
+        var ear = coat.RoundEar ? EarSoftShape : EarShape;
+        var earIn = coat.RoundEar ? EarSoftInnerShape : EarInnerShape;
+        Ear(dc, cx - 20, cy - 16, -28 + perk + Math.Sin(pose.Time * 1.6) * 3, 1, coat, ear, earIn);
+        Ear(dc, cx + 20, cy - 16, 26 - perk + Math.Sin(pose.Time * 1.4 + 1) * 3, -1, coat, ear, earIn);
 
-        dc.DrawEllipse(coat.Body, Line, new Point(cx, cy + 2), coat.Rx, coat.Ry);
-        dc.DrawEllipse(coat.Belly, null, new Point(cx + 1, cy + 10), coat.Rx * 0.47, coat.Ry * 0.46);
+        Stamp(dc, BodyShape, coat.Body, Line, cx, cy + 4);
+        Stamp(dc, BellyShape, coat.Belly, null, cx + 1, cy + 12);
 
-        double arm = pose.Lift * 9 + pose.Happy * 5 + pose.Startle * 7 + pose.Curious * 2;
-        dc.DrawEllipse(coat.Body, Line, new Point(cx - 30, cy + 8 - arm), 8, 5.5);
-        dc.DrawEllipse(coat.Body, Line, new Point(cx + 29, cy + 9 - arm), 8, 5.5);
+        double arm = pose.Lift * 10 + pose.Happy * 6 + pose.Startle * 8 + pose.Curious * 2;
+        Limb(dc, cx - 32, cy + 6 - arm, -18 - arm * 0.6, coat);
+        Limb(dc, cx + 32, cy + 6 - arm, 18 + arm * 0.6, coat);
 
         double step = Math.Sin(pose.Run);
-        double hang = pose.Lift * (5 + Math.Sin(pose.Time * 9) * 2.5);
+        double hang = pose.Lift * (6 + Math.Sin(pose.Time * 9) * 2.2);
         double footL = pose.Lift > 0.2 ? hang : Math.Max(0, step) * pose.Move * 8;
         double footR = pose.Lift > 0.2 ? hang * 0.8 : Math.Max(0, -step) * pose.Move * 8;
-        dc.DrawEllipse(coat.Foot, null, new Point(cx - 14, cy + 28 - footL), 8, 4.5);
-        dc.DrawEllipse(coat.Foot, null, new Point(cx + 14, cy + 28 - footR), 8, 4.5);
+        Paw(dc, cx - 15, cy + 32 - footL, coat);
+        Paw(dc, cx + 15, cy + 32 - footR, coat);
 
         if (coat.Horns)
         {
-            Horn(dc, new Point(cx - 8, cy - 30), -0.35, coat);
-            Horn(dc, new Point(cx + 9, cy - 32), 0.4, coat);
+            Stamp(dc, HornShape, coat.Belly, Line, cx - 9, cy - 24, -24);
+            Stamp(dc, HornShape, coat.Belly, Line, cx + 10, cy - 25, 22, 0, 0, -1);
         }
 
-        Tuft(dc, cx, cy, coat);
+        Stamp(dc, TuftShape, coat.Accent, Line, cx + 2, cy - 26, 8);
 
         double open = pose.Blink * (1 - pose.Sleep * 0.62) * (1 - pose.Happy * 0.15) * (1 - pose.Yawn * 0.82);
         if (open < 0.08)
             open = 0.08;
         else if (open > 1)
             open = 1;
-        double eyeScale = (1 + pose.Curious * 0.12 + pose.Startle * 0.28) * (1 - pose.Dizzy * 0.15);
-        Eye(dc, new Point(cx - 10, cy - 6), open, pose.LookX, pose.LookY, pose.Happy, eyeScale, pose.Dizzy, pose.Startle, pose.Time, coat);
-        Eye(dc, new Point(cx + 12, cy - 7), open, pose.LookX, pose.LookY, pose.Happy, eyeScale * 0.92, pose.Dizzy, pose.Startle, pose.Time + 0.4, coat);
+        double eyeScale = (1 + pose.Curious * 0.1 + pose.Startle * 0.22) * (1 - pose.Dizzy * 0.12);
+        Eye(dc, new Point(cx - 12, cy - 2), open, pose.LookX, pose.LookY, pose.Happy, eyeScale, pose.Dizzy, pose.Startle, pose.Time, pose.Curious, -1, coat);
+        Eye(dc, new Point(cx + 13, cy - 3), open, pose.LookX, pose.LookY, pose.Happy, eyeScale * 0.94, pose.Dizzy, pose.Startle, pose.Time + 0.4, pose.Curious, 1, coat);
 
         if (pose.Happy > 0.15 || pose.Curious > 0.4)
         {
             dc.PushOpacity(Math.Max(pose.Happy, pose.Curious * 0.45));
-            dc.DrawEllipse(Blush, null, new Point(cx - 20, cy + 2), 5, 3);
-            dc.DrawEllipse(Blush, null, new Point(cx + 20, cy + 3), 5, 3);
+            Stamp(dc, CheekShape, Blush, null, cx - 22, cy + 6);
+            Stamp(dc, CheekShape, Blush, null, cx + 22, cy + 6, 0, 0, 0, -1);
             dc.Pop();
         }
 
-        dc.DrawEllipse(coat.Deep, null, new Point(cx + 1, cy + 2), 2.1, 1.5);
+        Stamp(dc, NoseShape, coat.Deep, Line, cx + 0.5, cy + 6);
 
         if (pose.Yawn > 0.18)
         {
             dc.PushOpacity(Math.Min(1, pose.Yawn));
-            dc.DrawEllipse(White, Smile, new Point(cx + 1, cy + 11), 4.2, 2.4 + pose.Yawn * 5);
+            Stamp(dc, YawnShape, Mouth, Line, cx + 1, cy + 12);
+            Stamp(dc, TongueShape, Tongue, null, cx + 1, cy + 15);
             dc.Pop();
         }
         else
         {
-            double smile = 5.5 + pose.Happy * 4.5 - pose.Startle * 3;
-            double width = coat.Fang > 1.4 ? 11 : 9;
-            StrokeArc(dc, Smile, cx + 1, cy + 7 + pose.Startle * 2, width, smile, false);
-            double tooth = coat.Fang;
-            FangAt(dc, new Point(cx - 5, cy + 8), (3.2 + pose.Happy * 2.4) * tooth);
-            FangAt(dc, new Point(cx + 6, cy + 8), (2.8 + pose.Happy * 2.2) * tooth);
+            double drop = pose.Startle * 2;
+            Stamp(dc, coat.Fang > 1.4 ? SmileWideShape : SmileShape, null, Smile, cx + 1, cy + 11 + drop);
+            Stamp(dc, PocketShape, Mouth, null, cx + 1, cy + 12 + drop, 0, 0, 0, 1, coat.Fang > 1.4 ? 1.18 : 1);
+            Teeth(dc, cx, cy + 12 + drop, coat);
         }
 
         if (pose.Startle > 0.4)
         {
             dc.PushOpacity(pose.Startle);
-            dc.DrawLine(Smile, new Point(cx + 20, cy - 42), new Point(cx + 20, cy - 50));
-            dc.DrawLine(Smile, new Point(cx + 26, cy - 40), new Point(cx + 30, cy - 48));
+            dc.DrawLine(Smile, new Point(cx + 24, cy - 40), new Point(cx + 24, cy - 48));
+            dc.DrawLine(Smile, new Point(cx + 30, cy - 38), new Point(cx + 34, cy - 46));
             dc.Pop();
         }
 
         if (pose.Sleep > 0.45)
         {
-            dc.PushOpacity(pose.Sleep * 0.8);
+            dc.PushOpacity(pose.Sleep * 0.85);
             double bob = Math.Sin(pose.Time * 1.4) * 3;
-            dc.DrawEllipse(coat.Accent, null, new Point(cx + 24, cy - 24 - bob), 3.2, 3.2);
-            dc.DrawEllipse(coat.Accent, null, new Point(cx + 30, cy - 32 - bob), 2.1, 2.1);
+            Zed(dc, cx + 28, cy - 30 - bob, 7);
+            Zed(dc, cx + 38, cy - 40 - bob, 5);
             dc.Pop();
         }
 
@@ -980,62 +1016,101 @@ static class PetDraw
 
     static void Tail(DrawingContext dc, double cx, double cy, double wag, Coat coat)
     {
-        double x0 = cx - 24;
-        double y0 = cy + 6;
-        double x1 = cx - 48;
-        double y1 = cy - 8 + wag * 22;
-        double x2 = cx - 40;
-        double y2 = cy + 18 + wag * 8;
-        for (int i = 1; i <= 4; i++)
-        {
-            double t = i / 4.0;
-            double u = 1 - t;
-            double x = u * u * x0 + 2 * u * t * x1 + t * t * x2;
-            double y = u * u * y0 + 2 * u * t * y1 + t * t * y2;
-            bool tip = i == 4;
-            double r = tip ? 5.4 : 4.7 - i * 0.3;
-            dc.DrawEllipse(tip ? coat.Accent : coat.Deep, tip ? Line : null, new Point(x, y), r, r * 0.86);
-        }
+        double deg = wag * 34;
+        Stamp(dc, TailShape, coat.Mid, Line, cx - 16, cy + 10, deg);
+        Stamp(dc, FluffShape, coat.Accent, Line, cx - 16, cy + 10, deg);
     }
 
     static void Wings(DrawingContext dc, double cx, double cy, PetPose pose, Coat coat)
     {
-        double flap = Math.Sin(pose.Time * (2.4 + pose.Move * 7)) * (14 + pose.Move * 16 + pose.Happy * 8) * (1 - pose.Sleep * 0.85);
-        Wing(dc, new Point(cx - 30, cy - 2), -32 + flap, coat);
-        Wing(dc, new Point(cx + 30, cy - 1), 32 - flap, coat);
+        double flap = Math.Sin(pose.Time * (2.4 + pose.Move * 7)) * (12 + pose.Move * 14 + pose.Happy * 6) * (1 - pose.Sleep * 0.85);
+        WingSide(dc, cx - 10, cy - 2, -16 + flap, 1, coat);
+        WingSide(dc, cx + 10, cy - 2, 16 - flap, -1, coat);
     }
 
-    static void Wing(DrawingContext dc, Point at, double deg, Coat coat)
+    static void WingSide(DrawingContext dc, double x, double y, double deg, int flip, Coat coat)
     {
-        dc.PushTransform(new RotateTransform(deg, at.X, at.Y));
-        dc.DrawEllipse(coat.Accent, Line, at, 16, 7.2);
-        dc.DrawEllipse(coat.Inner, null, new Point(at.X, at.Y + 1), 8, 3.1);
+        dc.PushTransform(Move(x, y));
+        dc.PushTransform(Spin(deg, 0, 0));
+        if (flip < 0)
+            dc.PushTransform(FlipX);
+        FeatherAt(dc, FeatherSmallShape, coat.Inner, -22, 0.82);
+        FeatherAt(dc, FeatherShape, coat.Accent, -2, 1);
+        FeatherAt(dc, FeatherSmallShape, coat.Accent, 18, 0.9);
+        dc.Pop();
+        dc.Pop();
+        if (flip < 0)
+            dc.Pop();
+    }
+
+    static void FeatherAt(DrawingContext dc, StreamGeometry geo, System.Windows.Media.Brush fill, double deg, double scale)
+    {
+        dc.PushTransform(Spin(deg, 0, 0));
+        if (Math.Abs(scale - 1) > 0.01)
+            dc.PushTransform(Zoom(scale, scale, 0, 0));
+        dc.DrawGeometry(fill, Line, geo);
+        dc.DrawGeometry(null, VeinPen, VeinShape);
+        if (Math.Abs(scale - 1) > 0.01)
+            dc.Pop();
         dc.Pop();
     }
 
-    static void Tuft(DrawingContext dc, double cx, double cy, Coat coat)
+    static void Ear(DrawingContext dc, double x, double y, double deg, int flip, Coat coat, StreamGeometry outer, StreamGeometry inner)
     {
-        dc.PushTransform(new RotateTransform(16, cx + 3, cy - 36));
-        dc.DrawEllipse(coat.Accent, Line, new Point(cx + 3, cy - 36), coat.Fang > 1.4 ? 5.2 : 4.2, coat.Fang > 1.4 ? 6.4 : 8.2);
+        Stamp(dc, outer, coat.Mid, Line, x, y, deg, 0, 0, flip, coat.Ear);
+        Stamp(dc, inner, coat.Inner, null, x, y, deg, 0, 0, flip, coat.Ear);
+    }
+
+    static void Limb(DrawingContext dc, double x, double y, double deg, Coat coat)
+    {
+        Stamp(dc, ArmShape, coat.Mid, Line, x, y, deg);
+    }
+
+    static void Paw(DrawingContext dc, double x, double y, Coat coat)
+    {
+        Stamp(dc, PawShape, coat.Foot, Line, x, y);
+        dc.PushTransform(Move(x, y));
+        dc.DrawEllipse(coat.Belly, null, new Point(-2.3, 0.2), 1.25, 1);
+        dc.DrawEllipse(coat.Belly, null, new Point(2.2, 0.5), 1.1, 0.9);
+        dc.DrawEllipse(coat.Belly, null, new Point(0, 2.1), 1.35, 1);
         dc.Pop();
     }
 
-    static void Ear(DrawingContext dc, Point at, double angle, int side, Coat coat)
+    static void Teeth(DrawingContext dc, double cx, double cy, Coat coat)
     {
-        dc.PushTransform(new RotateTransform(angle * 180 / Math.PI, at.X, at.Y + 8));
-        dc.DrawEllipse(coat.Body, Line, at, 7 * coat.Ear, 11 * coat.Ear);
-        dc.DrawEllipse(coat.Inner, null, new Point(at.X + side * 1.2, at.Y + 1), 3.4 * coat.Ear, 6 * coat.Ear);
+        if (coat.Fang > 1.4)
+        {
+            ToothAt(dc, FangSmallShape, cx - 2.4, cy + 1.2, 4.2, 6);
+            ToothAt(dc, FangSmallShape, cx + 2.6, cy + 1.2, -6, 4.2);
+            ToothAt(dc, FangBigShape, cx - 7.2, cy, 8, -8);
+            ToothAt(dc, FangBigShape, cx + 7.4, cy, 8, 8);
+            return;
+        }
+
+        var geo = coat.Fang < 0.9 ? FangSmallShape : FangMidShape;
+        double shine = coat.Fang < 0.9 ? 4.2 : 6.2;
+        ToothAt(dc, geo, cx - 5.2, cy, shine, -6);
+        ToothAt(dc, geo, cx + 5.6, cy, shine, 6);
+    }
+
+    static void ToothAt(DrawingContext dc, StreamGeometry geo, double x, double y, double shine, double deg)
+    {
+        Stamp(dc, geo, Fang, Line, x, y, deg);
+        dc.PushTransform(Move(x, y));
+        dc.PushTransform(Spin(deg, 0, 0));
+        dc.DrawLine(ShinePen, new Point(-0.35, 1.4), new Point(0.2, shine));
+        dc.Pop();
         dc.Pop();
     }
 
-    static void Horn(DrawingContext dc, Point at, double angle, Coat coat)
+    static void Zed(DrawingContext dc, double x, double y, double s)
     {
-        dc.PushTransform(new RotateTransform(angle * 180 / Math.PI, at.X, at.Y + 6));
-        dc.DrawEllipse(coat.Belly, Line, at, 4.2, 7);
-        dc.Pop();
+        dc.DrawLine(Smile, new Point(x, y), new Point(x + s, y));
+        dc.DrawLine(Smile, new Point(x + s, y), new Point(x, y + s * 0.72));
+        dc.DrawLine(Smile, new Point(x, y + s * 0.72), new Point(x + s, y + s * 0.72));
     }
 
-    static void Eye(DrawingContext dc, Point at, double open, double lookX, double lookY, double happy, double scale, double dizzy, double startle, double time, Coat coat)
+    static void Eye(DrawingContext dc, Point at, double open, double lookX, double lookY, double happy, double scale, double dizzy, double startle, double time, double curious, int side, Coat coat)
     {
         double joy = (happy - 0.35) / 0.65;
         if (joy < 0)
@@ -1044,26 +1119,41 @@ static class PetDraw
             joy = 1;
         if (dizzy > 0.45)
             joy = 0;
-        double rx = 8.2 * scale;
-        double ry = (7.6 * open + 0.8) * scale;
+
+        dc.PushTransform(Move(at.X, at.Y));
+        dc.PushTransform(Zoom(scale, scale, 0, 0));
         if (joy < 0.98)
         {
             dc.PushOpacity(1 - joy);
-            dc.DrawEllipse(White, Line, at, rx, ry < 1.2 ? 1.2 : ry);
-            double pupilScale = (1 - startle * 0.4) * (dizzy > 0.45 ? 0 : 1);
-            if (pupilScale > 0.05)
+            if (open < 0.22)
             {
-                var pupilAt = new Point(at.X + lookX * 3.1, at.Y + lookY * 2.6 * open);
-                dc.DrawEllipse(Pupil, null, pupilAt, 3.5 * scale * pupilScale, 3.8 * scale * (open < 0.35 ? 0.35 : open));
-                dc.DrawEllipse(White, null, new Point(pupilAt.X - 1.5, pupilAt.Y - 1.7), 1.45, 1.45);
+                dc.DrawGeometry(null, JoyEye, HappyEyeShape);
             }
-
-            if (dizzy > 0.35)
+            else
             {
-                double orbit = 2.4;
-                double a = time * 9;
-                dc.DrawEllipse(coat.Deep, null, new Point(at.X + Math.Cos(a) * orbit, at.Y + Math.Sin(a) * orbit * 0.6), 1.5, 1.5);
-                dc.DrawEllipse(coat.Accent, null, new Point(at.X + Math.Cos(a + 2) * orbit, at.Y + Math.Sin(a + 2) * orbit * 0.6), 1.2, 1.2);
+                double half = 7.6 * open;
+                dc.PushClip(Clip(new Rect(-12, -half, 24, half * 2)));
+                dc.DrawGeometry(White, Line, EyeShape);
+                var irisAt = new Point(lookX * 2.3, lookY * 1.4);
+                dc.DrawEllipse(coat.Deep, null, irisAt, 3.2, 3.2);
+                double pupilScale = (1 - startle * 0.45) * (dizzy > 0.45 ? 0 : 1);
+                if (pupilScale > 0.05)
+                {
+                    var pupilAt = new Point(irisAt.X + lookX * 0.35, irisAt.Y + lookY * 0.25);
+                    dc.DrawEllipse(Pupil, null, pupilAt, 1.7 * pupilScale, 1.9 * pupilScale);
+                    dc.DrawEllipse(White, null, new Point(pupilAt.X - 0.7, pupilAt.Y - 0.85), 0.62, 0.62);
+                    dc.DrawEllipse(White, null, new Point(pupilAt.X + 0.55, pupilAt.Y + 0.45), 0.32, 0.32);
+                }
+
+                if (dizzy > 0.35)
+                {
+                    double a = time * 9;
+                    dc.DrawEllipse(coat.Accent, null, new Point(Math.Cos(a) * 2.2, Math.Sin(a) * 1.3), 1.15, 1.15);
+                    dc.DrawEllipse(coat.Deep, null, new Point(Math.Cos(a + 2) * 2.2, Math.Sin(a + 2) * 1.3), 0.9, 0.9);
+                }
+
+                dc.Pop();
+                dc.DrawGeometry(coat.Mid, null, LidShape);
             }
 
             dc.Pop();
@@ -1072,16 +1162,15 @@ static class PetDraw
         if (joy > 0.02)
         {
             dc.PushOpacity(joy);
-            StrokeArc(dc, JoyEye, at.X, at.Y + 1, rx, 7 * scale, true);
+            dc.DrawGeometry(null, JoyEye, HappyEyeShape);
             dc.Pop();
         }
-    }
 
-    static void FangAt(DrawingContext dc, Point at, double h)
-    {
-        if (h < 1.6)
-            h = 1.6;
-        dc.DrawEllipse(Fang, Line, new Point(at.X, at.Y + h * 0.42), h > 7 ? 2.8 : 2.15, h * 0.5);
+        double browY = -8.2 - curious * 1.6 + startle * 1.4;
+        double browDeg = side * (startle * 16 - curious * 8);
+        dc.Pop();
+        dc.Pop();
+        Stamp(dc, BrowShape, null, Smile, at.X, at.Y + browY * scale, browDeg, 0, 0, side);
     }
 
     static void Heart(DrawingContext dc, double x, double y, double s, double opacity)
@@ -1089,29 +1178,321 @@ static class PetDraw
         if (opacity <= 0)
             return;
         dc.PushOpacity(opacity);
-        dc.DrawEllipse(HeartBrush, null, new Point(x - s * 0.32, y), s * 0.38, s * 0.38);
-        dc.DrawEllipse(HeartBrush, null, new Point(x + s * 0.32, y), s * 0.38, s * 0.38);
-        dc.DrawEllipse(HeartBrush, null, new Point(x, y + s * 0.36), s * 0.46, s * 0.42);
+        Stamp(dc, HeartShape, HeartBrush, null, x, y + s * 0.15, 0, 0, 0, 1, s);
         dc.Pop();
     }
 
-    static void StrokeArc(DrawingContext dc, System.Windows.Media.Pen pen, double x, double y, double width, double depth, bool up)
+    const int Pool = 128;
+    static int _bank = 1;
+    static int _iMove;
+    static int _iSpin;
+    static int _iZoom;
+    static int _iClip;
+    static TranslateTransform[]? _move;
+    static RotateTransform[]? _spin;
+    static ScaleTransform[]? _zoom;
+    static RectangleGeometry[]? _clips;
+    static readonly ScaleTransform FlipX = FrozenFlip();
+
+    static ScaleTransform FrozenFlip()
     {
-        if (depth < 0.6)
-            depth = 0.6;
-        double sign = up ? -1 : 1;
-        double prevX = x - width;
-        double prevY = y;
-        const int steps = 6;
-        for (int i = 1; i <= steps; i++)
+        var flip = new ScaleTransform(-1, 1);
+        flip.Freeze();
+        return flip;
+    }
+
+    static void BeginFrame()
+    {
+        _move ??= New(Pool * 2, () => new TranslateTransform());
+        _spin ??= New(Pool * 2, () => new RotateTransform());
+        _zoom ??= New(Pool * 2, () => new ScaleTransform());
+        _clips ??= New(4, () => new RectangleGeometry());
+        _bank ^= 1;
+        int at = _bank * Pool;
+        _iMove = at;
+        _iSpin = at;
+        _iZoom = at;
+        _iClip = _bank * 2;
+    }
+
+    static T[] New<T>(int count, Func<T> make)
+    {
+        var list = new T[count];
+        for (int i = 0; i < count; i++)
+            list[i] = make();
+        return list;
+    }
+
+    static TranslateTransform Move(double x, double y)
+    {
+        int end = (_bank + 1) * Pool;
+        var t = _move != null && _iMove < end ? _move[_iMove++] : new TranslateTransform();
+        t.X = x;
+        t.Y = y;
+        return t;
+    }
+
+    static RotateTransform Spin(double deg, double ox, double oy)
+    {
+        int end = (_bank + 1) * Pool;
+        var t = _spin != null && _iSpin < end ? _spin[_iSpin++] : new RotateTransform();
+        t.Angle = deg;
+        t.CenterX = ox;
+        t.CenterY = oy;
+        return t;
+    }
+
+    static ScaleTransform Zoom(double sx, double sy, double cx, double cy)
+    {
+        int end = (_bank + 1) * Pool;
+        var t = _zoom != null && _iZoom < end ? _zoom[_iZoom++] : new ScaleTransform();
+        t.ScaleX = sx;
+        t.ScaleY = sy;
+        t.CenterX = cx;
+        t.CenterY = cy;
+        return t;
+    }
+
+    static RectangleGeometry Clip(Rect rect)
+    {
+        int end = (_bank + 1) * 2;
+        var clip = _clips != null && _iClip < end ? _clips[_iClip++] : new RectangleGeometry();
+        clip.Rect = rect;
+        return clip;
+    }
+
+    static void Stamp(DrawingContext dc, StreamGeometry geo, System.Windows.Media.Brush? fill, System.Windows.Media.Pen? pen, double x, double y, double deg = 0, double ox = 0, double oy = 0, int flip = 1, double scale = 1)
+    {
+        dc.PushTransform(Move(x, y));
+        int n = 1;
+        if (Math.Abs(deg) > 0.01)
         {
-            double u = i / (double)steps * 2 - 1;
-            double px = x + u * width;
-            double py = y + sign * depth * (1 - u * u);
-            dc.DrawLine(pen, new Point(prevX, prevY), new Point(px, py));
-            prevX = px;
-            prevY = py;
+            dc.PushTransform(Spin(deg, ox, oy));
+            n++;
         }
+
+        if (flip < 0)
+        {
+            dc.PushTransform(FlipX);
+            n++;
+        }
+
+        if (Math.Abs(scale - 1) > 0.001)
+        {
+            dc.PushTransform(Zoom(scale, scale, 0, 0));
+            n++;
+        }
+
+        dc.DrawGeometry(fill, pen, geo);
+        for (int i = 0; i < n; i++)
+            dc.Pop();
+    }
+
+    static StreamGeometry Shape(Action<StreamGeometryContext> build)
+    {
+        var geo = new StreamGeometry();
+        using (var g = geo.Open())
+            build(g);
+        geo.Freeze();
+        return geo;
+    }
+
+    static void BodyOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(0, -28), true, true);
+        g.BezierTo(new Point(16, -30), new Point(30, -16), new Point(33, 4), true, false);
+        g.BezierTo(new Point(35, 18), new Point(24, 30), new Point(8, 31), true, false);
+        g.BezierTo(new Point(-2, 33), new Point(-16, 30), new Point(-26, 20), true, false);
+        g.BezierTo(new Point(-36, 10), new Point(-34, -8), new Point(-24, -22), true, false);
+        g.BezierTo(new Point(-14, -30), new Point(-8, -27), new Point(0, -28), true, true);
+    }
+
+    static void BellyOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(0, -4), true, true);
+        g.BezierTo(new Point(9, -6), new Point(15, 2), new Point(14, 12), true, false);
+        g.BezierTo(new Point(12, 20), new Point(5, 23), new Point(0, 22), true, false);
+        g.BezierTo(new Point(-7, 23), new Point(-14, 18), new Point(-14, 8), true, false);
+        g.BezierTo(new Point(-15, 0), new Point(-8, -5), new Point(0, -4), true, true);
+    }
+
+    static void EarOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-5.2, 2), true, true);
+        g.BezierTo(new Point(-9, -8), new Point(-4.2, -20), new Point(0.2, -25), true, false);
+        g.BezierTo(new Point(3.6, -19), new Point(7.2, -8), new Point(5, 2), true, false);
+        g.BezierTo(new Point(2.2, 5), new Point(-2, 5), new Point(-5.2, 2), true, true);
+    }
+
+    static void EarInnerOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-2.2, 0.6), true, true);
+        g.BezierTo(new Point(-3.1, -7), new Point(-1.1, -15), new Point(0.3, -17.5), true, false);
+        g.BezierTo(new Point(1.5, -13), new Point(2.6, -6), new Point(2, 0.8), true, false);
+    }
+
+    static void EarSoftOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-6, 2), true, true);
+        g.BezierTo(new Point(-8.5, -4), new Point(-5, -12), new Point(0, -14), true, false);
+        g.BezierTo(new Point(5, -12), new Point(8.2, -4), new Point(6, 2.2), true, false);
+        g.BezierTo(new Point(2.4, 6), new Point(-2.2, 6), new Point(-6, 2), true, true);
+    }
+
+    static void EarSoftInnerOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-2.6, 1), true, true);
+        g.BezierTo(new Point(-3.4, -3), new Point(-1.2, -7), new Point(0.2, -8.4), true, false);
+        g.BezierTo(new Point(1.6, -6), new Point(2.8, -2), new Point(2.2, 1.2), true, false);
+    }
+
+    static void HornOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-2.2, 2), true, true);
+        g.BezierTo(new Point(-1.8, -6), new Point(-0.3, -13), new Point(0.8, -16), true, false);
+        g.BezierTo(new Point(1.6, -8), new Point(2.5, -2), new Point(2.1, 2), true, false);
+        g.QuadraticBezierTo(new Point(0, 0.4), new Point(-2.2, 2), true, true);
+    }
+
+    static void TuftOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-1, 3), true, true);
+        g.BezierTo(new Point(-3.2, -6), new Point(-1, -14), new Point(1.2, -18), true, false);
+        g.BezierTo(new Point(0, -10), new Point(2, -3), new Point(1.4, 3), true, false);
+        g.BeginFigure(new Point(2, 2), true, true);
+        g.BezierTo(new Point(5, -5), new Point(7.2, -12), new Point(4.4, -16), true, false);
+        g.BezierTo(new Point(6, -8), new Point(3, -1), new Point(2, 2), true, false);
+    }
+
+    static void FangOf(StreamGeometryContext g, double half, double tip)
+    {
+        g.BeginFigure(new Point(-half, 0), true, true);
+        g.BezierTo(new Point(-half - 0.4, tip * 0.34), new Point(-half * 0.45, tip * 0.72), new Point(0, tip), true, false);
+        g.BezierTo(new Point(half * 0.45, tip * 0.72), new Point(half + 0.4, tip * 0.34), new Point(half, 0), true, false);
+        g.QuadraticBezierTo(new Point(0, -half * 0.45), new Point(-half, 0), true, true);
+    }
+
+    static void EyeOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-8.2, 0.5), true, true);
+        g.BezierTo(new Point(-6.4, -5.4), new Point(5.2, -6), new Point(8.4, -0.2), true, false);
+        g.BezierTo(new Point(6, 4.6), new Point(-5.6, 5), new Point(-8.2, 0.5), true, true);
+    }
+
+    static void LidOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-8.4, 0.15), true, true);
+        g.BezierTo(new Point(-5, -5.6), new Point(5, -6.1), new Point(8.6, -0.15), true, false);
+        g.BezierTo(new Point(4.2, -2.3), new Point(-4.4, -2.1), new Point(-8.4, 0.15), true, true);
+    }
+
+    static void BrowOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-6.2, 0.4), false, false);
+        g.BezierTo(new Point(-2, -2.2), new Point(2.2, -2.5), new Point(6.6, -0.2), true, false);
+    }
+
+    static void HappyEyeOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-7, 1.2), false, false);
+        g.QuadraticBezierTo(new Point(0, -5.2), new Point(7.2, 1.1), true, false);
+    }
+
+    static void SmileOf(StreamGeometryContext g, double width, double depth)
+    {
+        g.BeginFigure(new Point(-width, 0), false, false);
+        g.QuadraticBezierTo(new Point(0, depth), new Point(width, -0.3), true, false);
+    }
+
+    static void PocketOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-6.2, 0), true, true);
+        g.BezierTo(new Point(-6.4, 3.2), new Point(-2.2, 5), new Point(0, 5.2), true, false);
+        g.BezierTo(new Point(2.4, 5), new Point(6.4, 3.2), new Point(6.2, 0), true, false);
+        g.QuadraticBezierTo(new Point(0, 1.1), new Point(-6.2, 0), true, true);
+    }
+
+    static void YawnOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-4.4, 0), true, true);
+        g.BezierTo(new Point(-5, 3.6), new Point(-2.2, 7.4), new Point(0, 7.8), true, false);
+        g.BezierTo(new Point(2.4, 7.4), new Point(5.1, 3.6), new Point(4.6, 0), true, false);
+        g.QuadraticBezierTo(new Point(0, 1.3), new Point(-4.4, 0), true, true);
+    }
+
+    static void TongueOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-2.2, 0), true, true);
+        g.BezierTo(new Point(-2.4, 2.2), new Point(-1, 3.4), new Point(0, 3.2), true, false);
+        g.BezierTo(new Point(1.2, 3.4), new Point(2.5, 2.2), new Point(2.3, 0), true, false);
+    }
+
+    static void PawOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-8, 1), true, true);
+        g.BezierTo(new Point(-9, -3), new Point(-4, -5), new Point(0, -3.6), true, false);
+        g.BezierTo(new Point(5, -5.2), new Point(9.2, -2), new Point(8, 2), true, false);
+        g.BezierTo(new Point(5, 5.2), new Point(-5, 5), new Point(-8, 1), true, true);
+    }
+
+    static void ArmOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-3.2, -2), true, true);
+        g.BezierTo(new Point(-6.2, 2), new Point(-5.4, 8), new Point(-1.6, 11), true, false);
+        g.BezierTo(new Point(1.4, 12), new Point(5.2, 7), new Point(4, 1), true, false);
+        g.BezierTo(new Point(3, -2.4), new Point(0, -3.2), new Point(-3.2, -2), true, true);
+    }
+
+    static void TailOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(0, -2), true, true);
+        g.BezierTo(new Point(-12, -10), new Point(-24, -6), new Point(-32, 3), true, false);
+        g.BezierTo(new Point(-24, 9), new Point(-12, 8), new Point(-2, 3), true, false);
+        g.QuadraticBezierTo(new Point(1, 1), new Point(0, -2), true, true);
+    }
+
+    static void FluffOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-30, 1), true, true);
+        g.BezierTo(new Point(-36, -6), new Point(-42, -1), new Point(-39, 5), true, false);
+        g.BezierTo(new Point(-43, 9), new Point(-33, 11), new Point(-27, 5), true, false);
+        g.BezierTo(new Point(-25, 2), new Point(-27, -1), new Point(-30, 1), true, true);
+    }
+
+    static void FeatherOf(StreamGeometryContext g, double len)
+    {
+        g.BeginFigure(new Point(0, 0.4), true, true);
+        g.BezierTo(new Point(-len * 0.35, -4.2), new Point(-len * 0.72, -5.2), new Point(-len, -0.3), true, false);
+        g.BezierTo(new Point(-len * 0.7, 2.6), new Point(-len * 0.32, 3.4), new Point(0, 1.3), true, false);
+    }
+
+    static void VeinOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-2, 0.5), false, false);
+        g.BezierTo(new Point(-10, -1.2), new Point(-18, -1.4), new Point(-24, -0.2), true, false);
+    }
+
+    static void HeartOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(0, 0.32), true, true);
+        g.BezierTo(new Point(-0.55, -0.05), new Point(-0.42, -0.48), new Point(0, -0.22), true, false);
+        g.BezierTo(new Point(0.42, -0.48), new Point(0.55, -0.05), new Point(0, 0.32), true, true);
+    }
+
+    static void CheekOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(-3.2, 0), true, true);
+        g.BezierTo(new Point(-5, -2.2), new Point(-1.4, -3), new Point(1, -1), true, false);
+        g.BezierTo(new Point(2.6, 1), new Point(0.6, 2.8), new Point(-1.6, 2.2), true, false);
+        g.BezierTo(new Point(-3.4, 1.6), new Point(-4, 0.6), new Point(-3.2, 0), true, true);
+    }
+
+    static void NoseOf(StreamGeometryContext g)
+    {
+        g.BeginFigure(new Point(0, 2.3), true, true);
+        g.BezierTo(new Point(-2.5, 2.1), new Point(-2.7, 0.1), new Point(-1.3, -0.8), true, false);
+        g.QuadraticBezierTo(new Point(0, -1.8), new Point(1.3, -0.8), true, false);
+        g.BezierTo(new Point(2.7, 0.1), new Point(2.5, 2.1), new Point(0, 2.3), true, true);
     }
 
     static Coat Tooth() => new()
@@ -1121,6 +1502,7 @@ static class PetDraw
         Inner = Mint,
         Accent = Mint,
         Deep = MintDeep,
+        Mid = Solid(Color.FromRgb(0x9A, 0x7E, 0xB4)),
         Foot = Foot,
         Rx = 34,
         Ry = 28,
@@ -1136,11 +1518,13 @@ static class PetDraw
         Inner = Solid(Color.FromRgb(0xF6, 0xC2, 0xB0)),
         Accent = Solid(Color.FromRgb(0xF0, 0x90, 0x80)),
         Deep = Solid(Color.FromRgb(0xC4, 0x5C, 0x4C)),
+        Mid = Solid(Color.FromRgb(0xE8, 0xA0, 0x80)),
         Foot = Solid(Color.FromRgb(0x6A, 0x40, 0x34)),
         Rx = 36,
         Ry = 30,
         Fang = 1.9,
-        Ear = 0.82
+        Ear = 0.92,
+        RoundEar = true
     };
 
     static Coat Winged() => new()
@@ -1150,6 +1534,7 @@ static class PetDraw
         Inner = Solid(Color.FromRgb(0xB6, 0xE8, 0xDC)),
         Accent = Mint,
         Deep = Solid(Color.FromRgb(0x3E, 0x7A, 0x6C)),
+        Mid = Solid(Color.FromRgb(0x9E, 0xC0, 0xE4)),
         Foot = Solid(Color.FromRgb(0x3A, 0x4E, 0x68)),
         Rx = 33,
         Ry = 27,
@@ -1165,6 +1550,7 @@ static class PetDraw
         public System.Windows.Media.Brush Inner = null!;
         public System.Windows.Media.Brush Accent = null!;
         public System.Windows.Media.Brush Deep = null!;
+        public System.Windows.Media.Brush Mid = null!;
         public System.Windows.Media.Brush Foot = null!;
         public double Rx = 34;
         public double Ry = 28;
@@ -1172,6 +1558,7 @@ static class PetDraw
         public double Ear = 1;
         public bool Horns;
         public bool Wings;
+        public bool RoundEar;
     }
 
     static RadialGradientBrush MakePlush()

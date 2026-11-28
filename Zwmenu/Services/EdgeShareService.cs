@@ -65,6 +65,7 @@ public sealed class EdgeShareService : IDisposable
         _files = new EdgeFiles(EnqueueBulk, RentBulk) { PasteIntoWindow = PasteIntoForeground };
         Zwmenu.Overlay.EdgeTransferHud.Cancel = () => _files.CancelActive();
         _capture.Sink = EnqueueCapture;
+        _capture.MoveSink = AddPendingMove;
         Zwmenu.Overlay.EdgeCarryCue.HealCursor();
         _files.CarryVisual = label =>
         {
@@ -671,7 +672,7 @@ public sealed class EdgeShareService : IDisposable
         {
             while (!token.IsCancellationRequested)
             {
-                var body = await ReadFrame(link.Stream, token).ConfigureAwait(false);
+                var body = await ReadTraffic(link.Stream, token).ConfigureAwait(false);
                 if (body == null || body.Length == 0)
                     return;
                 link.LastRx = Environment.TickCount64;
@@ -681,6 +682,15 @@ public sealed class EdgeShareService : IDisposable
                     case EdgeWire.MoveCode when body.Length == 5:
                         int dx = BinaryPrimitives.ReadInt16LittleEndian(body.AsSpan(1));
                         int dy = BinaryPrimitives.ReadInt16LittleEndian(body.AsSpan(3));
+                        var socket = link.Client.Client;
+                        while (PeekMove(socket))
+                        {
+                            await ReadExact(link.Stream, _rxPacket, token).ConfigureAwait(false);
+                            dx += BinaryPrimitives.ReadInt16LittleEndian(_rxPacket.AsSpan(3));
+                            dy += BinaryPrimitives.ReadInt16LittleEndian(_rxPacket.AsSpan(5));
+                            link.LastRx = Environment.TickCount64;
+                        }
+
                         _capture.ApplyMove(dx, dy);
                         if (_capture.ReturnAllowed && _capture.HitReturnEdge(dx))
                         {
@@ -1147,7 +1157,7 @@ public sealed class EdgeShareService : IDisposable
             int dy = (int)(packed >> 32);
             if (dx == 0 && dy == 0)
                 break;
-            await WriteBody(stream, EdgeWire.Move(dx, dy), token, recycle: false).ConfigureAwait(false);
+            await WriteMove(stream, dx, dy, token).ConfigureAwait(false);
             wrote = true;
         }
 
@@ -1397,6 +1407,56 @@ public sealed class EdgeShareService : IDisposable
         return got.AsSpan().SequenceEqual(Magic);
     }
 
+    private async Task<byte[]?> ReadTraffic(NetworkStream stream, CancellationToken token)
+    {
+        await ReadExact(stream, _frameHead, token).ConfigureAwait(false);
+        int len = BinaryPrimitives.ReadUInt16LittleEndian(_frameHead);
+        if (len < 1)
+            return null;
+        if (len == 5)
+        {
+            await ReadExact(stream, _moveBody, token).ConfigureAwait(false);
+            byte code = _moveBody[0];
+            if (code == EdgeWire.MoveCode || code == EdgeWire.LayoutCode)
+                return _moveBody;
+            var copy = new byte[5];
+            _moveBody.AsSpan().CopyTo(copy);
+            return copy;
+        }
+
+        var body = new byte[len];
+        await ReadExact(stream, body, token).ConfigureAwait(false);
+        return body;
+    }
+
+    private async Task WriteMove(NetworkStream stream, int dx, int dy, CancellationToken token)
+    {
+        _movePacket[0] = 5;
+        _movePacket[1] = 0;
+        _movePacket[2] = EdgeWire.MoveCode;
+        short sx = (short)Math.Clamp(dx, short.MinValue, short.MaxValue);
+        short sy = (short)Math.Clamp(dy, short.MinValue, short.MaxValue);
+        BinaryPrimitives.WriteInt16LittleEndian(_movePacket.AsSpan(3), sx);
+        BinaryPrimitives.WriteInt16LittleEndian(_movePacket.AsSpan(5), sy);
+        await stream.WriteAsync(_movePacket.AsMemory(0, 7), token).ConfigureAwait(false);
+    }
+
+    private static bool PeekMove(Socket socket)
+    {
+        if (socket.Available < 7)
+            return false;
+        Span<byte> peek = stackalloc byte[3];
+        try
+        {
+            int n = socket.Receive(peek, SocketFlags.Peek);
+            return n >= 3 && (peek[0] | (peek[1] << 8)) == 5 && peek[2] == EdgeWire.MoveCode;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static async Task<byte[]?> ReadFrame(NetworkStream stream, CancellationToken token)
     {
         var head = new byte[2];
@@ -1421,6 +1481,10 @@ public sealed class EdgeShareService : IDisposable
         }
     }
 
+    private readonly byte[] _frameHead = new byte[2];
+    private readonly byte[] _moveBody = new byte[5];
+    private readonly byte[] _movePacket = new byte[7];
+    private readonly byte[] _rxPacket = new byte[7];
     private readonly ConcurrentQueue<byte[]> _chunkPool = new();
     private readonly ConcurrentQueue<byte[]> _framePool = new();
 

@@ -286,6 +286,7 @@
                         <Button x:Name="NavShot" Style="{StaticResource NavButton}" Content="Скриншот" Click="OnNavShot"/>
                         <Button x:Name="NavShelf" Style="{StaticResource NavButton}" Content="Полка" Click="OnNavShelf"/>
                         <Button x:Name="NavSound" Style="{StaticResource NavButton}" Content="Звук" Click="OnNavSound"/>
+                        <Button x:Name="NavPet" Style="{StaticResource NavButton}" Content="Зверёк" Click="OnNavPet"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -563,19 +564,6 @@
                     <CheckBox x:Name="AutostartBox" Click="OnAutostartClick"
                               Foreground="#FFF5F0E8" FontSize="13.5"
                               Content="Запускать вместе с Windows"/>
-
-                    <TextBlock Text="Зверёк" Margin="0,22,0,0" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Margin="0,4,0,8" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
-                               Text="Маленький зверёк на рабочем столе. Щелчок: бежит за курсором или сидит и смотрит. Потяни, чтобы переставить. Поводи курсором, чтобы погладить. Резкий курсор его пугает, в тишине он зевает и засыпает, а если покрутить его в руке, закружится голова."/>
-                    <CheckBox x:Name="PetBox" Click="OnPetEnabled"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Показывать на столе"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button x:Name="PetKindTooth" Content="Зубастик" Margin="0,0,8,0" Padding="12,7" Tag="tooth" Click="OnPetKind"/>
-                        <Button x:Name="PetKindFang" Content="Клыкаш" Margin="0,0,8,0" Padding="12,7" Tag="fang" Click="OnPetKind"/>
-                        <Button x:Name="PetKindWing" Content="Крылыш" Padding="12,7" Tag="wing" Click="OnPetKind"/>
-                    </StackPanel>
-                    <TextBlock x:Name="PetKindHint" Margin="0,6,0,0" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"/>
 
                     <TextBlock Text="Средняя кнопка" Margin="0,22,0,0" FontSize="16" FontWeight="SemiBold"/>
                     <TextBlock Margin="0,4,0,8" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
@@ -1061,6 +1049,25 @@
                     </StackPanel>
                     <TextBlock Margin="0,22,0,6" FontSize="13.5" FontWeight="SemiBold" Text="Треки"/>
                     <TextBlock x:Name="BootSoundTracks" Opacity="0.7" FontSize="12.5" TextWrapping="Wrap"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="PagePet" Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel MaxWidth="560" HorizontalAlignment="Left">
+                    <TextBlock Text="Зверёк" FontSize="16" FontWeight="SemiBold"/>
+                    <TextBlock Margin="0,4,0,14" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
+                               Text="Маленький зверёк на рабочем столе. Щелчок: бежит за курсором или сидит и смотрит. Потяни, чтобы переставить. Поводи курсором, чтобы погладить. Резкий курсор его пугает, в тишине он зевает и засыпает, а если покрутить его в руке, закружится голова."/>
+                    <CheckBox x:Name="PetBox" Click="OnPetEnabled"
+                              Foreground="#FFF5F0E8" FontSize="13.5"
+                              Content="Показывать на столе"/>
+                    <TextBlock Text="Облик" Margin="0,18,0,8" FontSize="13.5" FontWeight="SemiBold"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="PetKindTooth" Content="Зубастик" Margin="0,0,8,0" Padding="12,7" Tag="tooth" Click="OnPetKind"/>
+                        <Button x:Name="PetKindFang" Content="Клыкаш" Margin="0,0,8,0" Padding="12,7" Tag="fang" Click="OnPetKind"/>
+                        <Button x:Name="PetKindWing" Content="Крылыш" Padding="12,7" Tag="wing" Click="OnPetKind"/>
+                    </StackPanel>
+                    <TextBlock x:Name="PetKindHint" Margin="0,8,0,0" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"/>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

@@ -84,6 +84,12 @@ sealed class EdgeCapture : IDisposable
     private bool _holdUntilLeftUp;
     private bool _leftHeld;
     private bool _disposed;
+    private long _placedAt;
+    private int _scrL;
+    private int _scrT;
+    private int _scrR;
+    private int _scrB;
+    private long _scrAt;
     private int _timerBoost;
 
     public EdgeCapture()
@@ -108,6 +114,9 @@ sealed class EdgeCapture : IDisposable
     }
 
     public Action<byte[]>? Sink { get; set; }
+
+    /// <summary>Шаг курсора без нового массива на каждое движение.</summary>
+    public Action<int, int>? MoveSink { get; set; }
 
     public Func<bool>? PeerAlive { get; set; }
 
@@ -257,7 +266,6 @@ sealed class EdgeCapture : IDisposable
 
         if (!_track)
         {
-            // Курсор виден, точки ещё нет: ставим от текущей позиции, без относительного ввода.
             if (!GetCursorPos(out var cur))
                 return;
             _trackX = cur.X;
@@ -265,9 +273,9 @@ sealed class EdgeCapture : IDisposable
             _track = true;
         }
 
-        var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
-        int x = Math.Clamp(_trackX + dx, bounds.Left, Math.Max(bounds.Left, bounds.Right - 1));
-        int y = Math.Clamp(_trackY + dy, bounds.Top, Math.Max(bounds.Top, bounds.Bottom - 1));
+        EnsureScreen();
+        int x = Math.Clamp(_trackX + dx, _scrL, Math.Max(_scrL, _scrR - 1));
+        int y = Math.Clamp(_trackY + dy, _scrT, Math.Max(_scrT, _scrB - 1));
         _trackX = x;
         _trackY = y;
         PlaceExact(x, y);
@@ -335,12 +343,17 @@ sealed class EdgeCapture : IDisposable
         // Игра держит курсор у края и прячет его. Взгляд в эту сторону не должен выкидывать из игры.
         if (CursorHidden() || Environment.TickCount64 < _grabbedUntil)
             return false;
-        if (!GetCursorPos(out var pt))
+        int x;
+        if (_track)
+            x = _trackX;
+        else if (GetCursorPos(out var pt))
+            x = pt.X;
+        else
             return false;
-        var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
+        EnsureScreen();
         if (_peerOnRight)
-            return pt.X >= bounds.Right - 2 && dx > 0;
-        return pt.X <= bounds.Left + 1 && dx < 0;
+            return x >= _scrR - 2 && dx > 0;
+        return x <= _scrL + 1 && dx < 0;
     }
 
     public int CurrentYRatio()
@@ -522,6 +535,9 @@ sealed class EdgeCapture : IDisposable
             // иначе чужой шаг дёргается. Настоящий тачпад или мышь этого ноутбука
             // стоят в другом месте: курсор забираем себе, иначе им нельзя шевелить.
             if (msg == WmMouseMove && !IsLocalPointer(data.Point.X, data.Point.Y, _trackX, _trackY))
+                return (IntPtr)1;
+            // Эхо SetCursorPos приходит уже после смены цели. Пока оно свежее, это не местная мышь.
+            if (msg == WmMouseMove && Environment.TickCount64 - _placedAt < 40)
                 return (IntPtr)1;
             GrabLocal();
             return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
@@ -753,7 +769,16 @@ sealed class EdgeCapture : IDisposable
         _originX = pt.X;
         _originY = pt.Y;
         if ((step.Dx != 0 || step.Dy != 0) && _captured && !_hosting)
-            Post(EdgeWire.Move(step.Dx, step.Dy));
+        {
+            var move = MoveSink;
+            if (move != null)
+            {
+                try { move(step.Dx, step.Dy); }
+                catch { /* оборванная связь не роняет таймер */ }
+            }
+            else
+                Post(EdgeWire.Move(step.Dx, step.Dy));
+        }
         if (!_captured || _hosting)
             return;
         if (pt.X == _boxX && pt.Y == _boxY)
@@ -819,8 +844,22 @@ sealed class EdgeCapture : IDisposable
     private void PlaceExact(int x, int y)
     {
         _inHook = true;
+        _placedAt = Environment.TickCount64;
         try { SetCursorPos(x, y); }
         finally { _inHook = false; }
+    }
+
+    private void EnsureScreen()
+    {
+        long now = Environment.TickCount64;
+        if (now - _scrAt < 1000 && _scrR > _scrL)
+            return;
+        var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
+        _scrL = bounds.Left;
+        _scrT = bounds.Top;
+        _scrR = bounds.Right;
+        _scrB = bounds.Bottom;
+        _scrAt = now;
     }
 
     public static void SelfCheck()

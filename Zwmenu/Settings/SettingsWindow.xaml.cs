@@ -105,6 +105,8 @@ public partial class SettingsWindow: Window
 
     private void OnNavSound(object sender, RoutedEventArgs e) => ShowPage("sound");
 
+    private void OnNavPet(object sender, RoutedEventArgs e) => ShowPage("pet");
+
     private void ShowPage(string page)
     {
         if (_assignWhich is "shot" or "clip" && page != "shot")
@@ -117,6 +119,7 @@ public partial class SettingsWindow: Window
         PageShot.Visibility = page == "shot" ? Visibility.Visible : Visibility.Collapsed;
         PageShelf.Visibility = page == "shelf" ? Visibility.Visible : Visibility.Collapsed;
         PageSound.Visibility = page == "sound" ? Visibility.Visible : Visibility.Collapsed;
+        PagePet.Visibility = page == "pet" ? Visibility.Visible : Visibility.Collapsed;
         ConfigPathText.Visibility = page == "wheel" ? Visibility.Visible : Visibility.Collapsed;
         RevealFileButton.Visibility = page == "wheel" ? Visibility.Visible : Visibility.Collapsed;
 
@@ -126,6 +129,7 @@ public partial class SettingsWindow: Window
             "shot" => "Клавиша снимка, уведомления и файл на рабочем столе.",
             "shelf" => "Вид полки. Всё ниже применяется сразу, кнопку «Сохранить» для неё жать не нужно.",
             "sound" => "Сопровождение при запуске: один случайный трек, громкость и выключатель.",
+            "pet" => "Зверёк на столе: облик и выключатель.",
             _ => "Пункты колеса. Первый — в центре, остальные сверху по часовой."
         };
         if (page == "behavior")
@@ -136,6 +140,7 @@ public partial class SettingsWindow: Window
         PaintNav(NavShot, page == "shot");
         PaintNav(NavShelf, page == "shelf");
         PaintNav(NavSound, page == "sound");
+        PaintNav(NavPet, page == "pet");
     }
 
     private static void PaintNav(Button button, bool on)

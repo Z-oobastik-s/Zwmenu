@@ -9,6 +9,7 @@ public partial class SettingsWindow
 {
     private void FillPet()
     {
+        TrayPaint.HideBars(PagePet);
         var pet = DeskPetStore.Current;
         PetBox.IsChecked = pet.Enabled;
         PaintPetKind(PetDraw.KindId(PetDraw.KindOf(pet.Kind)));
@@ -21,9 +22,9 @@ public partial class SettingsWindow
         PaintPetChip(PetKindWing, id == "wing");
         PetKindHint.Text = id switch
         {
-            "fang" => "Персиковый, с большими добрыми зубами.",
-            "wing" => "Небесный, с маленькими крыльями и крошечными клыками.",
-            _ => "Сливовый, с мятными ушками и маленькими клыками."
+            "fang" => "Персиковый, с мягкими ушками и большими зубами.",
+            "wing" => "Небесный, с перьями на крыльях и маленькими клыками.",
+            _ => "Сливовый, с острыми ушками, рожками и двумя клыками."
         };
     }
 
