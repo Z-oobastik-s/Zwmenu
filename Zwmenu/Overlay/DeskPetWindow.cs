@@ -15,9 +15,7 @@ public sealed class DeskPetWindow : Window
 {
     const double BoxW = 160;
     const double BoxH = 146;
-    const int PaceHot = 50;
-    const int PaceCalm = 80;
-    const int PaceDoze = 160;
+    const int PaceHot = 42;
     const int PaceSleep = 240;
 
     static DeskPetWindow? _live;
@@ -25,6 +23,9 @@ public sealed class DeskPetWindow : Window
     readonly PetInk _ink = new();
     readonly PetPose _pose = new();
     readonly Spark[] _sparks = new Spark[6];
+    readonly Tap[] _taps = new Tap[6];
+    static readonly byte[] KeyState = new byte[256];
+    static readonly char[] KeyBuf = new char[4];
     readonly DispatcherTimer _tick;
     readonly DispatcherTimer _watch;
     readonly System.Diagnostics.Stopwatch _clock = new();
@@ -89,6 +90,16 @@ public sealed class DeskPetWindow : Window
     bool _placed;
     int _kind;
     int _stamp = int.MinValue;
+    int _tapCount;
+    int _reachSlot;
+    char _lastCh;
+    long _pokeMs;
+    double _board;
+    double _boardHold;
+    double _reach;
+    double _reachLag;
+    double _missX;
+    double _missY;
 
     DeskPetWindow()
     {
@@ -140,7 +151,7 @@ public sealed class DeskPetWindow : Window
         {
             if (!_live.IsVisible)
                 _live.Show();
-            _live.Arm(PaceCalm);
+            _live.Arm(PaceHot);
             return;
         }
 
@@ -230,7 +241,7 @@ public sealed class DeskPetWindow : Window
         else if (!play && !IsVisible)
         {
             Show();
-            Arm(PaceCalm);
+            Arm(PaceHot);
         }
     }
 
@@ -244,11 +255,12 @@ public sealed class DeskPetWindow : Window
         if (dt <= 0)
             return;
         bool moved = Step(dt);
+        FitBoard();
         if (moved)
             Place();
         FillPose();
         int stamp = PoseStamp();
-        if (stamp != _stamp)
+        if (_paceMs <= PaceHot || stamp != _stamp)
         {
             _stamp = stamp;
             _ink.InvalidateVisual();
@@ -260,16 +272,12 @@ public sealed class DeskPetWindow : Window
     int PickPace()
     {
         double speed = _vx * _vx + _vy * _vy;
-        if (_dragged || _down || _sparkCount > 0 || _blinkLeft > 0 || _kick > 0.04
-            || _born < 0.98 || _squash > 0.05 || _stroke > 0.05 || _happy > 0.08
+        if (_board > 0.04 || _tapCount > 0 || _dragged || _down || _sparkCount > 0 || _blinkLeft > 0
+            || _kick > 0.04 || _born < 0.98 || _squash > 0.05 || _stroke > 0.05 || _happy > 0.08
             || _startle > 0.05 || _yawn > 0.05 || _dizzy > 0.05 || _shake > 0.05
-            || _curious > 0.08 || _greet > 0.05 || speed > 36)
+            || _curious > 0.08 || _greet > 0.05 || speed > 36 || _sleep < 0.86 || _kind == 2)
             return PaceHot;
-        if (_sleep > 0.86 && _sparkCount == 0 && _kind != 2)
-            return PaceSleep;
-        if (_sleep < 0.75 || _calm < 8)
-            return PaceCalm;
-        return PaceDoze;
+        return PaceSleep;
     }
 
     bool Step(double dt)
@@ -458,7 +466,127 @@ public sealed class DeskPetWindow : Window
         }
 
         AgeSparks(dt);
+        StepBoard(dt);
         return moved;
+    }
+
+    public static void NoteKey(int vk, int scan)
+    {
+        var pet = _live;
+        if (pet == null || !pet._want || !pet.IsVisible)
+            return;
+        char ch = PeekChar(vk, scan);
+        if (ch == '\0')
+            return;
+        pet.HitKey(ch);
+    }
+
+    static char PeekChar(int vk, int scan)
+    {
+        if (vk is 0x10 or 0x11 or 0x12 or 0x14 or 0x5B or 0x5C or 0x5D or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5)
+            return '\0';
+        if (!GetKeyboardState(KeyState))
+            return '\0';
+        int n = ToUnicode((uint)vk, (uint)scan, KeyState, KeyBuf, KeyBuf.Length, 4);
+        if (n <= 0)
+            return '\0';
+        char ch = KeyBuf[0];
+        if (ch == '\r')
+            return '⏎';
+        if (ch == '\b')
+            return '⌫';
+        if (char.IsControl(ch))
+            return '\0';
+        return ch;
+    }
+
+    void HitKey(char ch)
+    {
+        long now = Environment.TickCount64;
+        if (ch == _lastCh && now - _pokeMs < 150)
+            return;
+        _lastCh = ch;
+        _pokeMs = now;
+        _boardHold = 2.5;
+        if (_board < 0.16)
+            _board = 0.16;
+        int slot = ch == ' ' ? 11 : (ch * 13) % 11;
+        int at = -1;
+        for (int i = 0; i < _tapCount; i++)
+        {
+            if (_taps[i].Slot == slot)
+            {
+                at = i;
+                break;
+            }
+        }
+
+        if (at < 0)
+        {
+            if (_tapCount < _taps.Length)
+                at = _tapCount++;
+            else
+            {
+                at = 0;
+                for (int i = 1; i < _taps.Length; i++)
+                {
+                    if (_taps[i].Press < _taps[at].Press)
+                        at = i;
+                }
+            }
+        }
+
+        _taps[at].Glyph = ch;
+        _taps[at].Slot = slot;
+        _taps[at].Press = 1;
+        _taps[at].Y = 3.4;
+        _taps[at].Vel = -176;
+        _reachSlot = slot;
+        _reachLag = 0.07;
+        _missX = (slot & 1) == 0 ? -4.2 : 3.6;
+        _missY = (slot % 3 - 1) * 2.6;
+        _sleep = 0;
+        _calm = 0;
+        Arm(PaceHot);
+    }
+
+    void StepBoard(double dt)
+    {
+        if (_boardHold > 0)
+            _boardHold -= dt;
+        double want = _boardHold > 0 ? 1 : 0;
+        Ease(ref _board, want, dt, want > 0 ? 12 : 2.6);
+        if (_reachLag > 0)
+            _reachLag -= dt;
+        double reachWant = _boardHold > 0.12 && _reachLag <= 0 ? 1 : 0;
+        Ease(ref _reach, reachWant, dt, 9);
+        int keep = 0;
+        for (int i = 0; i < _tapCount; i++)
+        {
+            var tap = _taps[i];
+            tap.Vel += -tap.Y * 82 * dt;
+            tap.Vel *= Math.Exp(-5.2 * dt);
+            tap.Y += tap.Vel * dt;
+            tap.Press -= dt * 0.38;
+            if (tap.Press < 0)
+                tap.Press = 0;
+            if (tap.Press <= 0.02 && Math.Abs(tap.Y) < 0.3 && Math.Abs(tap.Vel) < 10)
+                continue;
+            _taps[keep++] = tap;
+        }
+
+        _tapCount = keep;
+    }
+
+    void FitBoard()
+    {
+        double w = _board > 0.08 ? BoxW + PetDraw.BoardW : BoxW;
+        if (Math.Abs(Width - w) < 0.5)
+            return;
+        Width = w;
+        _placedX = double.NaN;
+        Clamp();
+        Place();
     }
 
     void NoteSpin(double x, double y, double dt)
@@ -564,7 +692,15 @@ public sealed class DeskPetWindow : Window
         _pose.Run = _run;
         _pose.Move = Math.Clamp(speed / 260, 0, 1);
         _pose.Happy = _happy;
-        _pose.Wag = Math.Sin(_time * (2.6 + speed * 0.015)) * (0.16 + _happy * 0.5 + _pose.Move * 0.35 + _curious * 0.2);
+        double rest = 1 - _sleep * 0.82;
+        _pose.Wag = Math.Sin(_time * (3.4 + speed * 0.008)) * (0.78 + _happy * 0.28 + _pose.Move * 0.4 + _curious * 0.12) * rest;
+        _pose.Board = _board;
+        _pose.Reach = _reach;
+        _pose.ReachSlot = _reachSlot;
+        _pose.MissX = _missX;
+        _pose.MissY = _missY;
+        _pose.Taps = _taps;
+        _pose.TapCount = _tapCount;
         _pose.Sleep = _sleep;
         _pose.Curious = _curious;
         _pose.Startle = _startle;
@@ -586,15 +722,19 @@ public sealed class DeskPetWindow : Window
         for (int i = 0; i < _sparkCount; i++)
             spark = unchecked(spark * 17 + Q(_sparks[i].Age) + Q(_sparks[i].Y));
         int time = 0;
-        if (_shake > 0.04 || _dizzy > 0.04 || _sleep > 0.4 || _kind == 2 || _startle > 0.05)
-            time = (int)(_time * 6);
+        if (_shake > 0.04 || _dizzy > 0.04 || _sleep > 0.4 || _kind == 2 || _startle > 0.05 || _board > 0.04)
+            time = (int)(_time * 8);
+        int taps = _tapCount;
+        for (int i = 0; i < _tapCount; i++)
+            taps = unchecked(taps * 19 + _taps[i].Glyph + Q(_taps[i].Y) + Q(_taps[i].Press));
         return HashCode.Combine(
             Q(_pose.Breath), Q(_pose.Blink), Q(_pose.LookX), Q(_pose.LookY),
             Q(_pose.Face), Q(_pose.Lift), Q(_pose.Kick),
             HashCode.Combine(
-                Q(_pose.Wag), Q(_pose.Happy), Q(_pose.Sleep), Q(_pose.Curious),
-                Q(_pose.Startle), Q(_pose.Yawn), Q(_pose.Dizzy),
-                HashCode.Combine(Q(_pose.Shake), Q(_pose.Move), Q(_pose.Run), _kind, spark, time)));
+                Q(_pose.Wag), Q(_pose.Board), Q(_pose.Reach), Q(_pose.Happy),
+                HashCode.Combine(Q(_pose.Sleep), Q(_pose.Curious), Q(_pose.Startle), Q(_pose.Yawn),
+                    Q(_pose.Dizzy), Q(_pose.Shake), Q(_pose.Move),
+                    HashCode.Combine(Q(_pose.Run), _kind, spark, time, taps))));
     }
 
     void OnDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -697,7 +837,7 @@ public sealed class DeskPetWindow : Window
 
     void Clamp()
     {
-        double wPx = BoxW * _toPx;
+        double wPx = (_board > 0.08 ? BoxW + PetDraw.BoardW : BoxW) * _toPx;
         double hPx = BoxH * _toPx;
         var vs = System.Windows.Forms.SystemInformation.VirtualScreen;
         _x = Math.Clamp(_x, vs.Left, Math.Max(vs.Left, vs.Right - wPx));
@@ -763,6 +903,12 @@ public sealed class DeskPetWindow : Window
         return IntPtr.Zero;
     }
 
+    [DllImport("user32.dll")]
+    static extern bool GetKeyboardState(byte[] lpKeyState);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int ToUnicode(uint wVirtKey, uint wScanCode, byte[] lpKeyState, char[] pwszBuff, int cchBuff, uint wFlags);
+
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
     static extern int GetWindowLong(IntPtr hwnd, int index);
 
@@ -776,6 +922,23 @@ struct Spark
     public double Y;
     public double Age;
     public int Kind;
+}
+
+struct Tap
+{
+    public char Glyph;
+    public int Slot;
+    public double Press;
+    public double Y;
+    public double Vel;
+}
+
+struct GlyphMark
+{
+    public char C;
+    public Geometry? G;
+    public double W;
+    public double H;
 }
 
 sealed class PetPose
@@ -793,6 +956,13 @@ sealed class PetPose
     public double Move;
     public double Happy;
     public double Wag;
+    public double Board;
+    public double Reach;
+    public double MissX;
+    public double MissY;
+    public int ReachSlot;
+    public Tap[] Taps = Array.Empty<Tap>();
+    public int TapCount;
     public double Sleep;
     public double Curious;
     public double Startle;
@@ -859,8 +1029,12 @@ static class PetDraw
     static readonly StreamGeometry TongueShape = Shape(TongueOf);
     static readonly StreamGeometry PawShape = Shape(PawOf);
     static readonly StreamGeometry ArmShape = Shape(ArmOf);
-    static readonly StreamGeometry TailShape = Shape(TailOf);
-    static readonly StreamGeometry FluffShape = Shape(FluffOf);
+    static readonly StreamGeometry TailBitShape = Shape(TailBitOf);
+    static readonly SolidColorBrush Deck = Solid(Color.FromRgb(0x16, 0x13, 0x1C));
+    static readonly SolidColorBrush Cap = Solid(Color.FromRgb(0x3A, 0x32, 0x48));
+    static readonly Typeface KeyFace = new("Segoe UI");
+    static readonly GlyphMark[] Glyphs = new GlyphMark[40];
+    static int _glyphCount;
     static readonly StreamGeometry FeatherShape = Shape(g => FeatherOf(g, 27));
     static readonly StreamGeometry FeatherSmallShape = Shape(g => FeatherOf(g, 18));
     static readonly StreamGeometry VeinShape = Shape(VeinOf);
@@ -921,7 +1095,7 @@ static class PetDraw
         if (coat.Wings)
             Wings(dc, cx, cy, pose, coat);
 
-        Tail(dc, cx, cy, pose.Wag, coat);
+        Tail(dc, cx, cy, pose.Wag, pose.Time, coat);
 
         double perk = pose.Curious * 12 - pose.Startle * 14;
         var ear = coat.RoundEar ? EarSoftShape : EarShape;
@@ -1006,6 +1180,13 @@ static class PetDraw
         dc.Pop();
         dc.Pop();
 
+        if (pose.Board > 0.02)
+        {
+            dc.PushOpacity(pose.Board > 1 ? 1 : pose.Board);
+            Keys(dc, pose, coat);
+            dc.Pop();
+        }
+
         for (int i = 0; i < sparkCount; i++)
         {
             if (sparks[i].Kind != 0)
@@ -1014,11 +1195,102 @@ static class PetDraw
         }
     }
 
-    static void Tail(DrawingContext dc, double cx, double cy, double wag, Coat coat)
+    public const double BoardW = 136;
+
+    static void Tail(DrawingContext dc, double cx, double cy, double wag, double time, Coat coat)
     {
-        double deg = wag * 34;
-        Stamp(dc, TailShape, coat.Mid, Line, cx - 16, cy + 10, deg);
-        Stamp(dc, FluffShape, coat.Accent, Line, cx - 16, cy + 10, deg);
+        double swing = wag * 34 + Math.Sin(time * 5.1) * 8;
+        double x = cx - 10;
+        double y = cy + 8;
+        double ang = 0;
+        for (int i = 0; i < 3; i++)
+        {
+            ang = swing * (0.32 + i * 0.34) + Math.Sin(time * 5.4 - i * 0.62) * (4 + i * 5);
+            var bit = i == 2 ? coat.Accent : coat.Mid;
+            Stamp(dc, TailBitShape, bit, Line, x, y, ang);
+            double rad = ang * Math.PI / 180.0;
+            x += -12.4 * Math.Cos(rad);
+            y += -12.4 * Math.Sin(rad);
+        }
+
+        dc.PushTransform(Move(x, y));
+        dc.DrawEllipse(coat.Accent, Line, new Point(0, 0), 6.4, 5.1);
+        dc.DrawEllipse(coat.Mid, null, new Point(-1.1, -0.8), 2.6, 2);
+        dc.Pop();
+    }
+
+    static void Keys(DrawingContext dc, PetPose pose, Coat coat)
+    {
+        dc.DrawRoundedRectangle(Deck, Line, new Rect(164, 46, 128, 78), 12, 12);
+        for (int slot = 0; slot < 12; slot++)
+        {
+            KeySpot(slot, out double x, out double y, out double w, out double h);
+            Tap tap = default;
+            bool hot = false;
+            var taps = pose.Taps;
+            int count = pose.TapCount;
+            for (int i = 0; i < count; i++)
+            {
+                if (taps[i].Slot != slot)
+                    continue;
+                tap = taps[i];
+                hot = true;
+                break;
+            }
+
+            double lift = hot ? tap.Y : 0;
+            double press = hot ? tap.Press : 0;
+            double kh = h * (1 - press * 0.16);
+            var fill = press > 0.28 ? Mint : Cap;
+            dc.DrawRoundedRectangle(fill, null, new Rect(x, y + lift + (h - kh), w, kh), 4, 4);
+            if (!hot || tap.Glyph == ' ' || tap.Glyph == '\0')
+                continue;
+            var glyph = GlyphOf(tap.Glyph);
+            if (glyph.G == null)
+                continue;
+            double gx = x + w * 0.5 - glyph.W * 0.5;
+            double gy = y + lift + (h - kh) * 0.5 - glyph.H * 0.5 + 1;
+            dc.PushTransform(Move(gx, gy));
+            dc.DrawGeometry(press > 0.28 ? Pupil : Cream, null, glyph.G);
+            dc.Pop();
+        }
+
+        if (pose.Reach < 0.04)
+            return;
+        KeySpot(pose.ReachSlot, out double kx, out double ky, out double kw, out double khit);
+        double tx = kx + kw * 0.5 + pose.MissX;
+        double ty = ky + khit * 0.55 + pose.MissY;
+        double sx = 112;
+        double sy = 112;
+        double px = sx + (tx - sx) * pose.Reach;
+        double py = sy + (ty - sy) * pose.Reach - Math.Sin(pose.Reach * Math.PI) * 8;
+        double wob = Math.Sin(pose.Time * 14) * 8 * (1.15 - pose.Reach);
+        Stamp(dc, PawShape, coat.Foot, Line, px, py + wob * 0.15, wob, 0, 0, 1, 1.12);
+    }
+
+    static void KeySpot(int slot, out double x, out double y, out double w, out double h)
+    {
+        const double ox = 172;
+        const double oy = 54;
+        const double kw = 16;
+        const double kh = 14;
+        const double gap = 3.5;
+        if (slot >= 11)
+        {
+            x = ox + 10;
+            y = oy + 2 * (kh + gap);
+            w = kw * 4 + gap * 3;
+            h = kh;
+            return;
+        }
+
+        int row = slot < 6 ? 0 : 1;
+        int col = row == 0 ? slot : slot - 6;
+        double indent = row == 0 ? 0 : 9;
+        x = ox + indent + col * (kw + gap);
+        y = oy + row * (kh + gap);
+        w = kw;
+        h = kh;
     }
 
     static void Wings(DrawingContext dc, double cx, double cy, PetPose pose, Coat coat)
@@ -1182,7 +1454,7 @@ static class PetDraw
         dc.Pop();
     }
 
-    const int Pool = 128;
+    const int Pool = 160;
     static int _bank = 1;
     static int _iMove;
     static int _iSpin;
@@ -1443,20 +1715,49 @@ static class PetDraw
         g.BezierTo(new Point(3, -2.4), new Point(0, -3.2), new Point(-3.2, -2), true, true);
     }
 
-    static void TailOf(StreamGeometryContext g)
+    static void TailBitOf(StreamGeometryContext g)
     {
-        g.BeginFigure(new Point(0, -2), true, true);
-        g.BezierTo(new Point(-12, -10), new Point(-24, -6), new Point(-32, 3), true, false);
-        g.BezierTo(new Point(-24, 9), new Point(-12, 8), new Point(-2, 3), true, false);
-        g.QuadraticBezierTo(new Point(1, 1), new Point(0, -2), true, true);
+        g.BeginFigure(new Point(0, -2.4), true, true);
+        g.BezierTo(new Point(-5, -5.2), new Point(-11, -3.4), new Point(-13.2, 0.6), true, false);
+        g.BezierTo(new Point(-10, 4.4), new Point(-4.2, 3.6), new Point(0, 2.2), true, false);
+        g.QuadraticBezierTo(new Point(1.1, 0), new Point(0, -2.4), true, true);
     }
 
-    static void FluffOf(StreamGeometryContext g)
+    static GlyphMark GlyphOf(char ch)
     {
-        g.BeginFigure(new Point(-30, 1), true, true);
-        g.BezierTo(new Point(-36, -6), new Point(-42, -1), new Point(-39, 5), true, false);
-        g.BezierTo(new Point(-43, 9), new Point(-33, 11), new Point(-27, 5), true, false);
-        g.BezierTo(new Point(-25, 2), new Point(-27, -1), new Point(-30, 1), true, true);
+        for (int i = 0; i < _glyphCount; i++)
+        {
+            if (Glyphs[i].C == ch)
+                return Glyphs[i];
+        }
+
+        try
+        {
+            var text = new FormattedText(
+                ch.ToString(),
+                System.Globalization.CultureInfo.CurrentUICulture,
+                System.Windows.FlowDirection.LeftToRight,
+                KeyFace,
+                11,
+                Cream,
+                1);
+            var geo = text.BuildGeometry(new Point(0, 0));
+            geo.Freeze();
+            var mark = new GlyphMark { C = ch, G = geo, W = text.Width, H = text.Height };
+            if (_glyphCount < Glyphs.Length)
+                Glyphs[_glyphCount++] = mark;
+            else
+            {
+                Array.Copy(Glyphs, 1, Glyphs, 0, Glyphs.Length - 1);
+                Glyphs[^1] = mark;
+            }
+
+            return mark;
+        }
+        catch
+        {
+            return default;
+        }
     }
 
     static void FeatherOf(StreamGeometryContext g, double len)

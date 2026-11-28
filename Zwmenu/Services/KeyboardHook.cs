@@ -64,6 +64,9 @@ public sealed class KeyboardHook : IDisposable
     /// <summary>Любая другая клавиша при зажатом Ctrl (Ctrl+C и т.п.) — отмена жеста конвертации.</summary>
     public event EventHandler? CtrlChordKey;
 
+    /// <summary>Обычное нажатие, которое уходит в активное окно. Хук только передаёт код, без рисования.</summary>
+    public Action<int, int>? KeyNoted { get; set; }
+
     public KeyboardHook()
     {
         _proc = HookCallback;
@@ -127,6 +130,8 @@ public sealed class KeyboardHook : IDisposable
                     }
 
                     _swallowed.Remove(vk);
+                    if (!_ctrlDown)
+                        KeyNoted?.Invoke(vk, data.ScanCode);
                     if (vk == VkEscape)
                         EscapePressed?.Invoke();
                     if (_ctrlDown)

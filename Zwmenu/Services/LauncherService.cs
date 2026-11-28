@@ -69,6 +69,11 @@ public sealed class LauncherService: IDisposable
             }),
             SwallowKeyDown = OnSwallowKey
         };
+        _keyboard.KeyNoted = (vk, scan) =>
+        {
+            try { DeskPetWindow.NoteKey(vk, scan); }
+            catch { /* зверёк не должен задерживать клавишу */ }
+        };
         _keyboard.SwallowedKeyUp += vk =>
         {
             VoiceShiftLive.ReleaseKey(vk);
