@@ -534,6 +534,7 @@ public sealed class LauncherService: IDisposable
 
             _fileConvert?.ClosePopup();
             _mouse.ReportOtherButtons = true;
+            BootSound.StopStartup();
             _menu.ShowAt(screenX, screenY);
         }
         finally

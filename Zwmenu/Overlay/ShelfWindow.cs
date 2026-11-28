@@ -87,7 +87,7 @@ public sealed class ShelfWindow : Window
     private int _lookStamp = int.MinValue;
     private readonly TextBlock _empty;
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(120) };
-    private readonly DispatcherTimer _game = new() { Interval = TimeSpan.FromMilliseconds(1500) };
+    private readonly DispatcherTimer _game = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private readonly Queue<ShelfTile> _thumbs = new();
     private FileSystemWatcher? _watcher;
     private bool _wantOpen;
@@ -214,7 +214,11 @@ public sealed class ShelfWindow : Window
             _watch.Stop();
             Refresh();
         };
-        _game.Tick += (_, _) => ApplyPresence();
+        _game.Tick += (_, _) =>
+        {
+            ApplyPresence();
+            SinkBehindFront();
+        };
 
         DragEnter += OnDrag;
         DragOver += OnDrag;
@@ -317,6 +321,56 @@ public sealed class ShelfWindow : Window
             StartWatch();
             Refresh();
         }
+
+        SinkBehindFront();
+    }
+
+    /// <summary>
+    /// Полка без активации липнет поверх чужого окна. Клик туда её не опускает.
+    /// Если работаешь в другой программе, ставим полку сразу под неё.
+    /// На рабочем столе снова поднимаем.
+    /// Клик по значку в трее и наше меню значок не трогают: панель задач и наши окна не стол.
+    /// </summary>
+    private void SinkBehindFront()
+    {
+        if (!IsVisible || _carry || Topmost || IsMouseOver)
+            return;
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+            return;
+        IntPtr front = GetForegroundWindow();
+        if (front == IntPtr.Zero || front == hwnd)
+            return;
+        GetWindowThreadProcessId(front, out uint pid);
+        if (pid == (uint)Environment.ProcessId || TaskbarClass(front))
+            return;
+        if (DesktopClass(front))
+        {
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+            return;
+        }
+
+        SetWindowPos(hwnd, front, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+    }
+
+    private static bool DesktopClass(IntPtr hwnd)
+    {
+        string cls = ClassOf(hwnd);
+        return cls is "Progman" or "WorkerW";
+    }
+
+    private static bool TaskbarClass(IntPtr hwnd)
+    {
+        string cls = ClassOf(hwnd);
+        return cls is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow";
+    }
+
+    private static string ClassOf(IntPtr hwnd)
+    {
+        var name = new System.Text.StringBuilder(64);
+        if (GetClassName(hwnd, name, name.Capacity) == 0)
+            return "";
+        return name.ToString();
     }
 
     private void Place()
@@ -332,6 +386,7 @@ public sealed class ShelfWindow : Window
         try
         {
             Fit();
+            SinkBehindFront();
         }
         catch
         {
@@ -1114,6 +1169,7 @@ public sealed class ShelfWindow : Window
 
         _empty.Visibility = _tiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Fit();
+        SinkBehindFront();
         Dispatcher.BeginInvoke(HookTiles, DispatcherPriority.Loaded);
     }
 
@@ -3194,6 +3250,22 @@ public sealed class ShelfWindow : Window
 
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int count);
+
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoActivate = 0x0010;
 
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);

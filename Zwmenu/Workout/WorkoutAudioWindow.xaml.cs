@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using Zwmenu.Overlay;
 using WpfControls = System.Windows.Controls;
 
 namespace Zwmenu.Workout;
@@ -15,6 +16,7 @@ public partial class WorkoutAudioWindow : Window
     public WorkoutAudioWindow()
     {
         InitializeComponent();
+        TemplateTheme.ApplyChrome(this);
         _settings = WorkoutAudioStore.Load();
         MusicPathBox.Text = _settings.MusicPath ?? "";
         VolSlider.Value = Math.Clamp(_settings.MusicVolume, 0.05, 1);

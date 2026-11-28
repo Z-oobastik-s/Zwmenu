@@ -177,6 +177,8 @@ public sealed class MouseHook : IDisposable
             return CallNextHookEx(_hookId, nCode, wParam, lParam);
 
         int msg = wParam.ToInt32();
+        if (msg is WmLButtonDown or WmRButtonDown or WmMButtonDown or WmXButtonDown)
+            NoteUserClick(lParam);
         if (msg == WmMouseMove && !TrackMovement)
             return CallNextHookEx(_hookId, nCode, wParam, lParam);
         if ((msg == WmLButtonDown || msg == WmRButtonDown) && !ReportOtherButtons)
@@ -267,6 +269,22 @@ public sealed class MouseHook : IDisposable
             SafeInvoke(() => MouseMoved?.Invoke(this, pt));
 
         return CallNextHookEx(_hookId, nCode, wParam, lParam);
+    }
+
+    /// <summary>Живой клик гасит трек запуска. Свой SendInput не трогаем.</summary>
+    private static void NoteUserClick(IntPtr lParam)
+    {
+        try
+        {
+            var data = Marshal.PtrToStructure<MsllHookStruct>(lParam);
+            if (data.ExtraInfo == InjectExtra)
+                return;
+            BootSound.StopStartup();
+        }
+        catch
+        {
+            // хук не должен падать
+        }
     }
 
     private static byte XWhich(uint mouseData)

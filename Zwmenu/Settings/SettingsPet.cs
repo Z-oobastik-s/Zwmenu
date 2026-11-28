@@ -1,0 +1,72 @@
+using System.Windows;
+using System.Windows.Media;
+using Zwmenu.Overlay;
+using Zwmenu.Services;
+
+namespace Zwmenu.Settings;
+
+public partial class SettingsWindow
+{
+    private void FillPet()
+    {
+        var pet = DeskPetStore.Current;
+        PetBox.IsChecked = pet.Enabled;
+        PaintPetKind(PetDraw.KindId(PetDraw.KindOf(pet.Kind)));
+    }
+
+    private void PaintPetKind(string id)
+    {
+        PaintPetChip(PetKindTooth, id == "tooth");
+        PaintPetChip(PetKindFang, id == "fang");
+        PaintPetChip(PetKindWing, id == "wing");
+        PetKindHint.Text = id switch
+        {
+            "fang" => "Персиковый, с большими добрыми зубами.",
+            "wing" => "Небесный, с маленькими крыльями и крошечными клыками.",
+            _ => "Сливовый, с мятными ушками и маленькими клыками."
+        };
+    }
+
+    private static void PaintPetChip(System.Windows.Controls.Button button, bool on)
+    {
+        button.Background = new SolidColorBrush(on
+            ? Color.FromRgb(0x1E, 0x3A, 0x36)
+            : Color.FromRgb(0x1C, 0x21, 0x28));
+        button.Foreground = new SolidColorBrush(on
+            ? Color.FromRgb(0x6E, 0xE0, 0xC4)
+            : Color.FromRgb(0xEC, 0xEF, 0xF3));
+        button.BorderBrush = new SolidColorBrush(on
+            ? Color.FromArgb(0x66, 0x6E, 0xE0, 0xC4)
+            : Color.FromRgb(0x2A, 0x31, 0x3A));
+        button.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+    }
+
+    private void OnPetKind(object sender, RoutedEventArgs e)
+    {
+        if (_suspend || sender is not System.Windows.Controls.Button button)
+            return;
+        string id = PetDraw.KindId(PetDraw.KindOf(button.Tag as string));
+        var pet = DeskPetStore.Current;
+        pet.Kind = id;
+        DeskPetStore.Save(pet);
+        PaintPetKind(id);
+        DeskPetWindow.SetKind(id);
+        Note(id switch
+        {
+            "fang" => "Теперь на столе Клыкаш.",
+            "wing" => "Теперь на столе Крылыш.",
+            _ => "Теперь на столе Зубастик."
+        });
+    }
+
+    private void OnPetEnabled(object sender, RoutedEventArgs e)
+    {
+        if (_suspend)
+            return;
+        var pet = DeskPetStore.Current;
+        pet.Enabled = PetBox.IsChecked == true;
+        DeskPetStore.Save(pet);
+        DeskPetWindow.SetEnabled(pet.Enabled);
+        Note(pet.Enabled ? "Зверёк на столе." : "Зверёк спрятан.");
+    }
+}

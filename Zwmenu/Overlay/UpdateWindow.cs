@@ -26,15 +26,18 @@ public sealed class UpdateWindow : Window
 
     UpdateWindow()
     {
-        Title = "Обновление";
         Width = 420;
         SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.Manual;
+        WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
+        Background = Brushes.Transparent;
         ResizeMode = ResizeMode.NoResize;
         Topmost = true;
-        ShowInTaskbar = true;
+        ShowInTaskbar = false;
         Cursor = Cursors.Arrow;
-        TemplateTheme.StyleWindow(this);
+        FontFamily = new FontFamily(UiTheme.Current.FontUi);
+        Foreground = TemplateTheme.Brush(TemplateTheme.Fg);
 
         _text = new TextBlock
         {

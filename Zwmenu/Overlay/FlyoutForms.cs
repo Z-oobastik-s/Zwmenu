@@ -74,46 +74,87 @@ public static class FlyoutForms
         const double dot = 46;
         const double gap = 14;
         bool full = n >= 8;
-        double orbit;
-        double start;
-        double sweep;
+        var titleEl = TitleBadge(title);
+        var (tw, th) = LockSize(titleEl);
+
+        double orbit = full
+            ? Math.Max(keepOut + 40, n * (dot + gap) / (2 * Math.PI))
+            : Math.Max(keepOut + 36, (dot + gap) / 0.62);
+
+        // Полный круг: щель по лучу кнопки, значки зеркально по обе стороны.
+        // Плашка снаружи точек. Дуга в щель не заходит и плашку не режет.
+        double halfGap = 0;
         if (full)
         {
-            orbit = Math.Max(keepOut + 40, n * (dot + gap) / (2 * Math.PI));
-            start = aimAngle + Math.PI / n;
-            sweep = Math.PI * 2 * (n - 1) / n;
+            for (int k = 0; k < 8; k++)
+            {
+                double titleR = TitleRadius(aimAngle, tw * 0.5, th * 0.5, orbit + dot * 0.5 + 10);
+                halfGap = AngularHalf(aimAngle, titleR, tw * 0.5, th * 0.5) + Math.Atan2(dot * 0.5 + 8, orbit);
+                double stepNeed = (Math.PI * 2 - halfGap * 2) / n;
+                double need = (dot + gap) / Math.Max(stepNeed, 0.05);
+                if (orbit >= need - 0.5)
+                    break;
+                orbit = Math.Max(orbit + 4, need);
+            }
         }
-        else
+
+        double clear = orbit + dot * 0.5 + 10;
+        double radius = TitleRadius(aimAngle, tw * 0.5, th * 0.5, clear);
+        if (full)
+            halfGap = AngularHalf(aimAngle, radius, tw * 0.5, th * 0.5) + Math.Atan2(dot * 0.5 + 8, orbit);
+
+        EnsureHostSize(host, cx, cy, radius + Math.Max(tw, th) * 0.5 + 16, canvasW, canvasH);
+
+        if (n > 1)
         {
-            double step = 0.62;
-            orbit = Math.Max(keepOut + 36, (dot + gap) / step);
-            sweep = (n - 1) * step;
-            start = aimAngle - sweep / 2;
+            double a0;
+            double a1;
+            if (full)
+            {
+                a0 = aimAngle + halfGap;
+                a1 = aimAngle - halfGap + Math.PI * 2;
+            }
+            else
+            {
+                double sweep = (n - 1) * 0.62;
+                a0 = aimAngle - sweep / 2 - 0.08;
+                a1 = aimAngle + sweep / 2 + 0.08;
+            }
+
+            var guide = new System.Windows.Shapes.Path
+            {
+                Data = ArcStroke(cx, cy, orbit, a0, a1),
+                Stroke = Accent(0x55),
+                StrokeThickness = 1.5,
+                Fill = Brushes.Transparent,
+                IsHitTestVisible = false
+            };
+            host.Children.Add(guide);
+            parts.Add(guide);
         }
 
-        EnsureHostSize(host, cx, cy, orbit + dot + 36, canvasW, canvasH);
-
-        var guide = new System.Windows.Shapes.Path
-        {
-            Data = ArcStroke(cx, cy, orbit, start, start + Math.Max(sweep, 0.01)),
-            Stroke = Accent(0x55),
-            StrokeThickness = 1.5,
-            Fill = Brushes.Transparent,
-            IsHitTestVisible = false
-        };
-        host.Children.Add(guide);
-        parts.Add(guide);
-
-        var titleEl = TitleBadge(title);
         PlaceAt(host, titleEl,
-            cx + Math.Cos(aimAngle) * (orbit + dot * 0.5 + 18),
-            cy + Math.Sin(aimAngle) * (orbit + dot * 0.5 + 18),
+            cx + Math.Cos(aimAngle) * radius,
+            cy + Math.Sin(aimAngle) * radius,
             center: true);
         parts.Add(titleEl);
 
         for (int i = 0; i < n; i++)
         {
-            double a = n == 1 ? aimAngle : start + i * (sweep / Math.Max(n - 1, 1));
+            double a;
+            if (n == 1)
+                a = aimAngle;
+            else if (full)
+            {
+                double step = (Math.PI * 2 - halfGap * 2) / n;
+                a = aimAngle + halfGap + step * 0.5 + i * step;
+            }
+            else
+            {
+                double sweep = (n - 1) * 0.62;
+                a = aimAngle - sweep / 2 + i * 0.62;
+            }
+
             var item = items[i];
             item.Width = dot;
             item.Height = dot;
@@ -150,12 +191,15 @@ public static class FlyoutForms
         const double dot = 44;
         int per = n <= 6 ? n : (int)Math.Ceiling(n / 2.0);
         double orbit = Math.Max(keepOut + 34, (dot + 16) / 0.5);
-        EnsureHostSize(host, cx, cy, orbit + dot + 70, canvasW, canvasH);
-
+        double outer = orbit + (n > per ? dot + 22 : 0);
         var titleEl = TitleBadge(title);
+        var (tw, th) = LockSize(titleEl);
+        double radius = TitleRadius(aimAngle, tw * 0.5, th * 0.5, outer + dot * 0.5 + 10);
+        EnsureHostSize(host, cx, cy, radius + Math.Max(tw, th) * 0.5 + 16, canvasW, canvasH);
+
         PlaceAt(host, titleEl,
-            cx + Math.Cos(aimAngle) * (orbit + (n > per ? dot + 56 : 36)),
-            cy + Math.Sin(aimAngle) * (orbit + (n > per ? dot + 56 : 36)),
+            cx + Math.Cos(aimAngle) * radius,
+            cy + Math.Sin(aimAngle) * radius,
             center: true);
         parts.Add(titleEl);
 
@@ -242,15 +286,19 @@ public static class FlyoutForms
         double left = right ? cx + keepOut + 14 : cx - keepOut - 14 - blockW;
         double buttonY = cy + Math.Sin(aimAngle) * keepOut;
         double top = buttonY - cellH;
-        const double titleH = 28;
-        top = Math.Clamp(top, titleH + 6, Math.Max(titleH + 6, canvasH - blockH - 12));
+        var titleEl = TitleBadge(title);
+        var (_, th) = LockSize(titleEl);
+        const double titleGap = 6;
+        double titleSlot = th + titleGap;
+        top = Math.Clamp(top, titleSlot + 6, Math.Max(titleSlot + 6, canvasH - blockH - 12));
         left = Math.Clamp(left, 8, Math.Max(8, canvasW - blockW - 12));
 
         host.Width = Math.Max(canvasW, left + blockW + 20);
         host.Height = Math.Max(canvasH, top + blockH + 20);
 
-        var titleEl = TitleBadge(title);
-        PlaceAt(host, titleEl, left, top - titleH, center: false);
+        double coreW = cols * cellW + (cols - 1) * gap;
+        double coreLeft = right ? left : left + bulge;
+        PlaceAt(host, titleEl, coreLeft + coreW * 0.5, top - titleGap - th * 0.5, center: true);
         parts.Add(titleEl);
 
         for (int i = 0; i < n; i++)
@@ -290,7 +338,7 @@ public static class FlyoutForms
             parts.Add(item);
         }
 
-        var cluster = new Rect(left - 4, top - titleH, blockW + bulge + 8, blockH + titleH + 4);
+        var cluster = new Rect(left - 4, top - titleSlot, blockW + bulge + 8, blockH + titleSlot + 4);
         Play(host, parts, motion, cx, cy);
         return new FlyoutMount { Root = host, Cluster = cluster, Parts = parts };
     }
@@ -331,7 +379,11 @@ public static class FlyoutForms
 
         var body = new StackPanel();
         if (!string.IsNullOrWhiteSpace(title))
-            body.Children.Add(TitleBadge(title!));
+        {
+            var badge = TitleBadge(title!);
+            badge.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+            body.Children.Add(badge);
+        }
         body.Children.Add(content);
 
         var shell = new Border
@@ -482,13 +534,88 @@ public static class FlyoutForms
         host.Height = Math.Max(canvasH, Math.Max(cy + radius + 28, radius * 2 + 40));
     }
 
+    static (double W, double H) LockSize(FrameworkElement el)
+    {
+        el.Measure(new System.Windows.Size(400, 80));
+        double w = el.Width > 1 ? el.Width : Math.Max(el.DesiredSize.Width, 36);
+        double h = el.Height > 1 ? el.Height : Math.Max(el.DesiredSize.Height, 24);
+        w = Math.Ceiling(w);
+        h = Math.Ceiling(h);
+        if (!(el.Width > 1))
+            el.Width = w;
+        if (!(el.Height > 1))
+            el.Height = h;
+        return (el.Width, el.Height);
+    }
+
+    /// <summary>Радиус центра плашки: прямоугольник целиком снаружи clearR. Угол плашки ближе к диску, чем середина грани.</summary>
+    static double TitleRadius(double aim, double halfW, double halfH, double clearR)
+    {
+        double lo = clearR;
+        double hi = clearR + halfW + halfH + 8;
+        for (int i = 0; i < 18; i++)
+        {
+            double mid = (lo + hi) * 0.5;
+            if (RectClear(aim, mid, halfW, halfH) >= clearR)
+                hi = mid;
+            else
+                lo = mid;
+        }
+
+        return hi + 1;
+    }
+
+    static double RectClear(double aim, double radius, double halfW, double halfH)
+    {
+        double x = Math.Cos(aim) * radius;
+        double y = Math.Sin(aim) * radius;
+        double left = x - halfW;
+        double right = x + halfW;
+        double top = y - halfH;
+        double bottom = y + halfH;
+        double nx = Math.Clamp(0, left, right);
+        double ny = Math.Clamp(0, top, bottom);
+        return Math.Sqrt(nx * nx + ny * ny);
+    }
+
+    /// <summary>Половина угла, которую плашка закрывает от центра круга.</summary>
+    static double AngularHalf(double aim, double radius, double halfW, double halfH)
+    {
+        double x = Math.Cos(aim) * radius;
+        double y = Math.Sin(aim) * radius;
+        double max = 0;
+        for (int ix = -1; ix <= 1; ix++)
+        {
+            for (int iy = -1; iy <= 1; iy++)
+            {
+                if (ix == 0 && iy == 0)
+                    continue;
+                double a = Math.Atan2(y + iy * halfH, x + ix * halfW);
+                double d = Math.Abs(NormAngle(a - aim));
+                if (d > max)
+                    max = d;
+            }
+        }
+
+        return max;
+    }
+
+    static double NormAngle(double a)
+    {
+        while (a > Math.PI)
+            a -= Math.PI * 2;
+        while (a < -Math.PI)
+            a += Math.PI * 2;
+        return a;
+    }
+
     static void PlaceAt(Canvas host, FrameworkElement el, double x, double y, bool center)
     {
         el.Measure(new System.Windows.Size(400, 200));
         double w = el.Width > 1 ? el.Width : Math.Max(el.DesiredSize.Width, 40);
         double h = el.Height > 1 ? el.Height : Math.Max(el.DesiredSize.Height, 28);
-        if (el.Width <= 0) el.Width = w;
-        if (el.Height <= 0) el.Height = h;
+        if (!(el.Width > 1)) el.Width = w;
+        if (!(el.Height > 1)) el.Height = h;
         Canvas.SetLeft(el, Math.Round(center ? x - w / 2 : x));
         Canvas.SetTop(el, Math.Round(center ? y - h / 2 : y));
         Panel.SetZIndex(el, 50);
@@ -503,12 +630,14 @@ public static class FlyoutForms
         Background = PanelFill(0xDD),
         BorderBrush = Accent(0x88),
         BorderThickness = new Thickness(1),
-        Child = new TextBlock
+            Child = new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(title) ? "Меню" : title,
             FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             Foreground = Solid(TemplateTheme.AccentText),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
             IsHitTestVisible = false
         },
         IsHitTestVisible = false

@@ -285,6 +285,7 @@
                         <Button x:Name="NavBehavior" Style="{StaticResource NavButton}" Content="Поведение" Click="OnNavBehavior"/>
                         <Button x:Name="NavShot" Style="{StaticResource NavButton}" Content="Скриншот" Click="OnNavShot"/>
                         <Button x:Name="NavShelf" Style="{StaticResource NavButton}" Content="Полка" Click="OnNavShelf"/>
+                        <Button x:Name="NavSound" Style="{StaticResource NavButton}" Content="Звук" Click="OnNavSound"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -562,6 +563,19 @@
                     <CheckBox x:Name="AutostartBox" Click="OnAutostartClick"
                               Foreground="#FFF5F0E8" FontSize="13.5"
                               Content="Запускать вместе с Windows"/>
+
+                    <TextBlock Text="Зверёк" Margin="0,22,0,0" FontSize="16" FontWeight="SemiBold"/>
+                    <TextBlock Margin="0,4,0,8" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
+                               Text="Маленький зверёк на рабочем столе. Щелчок: бежит за курсором или сидит и смотрит. Потяни, чтобы переставить. Поводи курсором, чтобы погладить. Резкий курсор его пугает, в тишине он зевает и засыпает, а если покрутить его в руке, закружится голова."/>
+                    <CheckBox x:Name="PetBox" Click="OnPetEnabled"
+                              Foreground="#FFF5F0E8" FontSize="13.5"
+                              Content="Показывать на столе"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button x:Name="PetKindTooth" Content="Зубастик" Margin="0,0,8,0" Padding="12,7" Tag="tooth" Click="OnPetKind"/>
+                        <Button x:Name="PetKindFang" Content="Клыкаш" Margin="0,0,8,0" Padding="12,7" Tag="fang" Click="OnPetKind"/>
+                        <Button x:Name="PetKindWing" Content="Крылыш" Padding="12,7" Tag="wing" Click="OnPetKind"/>
+                    </StackPanel>
+                    <TextBlock x:Name="PetKindHint" Margin="0,6,0,0" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"/>
 
                     <TextBlock Text="Средняя кнопка" Margin="0,22,0,0" FontSize="16" FontWeight="SemiBold"/>
                     <TextBlock Margin="0,4,0,8" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
@@ -1022,6 +1036,33 @@
                     </StackPanel>
                 </Border>
             </Grid>
+
+            <ScrollViewer x:Name="PageSound" Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel MaxWidth="560" HorizontalAlignment="Left">
+                    <TextBlock Text="Звуковое сопровождение" FontSize="16" FontWeight="SemiBold"/>
+                    <TextBlock Margin="0,4,0,14" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
+                               Text="При запуске Zwmenu играет один случайный трек целиком. Каждый запуск выбирает заново, не на всю громкость."/>
+                    <CheckBox x:Name="BootSoundBox" Click="OnBootSoundEnabled"
+                              Foreground="#FFF5F0E8" FontSize="13.5"
+                              Content="Включить сопровождение"/>
+                    <DockPanel Margin="0,16,0,0" LastChildFill="True">
+                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="132"
+                                   FontSize="13.5" Text="Громкость"/>
+                        <TextBlock x:Name="BootSoundVolumeLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                   Margin="10,0,0,0" FontSize="13.5" MinWidth="48" TextAlignment="Right" Text="50%"/>
+                        <Slider x:Name="BootSoundSlider" Minimum="0" Maximum="100" TickFrequency="1"
+                                IsSnapToTickEnabled="True" VerticalAlignment="Center" Value="50"
+                                ValueChanged="OnBootSoundVolume"/>
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <Button Content="Прослушать" MinWidth="120" Margin="0,0,8,0" Click="OnBootSoundPreview"/>
+                        <Button Content="Остановить" MinWidth="120" Click="OnBootSoundStop"/>
+                    </StackPanel>
+                    <TextBlock Margin="0,22,0,6" FontSize="13.5" FontWeight="SemiBold" Text="Треки"/>
+                    <TextBlock x:Name="BootSoundTracks" Opacity="0.7" FontSize="12.5" TextWrapping="Wrap"/>
+                </StackPanel>
+            </ScrollViewer>
         </Grid>
 
         <Grid Grid.Row="1" Margin="0,14,0,0">

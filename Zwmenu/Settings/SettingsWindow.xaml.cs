@@ -30,6 +30,7 @@ public partial class SettingsWindow: Window
         // Пока грузится XAML, ComboBox шлёт SelectionChanged: Edited/ChildList ещё null.
         _suspend = true;
         InitializeComponent();
+        TemplateTheme.ApplyChrome(this);
         AppChrome.ApplyWindowIcon(this);
         RootGrid.Background = ForgeChrome.PanelWash();
         var mark = ForgeChrome.Mark();
@@ -50,6 +51,8 @@ public partial class SettingsWindow: Window
         FillScreenshot();
         FillTranslateHotkey();
         FillShelf();
+        FillBootSound();
+        FillPet();
         _suspend = false;
         ShowPage("wheel");
         SourceInitialized += (_, _) => OpenMaximized();
@@ -100,6 +103,8 @@ public partial class SettingsWindow: Window
 
     private void OnNavShelf(object sender, RoutedEventArgs e) => ShowPage("shelf");
 
+    private void OnNavSound(object sender, RoutedEventArgs e) => ShowPage("sound");
+
     private void ShowPage(string page)
     {
         if (_assignWhich is "shot" or "clip" && page != "shot")
@@ -111,6 +116,7 @@ public partial class SettingsWindow: Window
         PageBehavior.Visibility = page == "behavior" ? Visibility.Visible : Visibility.Collapsed;
         PageShot.Visibility = page == "shot" ? Visibility.Visible : Visibility.Collapsed;
         PageShelf.Visibility = page == "shelf" ? Visibility.Visible : Visibility.Collapsed;
+        PageSound.Visibility = page == "sound" ? Visibility.Visible : Visibility.Collapsed;
         ConfigPathText.Visibility = page == "wheel" ? Visibility.Visible : Visibility.Collapsed;
         RevealFileButton.Visibility = page == "wheel" ? Visibility.Visible : Visibility.Collapsed;
 
@@ -119,6 +125,7 @@ public partial class SettingsWindow: Window
             "behavior" => "Запуск, диктовка и оформление — по отдельным разделам.",
             "shot" => "Клавиша снимка, уведомления и файл на рабочем столе.",
             "shelf" => "Вид полки. Всё ниже применяется сразу, кнопку «Сохранить» для неё жать не нужно.",
+            "sound" => "Сопровождение при запуске: один случайный трек, громкость и выключатель.",
             _ => "Пункты колеса. Первый — в центре, остальные сверху по часовой."
         };
         if (page == "behavior")
@@ -128,6 +135,7 @@ public partial class SettingsWindow: Window
         PaintNav(NavBehavior, page == "behavior");
         PaintNav(NavShot, page == "shot");
         PaintNav(NavShelf, page == "shelf");
+        PaintNav(NavSound, page == "sound");
     }
 
     private static void PaintNav(Button button, bool on)
@@ -2066,6 +2074,7 @@ public partial class SettingsWindow: Window
         }
 
         StopHotkeyAssign();
+        BootSound.StopPreview();
         e.Cancel = true;
         Hide();
     }

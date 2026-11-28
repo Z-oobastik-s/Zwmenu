@@ -68,7 +68,6 @@ public sealed class VideoWindow : Window
     long _pos;
     double _rate = 1;
     DateTime _moved = DateTime.UtcNow;
-    WindowStyle _styleBefore = WindowStyle.SingleBorderWindow;
     WindowState _stateBefore = WindowState.Normal;
 
     static readonly double[] Rates = { 0.75, 1, 1.25, 1.5, 2 };
@@ -723,18 +722,17 @@ public sealed class VideoWindow : Window
     {
         if (_full)
         {
-            WindowStyle = _styleBefore;
             ResizeMode = ResizeMode.CanResize;
             WindowState = _stateBefore;
+            TemplateTheme.UseFrame(this, true);
             _full = false;
             _fullBtn.Content = "⛶";
             _bar.Visibility = Visibility.Visible;
         }
         else
         {
-            _styleBefore = WindowStyle;
             _stateBefore = WindowState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
-            WindowStyle = WindowStyle.None;
+            TemplateTheme.UseFrame(this, false);
             ResizeMode = ResizeMode.NoResize;
             WindowState = WindowState.Maximized;
             _full = true;

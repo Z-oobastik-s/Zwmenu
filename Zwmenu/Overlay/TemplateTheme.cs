@@ -1,8 +1,12 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Shell;
 using Zwmenu.Services;
 
 namespace Zwmenu.Overlay;
@@ -283,13 +287,37 @@ static class TemplateTheme
 
     public static void StyleWindow(Window window) => ApplyChrome(window);
 
+    /// <summary>?????? ???? ??? ????? ????? Windows. ???? ???????: ??????, ????????, ???????.</summary>
     public static void ApplyChrome(Window window, bool allowShadow = false)
     {
+        if (window.GetValue(FrameReadyProperty) is true)
+            return;
+        window.SetValue(FrameReadyProperty, true);
         window.Background = Brush(BgDeep);
         window.Foreground = Brush(Fg);
         window.FontFamily = UiFont;
-        window.WindowStyle = WindowStyle.SingleBorderWindow;
+        window.WindowStyle = WindowStyle.None;
+        window.BorderThickness = new Thickness(0);
         window.Effect = allowShadow ? SoftShadow() : null;
+        if (PresentationSource.FromVisual(window) != null)
+            MountFrame(window);
+        else
+            window.SourceInitialized += OnFrameReady;
+    }
+
+    /// <summary>?????? ???? ??????? ?? ????? ??????? ??????. ????? ????? ??? ???? ?? ????????????.</summary>
+    public static void UseFrame(Window window, bool on)
+    {
+        window.SetValue(FitWorkProperty, on);
+        if (window.GetValue(FrameBarProperty) is System.Windows.Controls.Border bar)
+            bar.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (window.GetValue(FrameShellProperty) is System.Windows.Controls.Border shell)
+            shell.BorderThickness = on && window.WindowState != WindowState.Maximized
+                ? new Thickness(1)
+                : new Thickness(0);
+        var chrome = WindowChrome.GetWindowChrome(window);
+        if (chrome != null)
+            chrome.ResizeBorderThickness = on && CanResize(window) ? new Thickness(6) : new Thickness(0);
     }
 
     public static DropShadowEffect SoftShadow()
@@ -305,5 +333,313 @@ static class TemplateTheme
         };
         e.Freeze();
         return e;
+    }
+
+    static void OnFrameReady(object? sender, EventArgs e)
+    {
+        if (sender is not Window window)
+            return;
+        window.SourceInitialized -= OnFrameReady;
+        MountFrame(window);
+    }
+
+    static void MountFrame(Window window)
+    {
+        if (window.GetValue(FrameBarProperty) is System.Windows.Controls.Border)
+            return;
+
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            int policy = 1;
+            DwmSetWindowAttribute(hwnd, 2, ref policy, 4);
+            HwndSource.FromHwnd(hwnd)?.AddHook(WorkAreaHook);
+        }
+
+        const double barH = 36;
+        if (!double.IsPositiveInfinity(window.MaxHeight))
+            window.MaxHeight += barH;
+        if (window.SizeToContent is SizeToContent.Manual or SizeToContent.Width)
+        {
+            if (window.Height > 0 && !double.IsNaN(window.Height))
+                window.Height += barH;
+            if (window.MinHeight > 0 && !double.IsPositiveInfinity(window.MinHeight))
+                window.MinHeight += barH;
+        }
+
+        var body = window.Content as UIElement;
+        window.Content = null;
+
+        var title = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(14, 0, 8, 0),
+            FontSize = 13,
+            Foreground = Brush(Fg),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        title.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(Window.Title)) { Source = window });
+
+        var buttons = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right
+        };
+        if (window.ShowInTaskbar && window.ResizeMode != ResizeMode.NoResize)
+            buttons.Children.Add(FrameButton(MinMark(), "????????", () => window.WindowState = WindowState.Minimized, false));
+        if (CanResize(window))
+        {
+            var max = FrameButton(BoxMark(), "??????????", () =>
+            {
+                window.WindowState = window.WindowState == WindowState.Maximized
+                    ? WindowState.Normal
+                    : WindowState.Maximized;
+            }, false);
+            window.StateChanged += (_, _) =>
+                Hint(max, window.WindowState == WindowState.Maximized ? "??????? ??????" : "??????????");
+            buttons.Children.Add(max);
+        }
+
+        buttons.Children.Add(FrameButton(CrossMark(), "???????", window.Close, true));
+
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(buttons, 1);
+        row.Children.Add(title);
+        row.Children.Add(buttons);
+
+        var bar = new System.Windows.Controls.Border
+        {
+            Height = barH,
+            Background = Brush(BgTitle),
+            BorderBrush = Brush(Border),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = row
+        };
+        bar.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.OriginalSource is DependencyObject src && HasButton(src))
+                return;
+            if (e.ClickCount == 2 && CanResize(window))
+            {
+                window.WindowState = window.WindowState == WindowState.Maximized
+                    ? WindowState.Normal
+                    : WindowState.Maximized;
+                return;
+            }
+
+            if (e.LeftButton == MouseButtonState.Pressed)
+            {
+                try { window.DragMove(); }
+                catch { /* ?????? ??? ????????? */ }
+            }
+        };
+
+        var dock = new DockPanel();
+        DockPanel.SetDock(bar, Dock.Top);
+        dock.Children.Add(bar);
+        if (body != null)
+            dock.Children.Add(body);
+
+        var shell = new System.Windows.Controls.Border
+        {
+            Background = Brush(BgDeep),
+            BorderBrush = Brush(Border),
+            BorderThickness = new Thickness(1),
+            Child = dock
+        };
+        window.SetValue(FrameBarProperty, bar);
+        window.SetValue(FrameShellProperty, shell);
+        window.Content = shell;
+        window.StateChanged += (_, _) =>
+        {
+            if (window.GetValue(FitWorkProperty) is false)
+                return;
+            shell.BorderThickness = window.WindowState == WindowState.Maximized
+                ? new Thickness(0)
+                : new Thickness(1);
+        };
+
+        WindowChrome.SetWindowChrome(window, new WindowChrome
+        {
+            CaptionHeight = 0,
+            CornerRadius = new CornerRadius(0),
+            GlassFrameThickness = new Thickness(0),
+            ResizeBorderThickness = CanResize(window) ? new Thickness(6) : new Thickness(0),
+            UseAeroCaptionButtons = false,
+            NonClientFrameEdges = NonClientFrameEdges.None
+        });
+    }
+
+    static bool CanResize(Window window) =>
+        window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
+
+    static bool HasButton(DependencyObject src)
+    {
+        for (DependencyObject? node = src; node != null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is Button)
+                return true;
+        }
+
+        return false;
+    }
+
+    static Button FrameButton(UIElement mark, string tip, Action act, bool close)
+    {
+        var face = new FrameworkElementFactory(typeof(System.Windows.Controls.Border));
+        face.SetBinding(System.Windows.Controls.Border.BackgroundProperty, new System.Windows.Data.Binding(nameof(Button.Background))
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent)
+        });
+        var present = new FrameworkElementFactory(typeof(ContentPresenter));
+        present.SetValue(ContentPresenter.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
+        present.SetValue(ContentPresenter.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);
+        face.AppendChild(present);
+        var btn = new Button
+        {
+            Width = 42,
+            Height = 36,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = Cursors.Hand,
+            Focusable = false,
+            FocusVisualStyle = null,
+            Content = mark,
+            Template = new ControlTemplate(typeof(Button)) { VisualTree = face }
+        };
+        Hint(btn, tip);
+        btn.MouseEnter += (_, _) => btn.Background = Brush(close
+            ? Color.FromArgb(0xE0, Danger.R, Danger.G, Danger.B)
+            : Color.FromArgb(0x28, Fg.R, Fg.G, Fg.B));
+        btn.MouseLeave += (_, _) => btn.Background = Brushes.Transparent;
+        btn.Click += (_, _) => act();
+        return btn;
+    }
+
+    static UIElement MinMark() => new System.Windows.Controls.Border
+    {
+        Width = 10,
+        Height = 2,
+        Background = Brush(Fg),
+        VerticalAlignment = VerticalAlignment.Center,
+        HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+        IsHitTestVisible = false
+    };
+
+    static UIElement BoxMark() => new System.Windows.Controls.Border
+    {
+        Width = 10,
+        Height = 10,
+        BorderBrush = Brush(Fg),
+        BorderThickness = new Thickness(1.4),
+        VerticalAlignment = VerticalAlignment.Center,
+        HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+        IsHitTestVisible = false
+    };
+
+    static UIElement CrossMark()
+    {
+        var grid = new Grid { Width = 10, Height = 10, IsHitTestVisible = false };
+        grid.Children.Add(new System.Windows.Shapes.Line
+        {
+            X1 = 1,
+            Y1 = 1,
+            X2 = 9,
+            Y2 = 9,
+            Stroke = Brush(Fg),
+            StrokeThickness = 1.4
+        });
+        grid.Children.Add(new System.Windows.Shapes.Line
+        {
+            X1 = 9,
+            Y1 = 1,
+            X2 = 1,
+            Y2 = 9,
+            Stroke = Brush(Fg),
+            StrokeThickness = 1.4
+        });
+        return grid;
+    }
+
+    static IntPtr WorkAreaHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != 0x0024)
+            return IntPtr.Zero;
+        if (HwndSource.FromHwnd(hwnd)?.RootVisual is not Window window)
+            return IntPtr.Zero;
+        if (window.GetValue(FitWorkProperty) is false)
+            return IntPtr.Zero;
+        var mmi = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+        IntPtr monitor = MonitorFromWindow(hwnd, 2);
+        if (monitor == IntPtr.Zero)
+            return IntPtr.Zero;
+        var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(monitor, ref info))
+            return IntPtr.Zero;
+        mmi.MaxPosition.X = Math.Abs(info.Work.Left - info.Monitor.Left);
+        mmi.MaxPosition.Y = Math.Abs(info.Work.Top - info.Monitor.Top);
+        mmi.MaxSize.X = Math.Abs(info.Work.Right - info.Work.Left);
+        mmi.MaxSize.Y = Math.Abs(info.Work.Bottom - info.Work.Top);
+        Marshal.StructureToPtr(mmi, lParam, true);
+        handled = true;
+        return IntPtr.Zero;
+    }
+
+    static readonly DependencyProperty FrameReadyProperty = DependencyProperty.RegisterAttached(
+        "FrameReady", typeof(bool), typeof(TemplateTheme), new PropertyMetadata(false));
+
+    static readonly DependencyProperty FrameBarProperty = DependencyProperty.RegisterAttached(
+        "FrameBar", typeof(System.Windows.Controls.Border), typeof(TemplateTheme), new PropertyMetadata(null));
+
+    static readonly DependencyProperty FrameShellProperty = DependencyProperty.RegisterAttached(
+        "FrameShell", typeof(System.Windows.Controls.Border), typeof(TemplateTheme), new PropertyMetadata(null));
+
+    static readonly DependencyProperty FitWorkProperty = DependencyProperty.RegisterAttached(
+        "FitWork", typeof(bool), typeof(TemplateTheme), new PropertyMetadata(true));
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool GetMonitorInfo(IntPtr hwnd, ref MonitorInfo info);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PointPx
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MinMaxInfo
+    {
+        public PointPx Reserved;
+        public PointPx MaxSize;
+        public PointPx MaxPosition;
+        public PointPx MinTrack;
+        public PointPx MaxTrack;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct RectPx
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct MonitorInfo
+    {
+        public int cbSize;
+        public RectPx Monitor;
+        public RectPx Work;
+        public int Flags;
     }
 }

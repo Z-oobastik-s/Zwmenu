@@ -68,6 +68,7 @@ public static class UiSurfacePreview
             Topmost = true,
             WindowStartupLocation = WindowStartupLocation.CenterScreen
         };
+        TemplateTheme.ApplyChrome(window);
         window.Closed += (_, _) => Application.Current.Shutdown();
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
         timer.Tick += (_, _) =>

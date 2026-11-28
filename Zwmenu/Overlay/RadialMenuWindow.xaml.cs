@@ -33,8 +33,6 @@ public partial class RadialMenuWindow: Window
     private string? _pendingPeekPath;
     private bool _pendingPeekReset;
     private int _peekLoadGen;
-    /// <summary>Пока превью открыто: соседние папки не перебивают его при проезде мыши к панели.</summary>
-    private bool _peekSticky;
     private bool _foldersCompact;
     private MenuAction? _foldersGroupAction;
     private double _ringCx = 400;
@@ -2049,7 +2047,6 @@ public partial class RadialMenuWindow: Window
         // ClearPeek bump'ает gen (срывает старые загрузки). Новый gen берём ПОСЛЕ этого.
         ClearPeek(keepStack: true);
         _peekPath = full;
-        _peekSticky = true;
         int loadGen = _peekLoadGen;
 
         const double pad = 10;
@@ -2298,10 +2295,7 @@ public partial class RadialMenuWindow: Window
     {
         _peekLoadGen++;
         if (!keepStack)
-        {
             CancelPendingPeekSwitch();
-            _peekSticky = false;
-        }
 
         if (_peekPanel != null)
         {
@@ -2589,7 +2583,6 @@ public partial class RadialMenuWindow: Window
     {
         CancelHideFlyout();
         CancelPendingPeekSwitch();
-        _peekSticky = false;
         _foldersCompact = false;
         _foldersGroupAction = null;
         _clusterRect = Rect.Empty;

@@ -124,6 +124,7 @@ public sealed class TrayMenuWindow : Window
             return;
         }
 
+        BootSound.StopStartup();
         GuideWindow.CloseGuide();
         CloseMenu();
         var menu = new TrayMenuWindow(clipPhase);

@@ -110,6 +110,7 @@ public partial class App: Application
         AutostartService.RepairStoredPath();
         try { SnippetStore.Load(); } catch { /* шаблоны подтянутся при открытии окна */ }
         UiSounds.HookGlobal();
+        BootSound.PlayStartup();
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -157,6 +158,7 @@ public partial class App: Application
         _tray.SettingsRequested += (_, _) => ShowSettings();
         _tray.ExitRequested += (_, _) => ExitApp();
         _tray.Show();
+        try { DeskPetWindow.Restore(); } catch { /* зверёк необязателен */ }
 
         EdgeShareService.Shared.Changed += () =>
         {
@@ -264,6 +266,7 @@ public partial class App: Application
 
     private void ShowSettings()
     {
+        BootSound.StopStartup();
         _launcher?.CloseMenu();
 
         if (_settings != null)
@@ -298,6 +301,7 @@ public partial class App: Application
 
     private void ShowMainWindow()
     {
+        BootSound.StopStartup();
         if (_launcher == null)
             return;
 
@@ -361,6 +365,8 @@ public partial class App: Application
         }
 
         _exiting = true;
+        try { BootSound.Stop(); } catch { /* трек необязателен */ }
+        try { DeskPetWindow.ClosePet(); } catch { /* зверёк уже закрыт */ }
         BootPace.CancelAll();
         VoiceShiftLive.Shared.StopForExit();
         PrintPeer.StopServer();

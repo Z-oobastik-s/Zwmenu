@@ -17,6 +17,7 @@ public partial class MainWindow: Window
     public MainWindow(LauncherService launcher)
     {
         InitializeComponent();
+        TemplateTheme.ApplyChrome(this);
         AppChrome.ApplyWindowIcon(this);
         OkBrush.Freeze();
         BadBrush.Freeze();

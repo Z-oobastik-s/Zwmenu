@@ -13,6 +13,7 @@ public partial class PathFixWindow: Window
     public PathFixWindow(ActionProblem problem, Func<MenuAction, string, bool> applyPath)
     {
         InitializeComponent();
+        TemplateTheme.ApplyChrome(this);
         AppChrome.ApplyWindowIcon(this);
         _problem = problem;
         _applyPath = applyPath;

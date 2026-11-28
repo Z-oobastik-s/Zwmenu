@@ -58,7 +58,6 @@ public sealed class PhotoWindow : Window
     bool _paused;
     bool _asking;
     bool _full;
-    WindowStyle _styleBefore = WindowStyle.SingleBorderWindow;
     CancellationTokenSource? _thumbs;
     readonly DispatcherTimer _cmpWait = new() { Interval = TimeSpan.FromMilliseconds(140) };
     readonly StackPanel _cmpBar;
@@ -782,14 +781,13 @@ public sealed class PhotoWindow : Window
         _full = !_full;
         if (_full)
         {
-            _styleBefore = WindowStyle;
-            WindowStyle = WindowStyle.None;
+            TemplateTheme.UseFrame(this, false);
             WindowState = WindowState.Maximized;
         }
         else
         {
-            WindowStyle = _styleBefore;
             WindowState = WindowState.Normal;
+            TemplateTheme.UseFrame(this, true);
         }
     }
 
