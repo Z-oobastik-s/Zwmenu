@@ -1,0 +1,23 @@
+[Unit]
+Description=Zwmenu presence counter
+After=network-online.target
+
+[Service]
+Type=simple
+User=zwpresence
+Group=zwpresence
+WorkingDirectory=/srv/bots/zwmenu-presence
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/srv/bots/zwmenu-presence/.env
+ExecStart=/usr/bin/python3 /srv/bots/zwmenu-presence/server.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+ReadWritePaths=/srv/bots/zwmenu-presence/data
+
+[Install]
+WantedBy=multi-user.target

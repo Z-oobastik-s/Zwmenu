@@ -287,6 +287,7 @@
                         <Button x:Name="NavShelf" Style="{StaticResource NavButton}" Content="Полка" Click="OnNavShelf"/>
                         <Button x:Name="NavSound" Style="{StaticResource NavButton}" Content="Звук" Click="OnNavSound"/>
                         <Button x:Name="NavPet" Style="{StaticResource NavButton}" Content="Зверёк" Click="OnNavPet"/>
+                        <Button x:Name="NavWorld" Style="{StaticResource NavButton}" Content="Онлайн" Click="OnNavWorld"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -1069,6 +1070,11 @@
                     </StackPanel>
                     <TextBlock x:Name="PetKindHint" Margin="0,8,0,0" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"/>
                 </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="PageWorld" Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="WorldHost" MaxWidth="880" HorizontalAlignment="Stretch"/>
             </ScrollViewer>
         </Grid>
 

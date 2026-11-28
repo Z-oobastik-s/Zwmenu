@@ -159,6 +159,7 @@ public partial class App: Application
         _tray.ExitRequested += (_, _) => ExitApp();
         _tray.Show();
         try { DeskPetWindow.Restore(); } catch { /* зверёк необязателен */ }
+        try { PresenceService.Start(); } catch { /* счётчик необязателен */ }
 
         EdgeShareService.Shared.Changed += () =>
         {
@@ -365,6 +366,7 @@ public partial class App: Application
         }
 
         _exiting = true;
+        try { PresenceService.Stop(); } catch { /* счётчик необязателен */ }
         try { BootSound.Stop(); } catch { /* трек необязателен */ }
         try { DeskPetWindow.ClosePet(); } catch { /* зверёк уже закрыт */ }
         BootPace.CancelAll();
@@ -392,6 +394,7 @@ public partial class App: Application
     protected override void OnExit(ExitEventArgs e)
     {
         ReleaseInstance();
+        try { PresenceService.Stop(); } catch { /* счётчик необязателен */ }
         EdgeShareService.Shared.Dispose();
         _workoutReminder?.Dispose();
         _launcher?.Dispose();

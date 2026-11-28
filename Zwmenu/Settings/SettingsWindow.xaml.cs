@@ -53,6 +53,7 @@ public partial class SettingsWindow: Window
         FillShelf();
         FillBootSound();
         FillPet();
+        HookWorld();
         _suspend = false;
         ShowPage("wheel");
         SourceInitialized += (_, _) => OpenMaximized();
@@ -107,6 +108,8 @@ public partial class SettingsWindow: Window
 
     private void OnNavPet(object sender, RoutedEventArgs e) => ShowPage("pet");
 
+    private void OnNavWorld(object sender, RoutedEventArgs e) => ShowPage("world");
+
     private void ShowPage(string page)
     {
         if (_assignWhich is "shot" or "clip" && page != "shot")
@@ -120,6 +123,8 @@ public partial class SettingsWindow: Window
         PageShelf.Visibility = page == "shelf" ? Visibility.Visible : Visibility.Collapsed;
         PageSound.Visibility = page == "sound" ? Visibility.Visible : Visibility.Collapsed;
         PagePet.Visibility = page == "pet" ? Visibility.Visible : Visibility.Collapsed;
+        PageWorld.Visibility = page == "world" ? Visibility.Visible : Visibility.Collapsed;
+        _page = page;
         ConfigPathText.Visibility = page == "wheel" ? Visibility.Visible : Visibility.Collapsed;
         RevealFileButton.Visibility = page == "wheel" ? Visibility.Visible : Visibility.Collapsed;
 
@@ -130,6 +135,7 @@ public partial class SettingsWindow: Window
             "shelf" => "Вид полки. Всё ниже применяется сразу, кнопку «Сохранить» для неё жать не нужно.",
             "sound" => "Сопровождение при запуске: один случайный трек, громкость и выключатель.",
             "pet" => "Зверёк на столе: облик и выключатель.",
+            "world" => "Компьютеры, где программа запущена. Сеть не важна.",
             _ => "Пункты колеса. Первый — в центре, остальные сверху по часовой."
         };
         if (page == "behavior")
@@ -141,6 +147,8 @@ public partial class SettingsWindow: Window
         PaintNav(NavShelf, page == "shelf");
         PaintNav(NavSound, page == "sound");
         PaintNav(NavPet, page == "pet");
+        PaintNav(NavWorld, page == "world");
+        SyncWorld();
     }
 
     private static void PaintNav(Button button, bool on)
