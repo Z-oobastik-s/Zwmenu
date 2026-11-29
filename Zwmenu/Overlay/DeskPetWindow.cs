@@ -115,12 +115,11 @@ public sealed class DeskPetWindow : Window
     double _ry;
     double _mouseX;
     double _mouseY;
-    double _goalX;
-    double _goalY;
     double _nudgeX;
     double _nudgeY;
     double _sitX;
     double _sitY;
+    double _grab;
     bool _desk;
 
     DeskPetWindow()
@@ -672,22 +671,23 @@ public sealed class DeskPetWindow : Window
         _bubbles[_bubbleCount++] = new Bubble { G = ch, X = x, Y = y, Life = 1 };
     }
 
-    // Клавиатура под зверьком. Клавиша берётся из кода, поэтому я слева, а ю справа.
-    // Лапа садится на саму букву, тело неуклюже подаётся за ней. Буква всплывает и тает.
+    // Маленькая клавиатура перед зверьком. В покое лапы стоят на буквах.
+    // Курсор: правая лапа тянется к мыши, берёт её и водит. Буква: лапа садится на клавишу.
     void StepBoard(double dt)
     {
-        double nx = Math.Clamp(_nudgeX, -42, 42);
+        double nx = Math.Clamp(_nudgeX, -40, 40);
         double ny = Math.Clamp(_nudgeY, -30, 30);
         _nudgeX = 0;
         _nudgeY = 0;
         double travel = Math.Sqrt(nx * nx + ny * ny);
-        if (travel > 5 && _sleep < 0.62 && !_dragged)
-            _mouseHold = 1.7;
+        if (travel > 3.5 && _sleep < 0.62 && !_dragged)
+            _mouseHold = 2.3;
         if (_boardHold > 0)
             _boardHold -= dt;
         if (_mouseHold > 0)
             _mouseHold -= dt;
 
+        bool typing = _press > 0.04 && _handSlot >= 0;
         bool want = _boardHold > 0 || _mouseHold > 0;
         if (want && _board < 0.22)
             _board = 0.22;
@@ -695,51 +695,81 @@ public sealed class DeskPetWindow : Window
         if (_press > 0)
             _press = Math.Max(0, _press - dt * 1.25);
 
-        _goalX = Math.Clamp(_goalX + nx * 0.08, -16, 16);
-        _goalY = Math.Clamp(_goalY + ny * 0.06, -11, 11);
-        Ease(ref _goalX, 0, dt, 1.15);
-        Ease(ref _goalY, 0, dt, 1.15);
-
         if (want && !_desk)
         {
-            PetDraw.PawSpot(-1, false, -1, 0, 0, 0, 0, out _lx, out _ly);
-            PetDraw.PawSpot(1, false, -1, 0, 0, 0, 0, out _rx, out _ry);
+            PetDraw.PawSpot(-1, false, -1, out _lx, out _ly);
+            PetDraw.PawSpot(1, false, -1, out _rx, out _ry);
             _mouseX = 0;
             _mouseY = 0;
             _sitX = 0;
             _sitY = 0;
+            _grab = 0;
             _desk = true;
         }
 
         if (!want && _board < 0.04)
             _desk = false;
 
-        bool leftType = want && _hand == 0 && _press > 0.04 && _handSlot >= 0;
-        bool rightType = want && _hand == 1 && _press > 0.04 && _handSlot >= 0;
+        bool leftType = want && _hand == 0 && typing;
+        bool rightType = want && _hand == 1 && typing;
+        bool grab = want && _mouseHold > 0.08 && !rightType;
+
+        PetDraw.MouseHome(out double hx, out double hy);
+        double mx = hx + _mouseX;
+        double my = hy + _mouseY;
+        double pdx = _rx - mx;
+        double pdy = _ry - (my + 1);
+        bool held = grab && pdx * pdx + pdy * pdy < 121;
+        if (held)
+        {
+            _mouseX = Math.Clamp(_mouseX + nx * 0.42, -8, 5);
+            _mouseY = Math.Clamp(_mouseY + ny * 0.32, -4, 5);
+            mx = hx + _mouseX;
+            my = hy + _mouseY;
+        }
+        else if (!grab)
+        {
+            Ease(ref _mouseX, 0, dt, 3.2);
+            Ease(ref _mouseY, 0, dt, 3.2);
+        }
+
         double tsx = 0;
         double tsy = 0;
         if (leftType || rightType)
             PetDraw.Lunge(leftType ? -1 : 1, _handSlot, out tsx, out tsy);
-        Ease(ref _sitX, tsx, dt, leftType || rightType ? 12 : 7);
-        Ease(ref _sitY, tsy, dt, leftType || rightType ? 12 : 7);
+        else if (grab)
+            PetDraw.Lean(1, mx, my + 1, out tsx, out tsy);
+        double lean = leftType || rightType || grab ? 11 : 7;
+        Ease(ref _sitX, tsx, dt, lean);
+        Ease(ref _sitY, tsy, dt, lean);
 
-        double slap = Math.Max(0, _press - 0.5) * 7;
-        PetDraw.PawSpot(-1, leftType, _handSlot, _goalX, _goalY, _sitX, _sitY, out double ltx, out double lty);
-        PetDraw.PawSpot(1, rightType, _handSlot, 0, 0, _sitX, _sitY, out double rtx, out double rty);
+        double slap = Math.Max(0, _press - 0.5) * 5;
+        PetDraw.PawSpot(-1, leftType, _handSlot, out double ltx, out double lty);
+        double rtx;
+        double rty;
+        if (rightType)
+            PetDraw.PawSpot(1, true, _handSlot, out rtx, out rty);
+        else if (grab)
+        {
+            rtx = mx;
+            rty = my + 1;
+        }
+        else
+            PetDraw.PawSpot(1, false, -1, out rtx, out rty);
         if (leftType)
             PetDraw.Slap(-1, slap, ref ltx, ref lty);
         if (rightType)
             PetDraw.Slap(1, slap, ref rtx, ref rty);
-        _sink = (leftType || rightType) ? Math.Min(1, _press * 1.6) * 3.4 : 0;
+        _sink = (leftType || rightType) ? Math.Min(1, _press * 1.6) * 1.7 : 0;
 
-        double rate = leftType || rightType ? 16 : 8;
+        double rate = leftType || rightType || grab ? 13 : 8;
         Ease(ref _lx, ltx, dt, rate);
         Ease(ref _ly, lty, dt, rate);
         Ease(ref _rx, rtx, dt, rate);
         Ease(ref _ry, rty, dt, rate);
-
-        Ease(ref _mouseX, _goalX * 0.55, dt, 8);
-        Ease(ref _mouseY, _goalY * 0.4, dt, 8);
+        Ease(ref _grab, held ? 1 : 0, dt, held ? 10 : 6);
+        if (grab && !leftType)
+            _hand = 1;
 
         int keep = 0;
         for (int i = 0; i < _bubbleCount; i++)
@@ -931,6 +961,7 @@ public sealed class DeskPetWindow : Window
         _pose.Ry = _ry;
         _pose.MouseX = _mouseX;
         _pose.MouseY = _mouseY;
+        _pose.Grab = _grab;
         _pose.SitX = _sitX;
         _pose.SitY = _sitY;
         _pose.Hand = _hand;
@@ -959,7 +990,7 @@ public sealed class DeskPetWindow : Window
         int spark = _sparkCount;
         for (int i = 0; i < _sparkCount; i++)
             spark = unchecked(spark * 17 + Q(_sparks[i].Age) + Q(_sparks[i].Y));
-        spark = unchecked(spark + Q(_sitX) * 3 + Q(_sitY) * 5);
+        spark = unchecked(spark + Q(_sitX) * 3 + Q(_sitY) * 5 + Q(_grab) * 7);
         int time = 0;
         if (_shake > 0.04 || _dizzy > 0.04 || _sleep > 0.4 || _kind == 2 || _startle > 0.05 || _board > 0.04)
             time = (int)(_time * 8);
@@ -1213,6 +1244,7 @@ sealed class PetPose
     public double Ry;
     public double MouseX;
     public double MouseY;
+    public double Grab;
     public double SitX;
     public double SitY;
     public int Hand;
@@ -1318,7 +1350,7 @@ static class PetDraw
     public static void Paint(DrawingContext dc, PetPose pose, double w, double h)
     {
         BeginFrame();
-        double petOx = w > 168 ? PetX : 0;
+        double petOx = w > 164 ? PetX : 0;
         double cx = petOx + 80;
         double cy = 146 * 0.56;
         double born = pose.Born < 0.02 ? 0.02 : pose.Born > 1.08 ? 1.08 : pose.Born;
@@ -1490,13 +1522,14 @@ static class PetDraw
         }
     }
 
-    public const double PetX = 48;
-    public const double DeckW = 236;
-    public const double OpenH = 190;
-    const double Key = 12;
-    const double Gap = 2.2;
-    const double KeysX = 46;
-    const double KeysY = 108;
+    public const double PetX = 10;
+    public const double DeckW = 176;
+    public const double OpenH = 168;
+    const double Key = 6;
+    const double Gap = 1.05;
+    const double KeysY = 118;
+
+    static double KeysX => PetX + 80 - RowW * 0.5;
 
     static void Tail(DrawingContext dc, double cx, double cy, double wag, double time, Coat coat)
     {
@@ -1573,19 +1606,18 @@ static class PetDraw
 
     public static void MouseHome(out double x, out double y)
     {
-        x = KeysX - 22;
-        y = KeysY + (Key + Gap) * 2.05;
+        KeyCenter(32, out x, out y);
+        x += 13;
+        y += 1;
     }
 
-    public static void Lunge(int side, int slot, out double sitX, out double sitY)
+    public static void Lean(int side, double tx, double ty, out double sitX, out double sitY)
     {
         Anchor(side, 0, 0, out double ax, out double ay);
-        KeyCenter(slot, out double kx, out double ky);
-        ky -= 1;
-        double dx = kx - ax;
-        double dy = ky - ay;
+        double dx = tx - ax;
+        double dy = ty - ay;
         double dist = Math.Sqrt(dx * dx + dy * dy);
-        const double reach = 20;
+        const double reach = 22;
         if (dist <= reach)
         {
             sitX = 0;
@@ -1596,14 +1628,21 @@ static class PetDraw
         double pull = (dist - reach) / dist;
         sitX = dx * pull;
         sitY = dy * pull;
-        if (sitX > 46)
-            sitX = 46;
-        else if (sitX < -46)
-            sitX = -46;
-        if (sitY > 28)
-            sitY = 28;
-        else if (sitY < -8)
-            sitY = -8;
+        if (sitX > 8)
+            sitX = 8;
+        else if (sitX < -8)
+            sitX = -8;
+        if (sitY > 8)
+            sitY = 8;
+        else if (sitY < -2)
+            sitY = -2;
+    }
+
+    public static void Lunge(int side, int slot, out double sitX, out double sitY)
+    {
+        KeyCenter(slot, out double kx, out double ky);
+        ky -= 1;
+        Lean(side, kx, ky, out sitX, out sitY);
     }
 
     public static void Slap(int side, double extra, ref double px, ref double py)
@@ -1620,7 +1659,7 @@ static class PetDraw
         py += dy / dist * extra;
     }
 
-    public static void PawSpot(int side, bool hit, int slot, double nudgeX, double nudgeY, double sitX, double sitY, out double px, out double py)
+    public static void PawSpot(int side, bool hit, int slot, out double px, out double py)
     {
         if (hit && slot >= 0)
         {
@@ -1629,72 +1668,48 @@ static class PetDraw
             return;
         }
 
-        Anchor(side, sitX, sitY, out double ax, out double ay);
-        double tx = ax + side * 7;
-        double ty = ay + 15;
-        if (side < 0)
-        {
-            tx += Math.Clamp(nudgeX, -10, 10) * 0.6;
-            ty += Math.Clamp(nudgeY, -8, 8) * 0.35;
-        }
-
-        double dx = tx - ax;
-        double dy = ty - ay;
-        if (dy < 10)
-            dy = 10;
-        if (side < 0 && dx > -4)
-            dx = -4;
-        if (side > 0 && dx < 4)
-            dx = 4;
-        double dist = Math.Sqrt(dx * dx + dy * dy);
-        const double len = 16;
-        if (dist > len)
-        {
-            dx *= len / dist;
-            dy *= len / dist;
-        }
-
-        px = ax + dx;
-        py = ay + dy;
+        KeyCenter(side < 0 ? 26 : 32, out px, out py);
+        py -= 1;
     }
 
     static void Anchor(int side, double sitX, double sitY, out double x, out double y)
     {
-        x = PetX + 80 + side * 18 + sitX;
-        y = 146 * 0.56 + 30 + sitY;
+        x = PetX + 80 + side * 20 + sitX;
+        y = 146 * 0.56 + 36 + sitY;
     }
 
     static void DrawKeys(DrawingContext dc, PetPose pose)
     {
         double rowW = RowW;
-        double caseX = KeysX - 36;
-        double caseY = KeysY - 9;
-        double caseW = rowW + 46;
-        double caseH = 5 * (Key + Gap) + 8;
-        dc.DrawEllipse(Shadow, null, new Point(caseX + caseW * 0.5, caseY + caseH - 2), caseW * 0.42, 6);
-        dc.DrawRoundedRectangle(Deck, Line, new Rect(caseX, caseY, caseW, caseH), 12, 12);
-        ToyMouse(dc, pose);
+        double caseX = KeysX - 6;
+        double caseY = KeysY - 5;
+        double caseW = rowW + 28;
+        double caseH = 4 * (Key + Gap) + Key + 12;
+        dc.DrawEllipse(Shadow, null, new Point(caseX + caseW * 0.48, caseY + caseH - 1), caseW * 0.40, 4.2);
+        dc.DrawRoundedRectangle(Deck, Line, new Rect(caseX, caseY, caseW, caseH), 8, 8);
         for (int slot = 0; slot <= 45; slot++)
         {
             KeySpot(slot, out double x, out double y, out double kw, out double kh);
             double sink = slot == pose.DownSlot && pose.Press > 0.04 ? pose.Sink : 0;
-            dc.DrawRoundedRectangle(CapSide, null, new Rect(x, y + 2.2, kw, kh), 3.6, 3.6);
-            var fill = sink > 1.2 ? CapDown : Cap;
-            dc.DrawRoundedRectangle(fill, null, new Rect(x, y + sink * 0.85, kw, kh - 1.3), 3.6, 3.6);
+            dc.DrawRoundedRectangle(CapSide, null, new Rect(x, y + 1.5, kw, kh), 2.2, 2.2);
+            var fill = sink > 0.8 ? CapDown : Cap;
+            dc.DrawRoundedRectangle(fill, null, new Rect(x, y + sink * 0.7, kw, kh - 0.8), 2.2, 2.2);
         }
+
+        ToyMouse(dc, pose);
     }
 
     static void Paws(DrawingContext dc, PetPose pose, Coat coat)
     {
         if (pose.Hand == 0)
         {
-            SitPaw(dc, 1, pose.Rx, pose.Ry, pose.SitX, pose.SitY, coat);
-            SitPaw(dc, -1, pose.Lx, pose.Ly, pose.SitX, pose.SitY, coat);
+            SitPaw(dc, 1, pose.Rx, pose.Ry, pose.SitX, pose.SitY, pose.Grab, coat);
+            SitPaw(dc, -1, pose.Lx, pose.Ly, pose.SitX, pose.SitY, 0, coat);
         }
         else
         {
-            SitPaw(dc, -1, pose.Lx, pose.Ly, pose.SitX, pose.SitY, coat);
-            SitPaw(dc, 1, pose.Rx, pose.Ry, pose.SitX, pose.SitY, coat);
+            SitPaw(dc, -1, pose.Lx, pose.Ly, pose.SitX, pose.SitY, 0, coat);
+            SitPaw(dc, 1, pose.Rx, pose.Ry, pose.SitX, pose.SitY, pose.Grab, coat);
         }
 
         var bubbles = pose.Bubbles;
@@ -1724,18 +1739,19 @@ static class PetDraw
         MouseHome(out double hx, out double hy);
         double mx = hx + pose.MouseX;
         double my = hy + pose.MouseY;
+        dc.DrawEllipse(Shadow, null, new Point(mx + 0.6, my + 4.6), 5.4, 1.7);
         dc.PushTransform(Move(mx, my));
-        dc.PushTransform(Spin(pose.MouseX * 1.6, 0, 0));
-        dc.DrawEllipse(MouseShade, null, new Point(1.4, 3), 9.2, 12.4);
-        dc.DrawEllipse(MouseBody, Line, new Point(0, 0), 8.4, 11.4);
-        dc.DrawLine(Line, new Point(0, -11.2), new Point(0, -1.2));
-        dc.DrawRoundedRectangle(Deck, null, new Rect(-1.5, -7.4, 3, 5.2), 1.3, 1.3);
-        dc.DrawEllipse(White, null, new Point(-2.2, -6.2), 0.7, 0.7);
+        dc.PushTransform(Spin(pose.MouseX * 0.6, 0, 0));
+        dc.DrawEllipse(MouseShade, null, new Point(0.7, 2.1), 5.6, 8.4);
+        dc.DrawEllipse(MouseBody, Line, new Point(0, 0), 5, 7.6);
+        dc.DrawLine(Line, new Point(0, -6.4), new Point(0, -0.2));
+        dc.DrawRoundedRectangle(Deck, null, new Rect(-0.95, -4.3, 1.9, 3), 0.8, 0.8);
+        dc.DrawEllipse(White, null, new Point(-1.35, -3.5), 0.45, 0.45);
         dc.Pop();
         dc.Pop();
     }
 
-    static void SitPaw(DrawingContext dc, int side, double px, double py, double sitX, double sitY, Coat coat)
+    static void SitPaw(DrawingContext dc, int side, double px, double py, double sitX, double sitY, double squeeze, Coat coat)
     {
         Anchor(side, sitX, sitY, out double ax, out double ay);
         double dx = px - ax;
@@ -1743,35 +1759,30 @@ static class PetDraw
         double dist = Math.Sqrt(dx * dx + dy * dy);
         if (dist < 1)
             dist = 1;
-        if (dist <= 26)
+        double scale = dist / 11.0;
+        if (scale > 2.75)
+            scale = 2.75;
+        else if (scale < 0.9)
+            scale = 0.9;
+        double deg = Math.Atan2(dx, dy) * 180 / Math.PI;
+        dc.PushTransform(Move(ax, ay));
+        dc.PushTransform(Spin(deg, 0, 0));
+        dc.PushTransform(Zoom(scale, scale * (squeeze > 0.2 ? 0.92 : 1), 0, 0));
+        dc.DrawGeometry(coat.Mid, Line, ArmShape);
+        dc.Pop();
+        dc.Pop();
+        dc.Pop();
+
+        if (squeeze > 0.2)
         {
-            double scale = dist / 12.0;
-            if (scale > 1.85)
-                scale = 1.85;
-            else if (scale < 0.85)
-                scale = 0.85;
-            double deg = Math.Atan2(dx, dy) * 180 / Math.PI;
-            dc.PushTransform(Move(ax, ay));
-            dc.PushTransform(Spin(deg, 0, 0));
-            dc.PushTransform(Zoom(scale, scale, 0, 0));
-            dc.DrawGeometry(coat.Mid, Line, ArmShape);
-            dc.Pop();
+            dc.PushTransform(Move(px, py));
+            dc.PushTransform(Zoom(1, 0.82, 0, 0));
+            Paw(dc, 0, 0, coat);
             dc.Pop();
             dc.Pop();
         }
         else
-        {
-            int n = (int)Math.Min(5, Math.Ceiling(dist / 11));
-            if (n < 2)
-                n = 2;
-            for (int i = 0; i <= n; i++)
-            {
-                double t = i / (double)n;
-                dc.DrawEllipse(coat.Mid, null, new Point(ax + dx * t, ay + dy * t), 6.4, 6);
-            }
-        }
-
-        Paw(dc, px, py, coat);
+            Paw(dc, px, py, coat);
     }
 
     static void KeySpot(int slot, out double x, out double y, out double w, out double h)
