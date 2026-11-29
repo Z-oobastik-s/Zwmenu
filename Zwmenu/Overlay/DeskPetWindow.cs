@@ -299,7 +299,7 @@ public sealed class DeskPetWindow : Window
         if (front == IntPtr.Zero || front == hwnd)
             return;
         GetWindowThreadProcessId(front, out uint pid);
-        if (pid == (uint)Environment.ProcessId || BarClass(front))
+        if (pid == (uint)Environment.ProcessId || BarClass(front) || DeskLayer.Popup(front))
             return;
         if (DeskClass(front))
         {

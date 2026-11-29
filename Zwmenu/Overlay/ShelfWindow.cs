@@ -342,7 +342,7 @@ public sealed class ShelfWindow : Window
         if (front == IntPtr.Zero || front == hwnd)
             return;
         GetWindowThreadProcessId(front, out uint pid);
-        if (pid == (uint)Environment.ProcessId || TaskbarClass(front))
+        if (pid == (uint)Environment.ProcessId || TaskbarClass(front) || DeskLayer.Popup(front))
             return;
         if (DesktopClass(front))
         {
