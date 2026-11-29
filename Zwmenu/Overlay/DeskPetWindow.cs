@@ -287,47 +287,22 @@ public sealed class DeskPetWindow : Window
         SinkBehindFront();
     }
 
-    // Чужое окно накрывает зверька, как полку. На столе он снова сверху.
+    // Папка и другие программы накрывают зверька. На пустом столе он снова сверху.
     void SinkBehindFront()
     {
-        if (!IsVisible || _down || Topmost || IsMouseOver)
+        if (!IsVisible || _down)
             return;
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero)
             return;
-        IntPtr front = GetForegroundWindow();
-        if (front == IntPtr.Zero || front == hwnd)
-            return;
-        GetWindowThreadProcessId(front, out uint pid);
-        if (pid == (uint)Environment.ProcessId || BarClass(front) || DeskLayer.Popup(front))
-            return;
-        if (DeskClass(front))
+        IntPtr app = DeskLayer.CoveringApp();
+        if (app == IntPtr.Zero)
         {
             SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
             return;
         }
 
-        SetWindowPos(hwnd, front, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
-    }
-
-    static bool DeskClass(IntPtr hwnd)
-    {
-        string cls = ClassOf(hwnd);
-        return cls is "Progman" or "WorkerW";
-    }
-
-    static bool BarClass(IntPtr hwnd)
-    {
-        string cls = ClassOf(hwnd);
-        return cls is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow";
-    }
-
-    static string ClassOf(IntPtr hwnd)
-    {
-        var name = new System.Text.StringBuilder(64);
-        if (GetClassName(hwnd, name, name.Capacity) == 0)
-            return "";
-        return name.ToString();
+        SetWindowPos(hwnd, app, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
     }
 
     void OnTick()
@@ -1183,16 +1158,7 @@ public sealed class DeskPetWindow : Window
     static extern int SetWindowLong(IntPtr hwnd, int index, int value);
 
     [DllImport("user32.dll")]
-    static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll")]
-    static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
-
-    [DllImport("user32.dll")]
     static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int count);
 
     const uint SwpNoMove = 0x0002;
     const uint SwpNoSize = 0x0001;
