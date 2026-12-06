@@ -6,7 +6,7 @@ namespace Zwmenu.Services;
 /// <summary>
 /// Сравнение двух папок по содержимому. Одинаковый файл с разным временем не считается новее.
 /// У jar сверяются файлы внутри, у текста можно показать другую строку.
-/// В списке папка сворачивается целиком. Сборка, gradle и git не входят.
+/// В списке каждая папка в корне это одна строка. Сборка, gradle и git не входят.
 /// </summary>
 static class FolderCompare
 {
@@ -519,6 +519,15 @@ static class FolderCompare
         {
             string dir = prefix.Length == 0 ? pair.Key : prefix + "/" + pair.Key;
             var kind = Uniform(pair.Value);
+            if (prefix.Length == 0)
+            {
+                if (kind == null)
+                    into.Add(MixedFrom(dir, pair.Value));
+                else if (!(Quiet(kind.Value) && !showSame))
+                    into.Add(DirBundle(dir, kind.Value, pair.Value, true));
+                continue;
+            }
+
             if (kind == null)
             {
                 FoldInto(pair.Value, dir, showSame, into);
@@ -529,6 +538,22 @@ static class FolderCompare
                 continue;
             into.Add(DirBundle(dir, kind.Value, pair.Value, true));
         }
+    }
+
+    static Bundle MixedFrom(string dir, List<Hit> hits)
+    {
+        int here = 0, there = 0, other = 0;
+        foreach (var hit in hits)
+        {
+            if (hit.Kind is Kind.OnlyLeft or Kind.NewerLeft)
+                here++;
+            else if (hit.Kind is Kind.OnlyRight or Kind.NewerRight)
+                there++;
+            else if (!Quiet(hit.Kind))
+                other++;
+        }
+
+        return MixedBundle(dir, here, there, other, false);
     }
 
     static void EmitFiles(List<Hit> files, string prefix, bool showSame, bool beside, List<Bundle> into)
@@ -733,7 +758,7 @@ static class FolderCompare
             + (other > 0 ? ", не сверено " + other : "")
             + (beside
                 ? ". Это файлы прямо в папке, соседние папки показаны отдельно."
-                : ". Проще смотреть папку целиком, а не каждый файл.");
+                : ". Проще скопировать папку целиком.");
         string shown = rel.Length == 0 ? "файлы в корне" : beside ? rel + " · файлы" : rel;
         return new Bundle
         {
@@ -1036,13 +1061,12 @@ static class FolderCompare
             new() { Title = "Mix/right/b.txt", Kind = Kind.NewerRight, Note = "b" }
         };
         var folded = Fold(plugin, false);
-        Need(folded.Count == 5, "свертка");
+        Need(folded.Count == 4, "свертка");
         Need(folded.Any(b => b.Path == "BentoBox" && b.Folder && b.Kind == Kind.NewerRight && b.Files == 2 && b.File != null && b.File.Title.Contains("A.java")), "бенто");
         Need(folded.Any(b => b.Path == "Other" && b.Folder && b.Kind == Kind.NewerLeft), "другая");
         Need(folded.Any(b => b.Path == "loose.jar" && !b.Folder && b.File != null), "файл");
-        Need(folded.Any(b => b.Path == "Mix/left" && b.Folder && b.Kind == Kind.NewerLeft), "лево");
-        Need(folded.Any(b => b.Path == "Mix/right" && b.Folder && b.Kind == Kind.NewerRight), "право");
-        Need(folded.All(b => !b.Path.Contains(".gradle", StringComparison.OrdinalIgnoreCase) && !b.Path.Contains(".github", StringComparison.OrdinalIgnoreCase)), "без мусора");
+        Need(folded.Any(b => b.Path == "Mix" && b.Folder && b.Note.StartsWith("И тут и там")), "микс");
+        Need(folded.All(b => !b.Path.Contains('/') && !b.Path.Contains(".gradle", StringComparison.OrdinalIgnoreCase) && !b.Path.Contains(".github", StringComparison.OrdinalIgnoreCase)), "без мусора");
 
         var split = new List<Hit>
         {
@@ -1050,7 +1074,19 @@ static class FolderCompare
             new() { Title = "P/b.txt", Kind = Kind.NewerRight, Text = true, Note = "b" }
         };
         var two = Fold(split, false);
-        Need(two.Count == 2 && two.All(b => !b.Folder), "два файла");
+        Need(two.Count == 1 && two[0].Folder && two[0].Path == "P" && two[0].Note.StartsWith("И тут и там"), "два файла");
+
+        var shop = new List<Hit>
+        {
+            new() { Title = "Zshop/build.gradle.kts", Kind = Kind.OnlyRight, Note = "сборка" },
+            new() { Title = "Zshop/src/main/java/A.java", Kind = Kind.NewerLeft, Note = "код" },
+            new() { Title = "Zshop/src/main/resources/menus/elite_shop.yml", Kind = Kind.NewerLeft, Note = "меню" },
+            new() { Title = "Zshop/src/main/resources/menus/permissions_shop.yml", Kind = Kind.OnlyRight, Note = "права" },
+            new() { Title = "Zseks/z.txt", Kind = Kind.OnlyRight, Note = "текст" },
+            new() { Title = "Zseks/Zseks.jar → a.yml", Kind = Kind.NewerLeft, Note = "яр" }
+        };
+        var plugins = Fold(shop, false);
+        Need(plugins.Count == 2 && plugins.All(b => b.Folder && b.Path is "Zshop" or "Zseks"), "плагины");
 
         var many = new List<Hit>();
         for (int i = 0; i < 9; i++)

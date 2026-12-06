@@ -414,7 +414,7 @@ public sealed class CompareWindow : Window
             text = "Содержимое одно и то же. Время отличается, на это можно не смотреть. Сборку, gradle и git не считаю.";
         else
         {
-            text = "К копированию " + (there + here + other) + ": там " + there + ", здесь " + here;
+            text = "К копированию " + (there + here + other) + " папок: там " + there + ", здесь " + here;
             if (other > 0)
                 text += ", с обеих сторон " + other;
             text += ". Сборку, gradle и git не считаю.";
