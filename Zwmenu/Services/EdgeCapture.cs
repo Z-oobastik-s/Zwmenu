@@ -429,6 +429,9 @@ sealed class EdgeCapture : IDisposable
         _escHits = 0;
         _escHeld = false;
         bool left = (GetAsyncKeyState(0x01) & 0x8000) != 0;
+        // Рамка выделения тоже держит кнопку. Файлы уходят только если их уже тащат.
+        // Картинку перетаскивания смотрим до отмены: после неё она пропадает.
+        bool carry = CarryThisCross(left, FileDragLive());
         // Зажатую кнопку на тот экран не отдаём: иначе там рисуется рамка выделения на весь стол.
         if (left)
         {
@@ -445,14 +448,14 @@ sealed class EdgeCapture : IDisposable
         _moveFlush.Change(0, 4);
         Post(EdgeWire.Enter(_yRatio(x, y)));
         EdgeChime.Leave();
-        if (left)
+        if (carry)
         {
             try { OnEdgeCross?.Invoke(); }
             catch { /* крючок мыши не должен падать */ }
         }
     }
 
-    /// <summary>Курсор ушёл за край с зажатой кнопкой. Вызов обязан быть мгновенным.</summary>
+    /// <summary>Курсор ушёл за край, пока файлы уже тащат. Вызов обязан быть мгновенным.</summary>
     public Action? OnEdgeCross { get; set; }
 
     /// <summary>Левая кнопка нажата на этом ноутбуке. Вызов обязан быть мгновенным.</summary>
@@ -881,6 +884,12 @@ sealed class EdgeCapture : IDisposable
             throw new InvalidOperationException("своя точка принята за тачпад");
         if (!IsLocalPointer(120, 100, 100, 100))
             throw new InvalidOperationException("тачпад не отличили от чужого курсора");
+        if (CarryThisCross(true, false))
+            throw new InvalidOperationException("выделение у края принято за перенос файлов");
+        if (!CarryThisCross(true, true))
+            throw new InvalidOperationException("настоящее перетаскивание не уходит за край");
+        if (CarryThisCross(false, true))
+            throw new InvalidOperationException("перенос без зажатой кнопки");
         if (ShouldRecenter(683, 384, 0, 0, 1366, 768))
             throw new InvalidOperationException("середина экрана принята за край");
         if (!ShouldRecenter(10, 384, 0, 0, 1366, 768) || !ShouldRecenter(1340, 384, 0, 0, 1366, 768))
@@ -970,6 +979,17 @@ sealed class EdgeCapture : IDisposable
     }
 
     private static void NudgeCancelDrag() => CancelShellDrag();
+
+    /// <summary>За край с кнопкой уходят только файлы, которые уже тащат, а не рамка выделения.</summary>
+    internal static bool CarryThisCross(bool leftHeld, bool dragLive) => leftHeld && dragLive;
+
+    /// <summary>Проводник и полка поднимают картинку перетаскивания. Рамка выделения её не поднимает.</summary>
+    public static bool FileDragLive()
+    {
+        if (ShelfFiles.Dragging is { Length: > 0 })
+            return true;
+        return FindWindow("SysDragImage", null) != IntPtr.Zero;
+    }
 
     /// <summary>Снять рамку выделения проводника. Клавишу Esc чужим окнам не шлём: видео выходит из полного экрана.</summary>
     private static void CancelMode(IntPtr hwnd)
@@ -1096,6 +1116,9 @@ sealed class EdgeCapture : IDisposable
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int capacity);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? className, string? windowName);
 
     [DllImport("user32.dll")]
     private static extern bool SetCursorPos(int x, int y);

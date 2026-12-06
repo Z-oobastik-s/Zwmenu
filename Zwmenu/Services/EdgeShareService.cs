@@ -707,6 +707,16 @@ public sealed class EdgeShareService : IDisposable
                                     System.Windows.Threading.DispatcherPriority.Background,
                                     new Action(() =>
                                     {
+                                        // Кнопка зажата из-за выделения, файлы не тащат: ничего не отправляем.
+                                        if (!EdgeCapture.FileDragLive())
+                                        {
+                                            try { _files.CancelCarry(); }
+                                            catch { /* жест уже сброшен */ }
+                                            try { _capture.ReleaseShellDrag(clearSelection: false, releaseButton: true); }
+                                            catch { /* оболочка занята */ }
+                                            return;
+                                        }
+
                                         try { _files.ArmCarry(); }
                                         catch { /* оболочка занята */ }
                                         try { _capture.ReleaseShellDrag(clearSelection: true, releaseButton: true); }
