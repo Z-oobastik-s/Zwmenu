@@ -67,6 +67,16 @@ static class ShellContextMenu
                 InsertMenu(hmenu, (uint)custom, MfByPosition | MfString, (UIntPtr)LocateId, "Расположение");
                 custom++;
             }
+            if (more != null)
+            {
+                foreach (var item in more)
+                {
+                    if (item.Id == 0 || item.Label.Length == 0)
+                        continue;
+                    InsertMenu(hmenu, (uint)custom, MfByPosition | MfString, (UIntPtr)item.Id, item.Label);
+                    custom++;
+                }
+            }
             if (custom > 0)
                 InsertMenu(hmenu, (uint)custom, MfByPosition | MfSeparator, UIntPtr.Zero, null);
 
@@ -127,6 +137,17 @@ static class ShellContextMenu
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = true })?.Dispose();
                 return;
+            }
+            if (more != null)
+            {
+                foreach (var item in more)
+                {
+                    if ((uint)cmd == item.Id)
+                    {
+                        picked?.Invoke(item.Id);
+                        return;
+                    }
+                }
             }
 
             int offset = cmd - 1;

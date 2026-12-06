@@ -75,6 +75,7 @@ public sealed class TrayMenuWindow : Window
         _main.Children.Add(EdgeRow());
         _main.Children.Add(Row("Настроить два экрана", () => { CloseMenu(); EdgeShareWindow.ShowCurrent(); }));
         _main.Children.Add(ForgeChrome.Section("Инструменты"));
+        _main.Children.Add(Row("Сравнить папки", () => { CloseMenu(); CompareWindow.Show(null); }));
         _main.Children.Add(Row("Шаблоны", () => { CloseMenu(); SnippetWindow.ShowCurrent(); }));
         _main.Children.Add(Row("Голос", ShowVoice));
         _main.Children.Add(Row("Настройки колеса", () => { CloseMenu(); SettingsRequested?.Invoke(); }));

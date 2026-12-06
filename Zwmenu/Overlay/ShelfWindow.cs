@@ -985,6 +985,9 @@ public sealed class ShelfWindow : Window
     private void ShowShelfAddMenu()
     {
         var menu = new ContextMenu();
+        var compare = new System.Windows.Controls.MenuItem { Header = "Сравнить папки" };
+        compare.Click += (_, _) => CompareWindow.Show(null);
+        menu.Items.Add(compare);
         menu.Items.Add(GhostMenu("Корзина", ShelfShell.RecycleClsid));
         menu.Items.Add(GhostMenu("Этот компьютер", ShelfShell.ComputerClsid));
         menu.IsOpen = true;
@@ -1860,6 +1863,7 @@ public sealed class ShelfWindow : Window
     private const uint MenuApart = 0x7F12;
     private const uint MenuGather = 0x7F13;
     private const uint MenuBreak = 0x7F14;
+    private const uint MenuCompare = 0x7F15;
 
     private (uint Id, string Label)[] ShelfMenu(ShelfTile tile)
     {
@@ -1867,6 +1871,8 @@ public sealed class ShelfWindow : Window
         var disk = ShelfFiles.List();
         bool held = !tile.IsStack && !tile.IsHeader && ShelfArrange.Held(disk, tile.Key, prefs.Stacks, prefs.Loose);
         var list = new List<(uint Id, string Label)>();
+        if (!tile.Ghost && !tile.IsStack && tile.Launch.Length > 0 && Directory.Exists(tile.Launch))
+            list.Add((MenuCompare, "Сравнить"));
         if (tile.Members.Length > 0)
         {
             list.Add((MenuLeft, "Влево"));
@@ -1898,7 +1904,9 @@ public sealed class ShelfWindow : Window
     {
         try
         {
-            if (id == MenuLeft)
+            if (id == MenuCompare)
+                CompareWindow.Show(tile.Launch);
+            else if (id == MenuLeft)
                 Nudge(tile, -1);
             else if (id == MenuRight)
                 Nudge(tile, 1);

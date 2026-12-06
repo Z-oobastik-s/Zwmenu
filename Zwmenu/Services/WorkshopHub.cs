@@ -116,6 +116,16 @@ public static class WorkshopHub
             case GlanceLiveStop:
                 Interlocked.Increment(ref _liveToken);
                 break;
+            case FolderPeer.ListAsk:
+            case FolderPeer.ListReply:
+            case FolderPeer.SnapAsk:
+            case FolderPeer.SnapPart:
+            case FolderPeer.SnapEnd:
+            case FolderPeer.BlobAsk:
+            case FolderPeer.BlobPart:
+            case FolderPeer.BlobEnd:
+                FolderPeer.Handle(body);
+                break;
         }
     }
 

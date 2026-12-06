@@ -82,6 +82,7 @@ public partial class App: Application
                 FileKindIcons.SelfCheck();
                 ScreenCapture.SelfCheck();
                 ShelfArrange.SelfCheck();
+                FolderCompare.SelfCheck();
                 EdgeCapture.SelfCheck();
                 VoiceShift.SelfCheck();
                 VoiceShiftLive.SelfCheckPolicy();
