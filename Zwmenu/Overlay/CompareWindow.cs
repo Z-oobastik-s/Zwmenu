@@ -18,7 +18,7 @@ using Zwmenu.Services;
 namespace Zwmenu.Overlay;
 
 /// <summary>
-/// Две папки рядом: где новее, где файла нет, и какая строка в коде другая.
+/// Две папки рядом: где новее и где папки нет. Список показывает папку целиком, без сборки и git.
 /// Вторая папка может быть на этом компьютере или на втором.
 /// </summary>
 public sealed class CompareWindow : Window
@@ -47,9 +47,12 @@ public sealed class CompareWindow : Window
     CancellationTokenSource? _run;
     int _gen;
     int _detailGen;
+    readonly List<FolderCompare.Hit> _saved = new();
     string _leftRoot = "";
     string _rightRoot = "";
     bool _peerSide;
+    int _unread;
+    bool _ready;
 
     public static void Show(string? left)
     {
@@ -111,8 +114,8 @@ public sealed class CompareWindow : Window
         _peer.VerticalAlignment = VerticalAlignment.Center;
         _same.Margin = new Thickness(8, 6, 0, 6);
         _same.VerticalAlignment = VerticalAlignment.Center;
-        _same.Checked += (_, _) => _view.Refresh();
-        _same.Unchecked += (_, _) => _view.Refresh();
+        _same.Checked += (_, _) => Paint();
+        _same.Unchecked += (_, _) => Paint();
         _filter.TextChanged += (_, _) =>
         {
             _filterWait.Stop();
@@ -257,6 +260,7 @@ public sealed class CompareWindow : Window
         var token = _run.Token;
         _detail.Text = "";
         _rows.Clear();
+        _ready = false;
         try
         {
             _status.Text = "Смотрю первую папку...";
@@ -342,79 +346,88 @@ public sealed class CompareWindow : Window
         _leftRoot = left;
         _rightRoot = right;
         _peerSide = peer;
+        _saved.Clear();
+        _saved.AddRange(hits);
+        _unread = unread;
+        _ready = true;
+        Paint();
+    }
+
+    void Paint()
+    {
+        if (!_ready)
+            return;
+        var bundles = FolderCompare.Fold(_saved, _same.IsChecked == true);
         _rows.Clear();
-        int same = 0;
-        int time = 0;
-        int onlyL = 0;
-        int onlyR = 0;
-        int newerL = 0;
-        int newerR = 0;
-        int other = 0;
-        foreach (var hit in hits)
+        int there = 0, here = 0, other = 0;
+        foreach (var bundle in bundles)
         {
-            switch (hit.Kind)
+            bool quiet = bundle.Kind is FolderCompare.Kind.Same or FolderCompare.Kind.TimeOnly;
+            if (!quiet)
             {
-                case FolderCompare.Kind.Same:
-                    same++;
-                    break;
-                case FolderCompare.Kind.TimeOnly:
-                    time++;
-                    same++;
-                    break;
-                case FolderCompare.Kind.OnlyLeft:
-                    onlyL++;
-                    break;
-                case FolderCompare.Kind.OnlyRight:
-                    onlyR++;
-                    break;
-                case FolderCompare.Kind.NewerLeft:
-                    newerL++;
-                    break;
-                case FolderCompare.Kind.NewerRight:
-                    newerR++;
-                    break;
-                default:
+                if (bundle.Kind is FolderCompare.Kind.NewerRight or FolderCompare.Kind.OnlyRight)
+                    there++;
+                else if (bundle.Kind is FolderCompare.Kind.NewerLeft or FolderCompare.Kind.OnlyLeft)
+                    here++;
+                else
                     other++;
-                    break;
             }
 
-            bool quiet = hit.Kind is FolderCompare.Kind.Same or FolderCompare.Kind.TimeOnly;
             _rows.Add(new Row
             {
-                Mark = Mark(hit),
-                Path = hit.Title,
-                Meta = Meta(hit),
-                MarkBrush = BrushOf(hit.Kind),
+                Mark = Mark(bundle.Kind, bundle.Note),
+                Path = bundle.Path,
+                Rel = bundle.Rel,
+                Meta = bundle.Folder || bundle.File == null ? bundle.Meta : Meta(bundle.File),
+                Note = bundle.Note,
+                MarkBrush = bundle.Note.StartsWith("И тут и там")
+                    ? TemplateTheme.Brush(TemplateTheme.StatusWarn)
+                    : BrushOf(bundle.Kind),
                 Quiet = quiet,
-                Hit = hit
+                Folder = bundle.Folder,
+                Kind = bundle.Kind,
+                Hit = bundle.File
             });
         }
 
         _view.Refresh();
-        int diff = onlyL + onlyR + newerL + newerR + other;
-        if (diff == 0 && time == 0)
-            _status.Text = "Папки совпадают. Одинаковых файлов: " + same + ".";
-        else if (diff == 0)
-            _status.Text = "Содержимое одно и то же. Время отличается у " + time + " файлов, на это можно не смотреть.";
-        else
-        {
-            _status.Text = "Отличаются " + diff + ": новее здесь " + newerL
-                + ", новее там " + newerR
-                + ", только здесь " + onlyL
-                + ", только там " + onlyR
-                + ". Одинаковых " + same
-                + (time > 0 ? ", из них время врёт у " + time : "")
-                + ".";
-        }
-
-        if (other > 0)
-            _status.Text += " Не сверено " + other + ".";
-        if (unread > 0)
-            _status.Text += " Не прочиталось " + unread + ".";
-        _status.Text += peer ? " Вторая папка на другом компьютере." : "";
+        _status.Text = Summary(there, here, other);
     }
 
-    static string Mark(FolderCompare.Hit hit) => hit.Kind switch
+    string Summary(int there, int here, int other)
+    {
+        bool real = false, time = false;
+        foreach (var hit in _saved)
+        {
+            if (FolderCompare.Noise(hit))
+                continue;
+            if (hit.Kind == FolderCompare.Kind.TimeOnly)
+                time = true;
+            else if (hit.Kind != FolderCompare.Kind.Same)
+                real = true;
+        }
+
+        string text;
+        if (!real && !time)
+            text = "Папки совпадают. Сборку, gradle и git не считаю.";
+        else if (!real)
+            text = "Содержимое одно и то же. Время отличается, на это можно не смотреть. Сборку, gradle и git не считаю.";
+        else
+        {
+            text = "К копированию " + (there + here + other) + ": там " + there + ", здесь " + here;
+            if (other > 0)
+                text += ", с обеих сторон " + other;
+            text += ". Сборку, gradle и git не считаю.";
+        }
+
+        if (_unread > 0)
+            text += " Не прочиталось " + _unread + ".";
+        if (_peerSide)
+            text += " Вторая папка на другом компьютере.";
+        return text;
+    }
+
+    static string Mark(FolderCompare.Kind kind, string note) => kind switch
     {
         FolderCompare.Kind.OnlyLeft => "только здесь",
         FolderCompare.Kind.OnlyRight => "только там",
@@ -422,7 +435,8 @@ public sealed class CompareWindow : Window
         FolderCompare.Kind.NewerRight => "новее там",
         FolderCompare.Kind.TimeOnly => "время разное",
         FolderCompare.Kind.Same => "одинаковые",
-        FolderCompare.Kind.Unknown when hit.Note.StartsWith("Содержимое разное") => "разное",
+        FolderCompare.Kind.Unknown when note.StartsWith("И тут и там") => "и тут и там",
+        FolderCompare.Kind.Unknown when note.StartsWith("Содержимое разное") => "разное",
         _ => "не сверил"
     };
 
@@ -471,8 +485,8 @@ public sealed class CompareWindow : Window
             return;
         }
 
-        _detail.Text = row.Hit.Note;
-        if (!row.Hit.Text)
+        _detail.Text = row.Note;
+        if (row.Hit == null || !row.Hit.Text)
             return;
         int mine = ++_detailGen;
         _detail.Text = "Читаю строки...";
@@ -486,7 +500,7 @@ public sealed class CompareWindow : Window
             string text = FolderCompare.Explain(_leftRoot, _peerSide ? null : _rightRoot, row.Hit, remote);
             if (mine != _detailGen)
                 return;
-            _detail.Text = text.Length == 0 ? row.Hit.Note : text;
+            _detail.Text = text.Length == 0 ? row.Note : row.Note + "\n\n" + text;
         }
         catch
         {
@@ -499,14 +513,78 @@ public sealed class CompareWindow : Window
     {
         if (_list.SelectedItem is not Row row)
             return;
+        if (row.Folder)
+        {
+            OpenDir(row);
+            return;
+        }
+
+        if (row.Hit == null)
+        {
+            OpenSaved(row.Rel, false);
+            return;
+        }
+
         string? root = row.Hit.Left != null ? _leftRoot : !_peerSide ? _rightRoot : null;
         var file = row.Hit.Left ?? (!_peerSide ? row.Hit.Right : null);
         if (root == null || file == null)
+        {
+            OpenSaved(row.Rel, false);
             return;
+        }
+
         try
         {
             string full = FolderCompare.ToFull(root, file.Rel);
             if (File.Exists(full))
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(full) { UseShellExecute = true })?.Dispose();
+        }
+        catch
+        {
+            _status.Text = "Файл не открылся.";
+        }
+    }
+
+    void OpenDir(Row row)
+    {
+        bool fromRight = row.Kind is FolderCompare.Kind.OnlyRight or FolderCompare.Kind.NewerRight;
+        string root = fromRight && !_peerSide ? _rightRoot : _leftRoot;
+        try
+        {
+            string full = row.Rel.Length == 0 ? root : FolderCompare.ToFull(root, row.Rel);
+            if (Directory.Exists(full))
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(full) { UseShellExecute = true })?.Dispose();
+                return;
+            }
+
+            _status.Text = fromRight && _peerSide
+                ? "Эта папка только на втором компьютере."
+                : "Папка не открылась.";
+        }
+        catch
+        {
+            _status.Text = "Папка не открылась.";
+        }
+    }
+
+    void OpenSaved(string rel, bool folder)
+    {
+        if (rel.Length == 0)
+            return;
+        try
+        {
+            string full = FolderCompare.ToFull(_leftRoot, rel);
+            if (folder ? Directory.Exists(full) : File.Exists(full))
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(full) { UseShellExecute = true })?.Dispose();
+                return;
+            }
+
+            if (_peerSide)
+                return;
+            full = FolderCompare.ToFull(_rightRoot, rel);
+            if (folder ? Directory.Exists(full) : File.Exists(full))
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(full) { UseShellExecute = true })?.Dispose();
         }
         catch
@@ -627,10 +705,14 @@ public sealed class CompareWindow : Window
     {
         public string Mark { get; init; } = "";
         public string Path { get; init; } = "";
+        public string Rel { get; init; } = "";
         public string Meta { get; init; } = "";
+        public string Note { get; init; } = "";
         public Brush MarkBrush { get; init; } = Brushes.Transparent;
         public bool Quiet { get; init; }
-        public FolderCompare.Hit Hit { get; init; } = null!;
+        public bool Folder { get; init; }
+        public FolderCompare.Kind Kind { get; init; }
+        public FolderCompare.Hit? Hit { get; init; }
     }
 
     sealed class Recent

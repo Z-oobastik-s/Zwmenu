@@ -6,6 +6,7 @@ namespace Zwmenu.Services;
 /// <summary>
 /// Сравнение двух папок по содержимому. Одинаковый файл с разным временем не считается новее.
 /// У jar сверяются файлы внутри, у текста можно показать другую строку.
+/// В списке папка сворачивается целиком. Сборка, gradle и git не входят.
 /// </summary>
 static class FolderCompare
 {
@@ -14,6 +15,14 @@ static class FolderCompare
     const int MaxDepth = 40;
     const int MaxZip = 4_000;
     const int MaxText = 1_000_000;
+    const int FileListCap = 8;
+
+    // Служебные папки не сравниваем: сборка, кэш и git.
+    static readonly HashSet<string> SkipDir = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".git", ".gradle", ".github", ".idea", ".vs", ".vscode", ".kotlin",
+        "node_modules", "build", "bin", "obj", "out", "target", "dist"
+    };
 
     public enum Kind
     {
@@ -61,6 +70,18 @@ static class FolderCompare
         public string Entry = "";
         public bool Text;
         public string Note = "";
+    }
+
+    public sealed class Bundle
+    {
+        public string Path = "";
+        public string Rel = "";
+        public bool Folder;
+        public Kind Kind;
+        public int Files;
+        public string Meta = "";
+        public string Note = "";
+        public Hit? File;
     }
 
     public static Tree Scan(string root, CancellationToken cancel, Action<string>? progress, Func<bool>? alive = null)
@@ -128,11 +149,14 @@ static class FolderCompare
                     continue;
                 if ((attr & FileAttributes.Directory) != 0)
                 {
-                    if (name.Equals(".git", StringComparison.OrdinalIgnoreCase))
+                    if (SkipDir.Contains(name))
                         continue;
                     stack.Push((child, childRel, depth + 1));
                     continue;
                 }
+
+                if (JunkFile(name))
+                    continue;
 
                 var row = new FileRow { Rel = childRel.Replace('\\', '/') };
                 try
@@ -434,6 +458,472 @@ static class FolderCompare
         return full;
     }
 
+    public static bool Noise(Hit hit)
+    {
+        string path = Place(hit);
+        return path.Length == 0 || JunkPath(path);
+    }
+
+    public static List<Bundle> Fold(List<Hit> hits, bool showSame)
+    {
+        var into = new List<Bundle>();
+        FoldInto(hits, "", showSame, into);
+        into.Sort((a, b) => string.Compare(a.Path, b.Path, StringComparison.OrdinalIgnoreCase));
+        return into;
+    }
+
+    static void FoldInto(List<Hit> hits, string prefix, bool showSame, List<Bundle> into)
+    {
+        var groups = new Dictionary<string, List<Hit>>(StringComparer.OrdinalIgnoreCase);
+        var files = new List<Hit>();
+        foreach (var hit in hits)
+        {
+            string path = Place(hit);
+            if (path.Length == 0 || JunkPath(path))
+                continue;
+            string rest;
+            if (prefix.Length == 0)
+                rest = path;
+            else if (path.Equals(prefix, StringComparison.OrdinalIgnoreCase))
+                rest = "";
+            else if (path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase))
+                rest = path[(prefix.Length + 1)..];
+            else
+                continue;
+
+            if (rest.Length == 0)
+            {
+                files.Add(hit);
+                continue;
+            }
+
+            int slash = rest.IndexOf('/');
+            if (slash < 0)
+            {
+                files.Add(hit);
+                continue;
+            }
+
+            string seg = rest[..slash];
+            if (!groups.TryGetValue(seg, out var list))
+            {
+                list = new List<Hit>();
+                groups[seg] = list;
+            }
+
+            list.Add(hit);
+        }
+
+        EmitFiles(files, prefix, showSame, groups.Count > 0, into);
+        foreach (var pair in groups)
+        {
+            string dir = prefix.Length == 0 ? pair.Key : prefix + "/" + pair.Key;
+            var kind = Uniform(pair.Value);
+            if (kind == null)
+            {
+                FoldInto(pair.Value, dir, showSame, into);
+                continue;
+            }
+
+            if (Quiet(kind.Value) && !showSame)
+                continue;
+            into.Add(DirBundle(dir, kind.Value, pair.Value, true));
+        }
+    }
+
+    static void EmitFiles(List<Hit> files, string prefix, bool showSame, bool beside, List<Bundle> into)
+    {
+        if (files.Count == 0)
+            return;
+        int here = 0, there = 0, other = 0;
+        bool newerL = false, newerR = false;
+        foreach (var hit in files)
+        {
+            switch (hit.Kind)
+            {
+                case Kind.Same:
+                case Kind.TimeOnly:
+                    break;
+                case Kind.OnlyLeft:
+                    here++;
+                    break;
+                case Kind.NewerLeft:
+                    here++;
+                    newerL = true;
+                    break;
+                case Kind.OnlyRight:
+                    there++;
+                    break;
+                case Kind.NewerRight:
+                    there++;
+                    newerR = true;
+                    break;
+                default:
+                    other++;
+                    break;
+            }
+        }
+
+        int live = here + there + other;
+        if (live == 0)
+        {
+            if (!showSame || beside)
+                return;
+            if (files.Count > FileListCap)
+            {
+                var quietKind = files.Any(hit => hit.Kind == Kind.TimeOnly) ? Kind.TimeOnly : Kind.Same;
+                into.Add(DirBundle(prefix, quietKind, files, true));
+                return;
+            }
+        }
+
+        var map = new Dictionary<string, List<Hit>>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<string>();
+        foreach (var hit in files)
+        {
+            string name = Tail(hit, prefix);
+            if (!map.TryGetValue(name, out var list))
+            {
+                list = new List<Hit>();
+                map[name] = list;
+                order.Add(name);
+            }
+
+            list.Add(hit);
+        }
+
+        var rows = new List<Bundle>();
+        foreach (var name in order)
+        {
+            var list = map[name];
+            string path = prefix.Length == 0 ? name : prefix + "/" + name;
+            if (list.Count == 1)
+            {
+                var hit = list[0];
+                if (Quiet(hit.Kind) && !showSame)
+                    continue;
+                rows.Add(new Bundle
+                {
+                    Path = hit.Title,
+                    Rel = path,
+                    Folder = false,
+                    Kind = hit.Kind,
+                    Files = 1,
+                    Note = hit.Note,
+                    File = hit
+                });
+                continue;
+            }
+
+            var kind = Uniform(list);
+            if (kind == null)
+            {
+                if (list.Count > FileListCap)
+                {
+                    int left = 0, right = 0, rest = 0;
+                    foreach (var hit in list)
+                    {
+                        if (hit.Kind is Kind.OnlyLeft or Kind.NewerLeft)
+                            left++;
+                        else if (hit.Kind is Kind.OnlyRight or Kind.NewerRight)
+                            right++;
+                        else if (!Quiet(hit.Kind))
+                            rest++;
+                    }
+
+                    rows.Add(new Bundle
+                    {
+                        Path = path,
+                        Rel = path,
+                        Folder = false,
+                        Kind = Kind.Unknown,
+                        Files = left + right + rest,
+                        Meta = "здесь " + left + ", там " + right,
+                        Note = "И тут и там: здесь " + left + ", там " + right + ". Файл лучше взять целиком."
+                    });
+                    continue;
+                }
+
+                foreach (var hit in list)
+                {
+                    if (Quiet(hit.Kind) && !showSame)
+                        continue;
+                    rows.Add(new Bundle
+                    {
+                        Path = hit.Title,
+                        Rel = path,
+                        Folder = false,
+                        Kind = hit.Kind,
+                        Files = 1,
+                        Note = hit.Note,
+                        File = hit
+                    });
+                }
+
+                continue;
+            }
+
+            if (Quiet(kind.Value) && !showSame)
+                continue;
+            int count = Tally(list, !Quiet(kind.Value));
+            if (count == 0)
+                count = list.Count;
+            var lone = LoneText(list);
+            rows.Add(new Bundle
+            {
+                Path = path,
+                Rel = path,
+                Folder = false,
+                Kind = kind.Value,
+                Files = count,
+                Meta = count + " " + Word(count, "запись", "записи", "записей"),
+                Note = ZipNote(kind.Value, count),
+                File = lone
+            });
+        }
+
+        int noisy = 0;
+        foreach (var row in rows)
+        {
+            if (!Quiet(row.Kind))
+                noisy++;
+        }
+
+        if (noisy > FileListCap)
+        {
+            if (other == 0 && here > 0 && there == 0)
+                into.Add(DirBundle(prefix, newerL ? Kind.NewerLeft : Kind.OnlyLeft, files, !beside));
+            else if (other == 0 && there > 0 && here == 0)
+                into.Add(DirBundle(prefix, newerR ? Kind.NewerRight : Kind.OnlyRight, files, !beside));
+            else
+                into.Add(MixedBundle(prefix, here, there, other, beside));
+            return;
+        }
+
+        into.AddRange(rows);
+    }
+
+    static Bundle DirBundle(string rel, Kind kind, List<Hit> hits, bool whole)
+    {
+        bool interesting = !Quiet(kind);
+        int count = Tally(hits, interesting);
+        if (count == 0)
+            count = hits.Count;
+        Hit? lone = whole ? LoneText(hits) : null;
+        string note = whole ? FolderNote(kind, count) : FilesHereNote(kind, count);
+        if (lone != null)
+            note += " Строка отличается в " + lone.Title + ".";
+        string shown = rel.Length == 0 ? "файлы в корне" : whole ? rel : rel + " · файлы";
+        return new Bundle
+        {
+            Path = shown,
+            Rel = rel,
+            Folder = true,
+            Kind = kind,
+            Files = count,
+            Meta = count + " " + Word(count, "файл", "файла", "файлов"),
+            Note = note,
+            File = lone
+        };
+    }
+
+    static Bundle MixedBundle(string rel, int here, int there, int other, bool beside)
+    {
+        string note = "И тут и там: здесь " + here + ", там " + there
+            + (other > 0 ? ", не сверено " + other : "")
+            + (beside
+                ? ". Это файлы прямо в папке, соседние папки показаны отдельно."
+                : ". Проще смотреть папку целиком, а не каждый файл.");
+        string shown = rel.Length == 0 ? "файлы в корне" : beside ? rel + " · файлы" : rel;
+        return new Bundle
+        {
+            Path = shown,
+            Rel = rel,
+            Folder = true,
+            Kind = Kind.Unknown,
+            Files = here + there + other,
+            Meta = "здесь " + here + ", там " + there,
+            Note = note
+        };
+    }
+
+    static Kind? Uniform(List<Hit> hits)
+    {
+        bool left = false, right = false, newerL = false, newerR = false, unknown = false, time = false;
+        int live = 0;
+        foreach (var hit in hits)
+        {
+            switch (hit.Kind)
+            {
+                case Kind.Same:
+                    break;
+                case Kind.TimeOnly:
+                    time = true;
+                    break;
+                case Kind.OnlyLeft:
+                    left = true;
+                    live++;
+                    break;
+                case Kind.NewerLeft:
+                    left = true;
+                    newerL = true;
+                    live++;
+                    break;
+                case Kind.OnlyRight:
+                    right = true;
+                    live++;
+                    break;
+                case Kind.NewerRight:
+                    right = true;
+                    newerR = true;
+                    live++;
+                    break;
+                default:
+                    unknown = true;
+                    live++;
+                    break;
+            }
+        }
+
+        if (live == 0)
+            return time ? Kind.TimeOnly : Kind.Same;
+        if (unknown || (left && right))
+            return null;
+        if (right)
+            return newerR ? Kind.NewerRight : Kind.OnlyRight;
+        if (left)
+            return newerL ? Kind.NewerLeft : Kind.OnlyLeft;
+        return null;
+    }
+
+    static Hit? LoneText(List<Hit> hits)
+    {
+        Hit? found = null;
+        foreach (var hit in hits)
+        {
+            if (Quiet(hit.Kind) || !hit.Text)
+                continue;
+            if (found != null)
+                return null;
+            found = hit;
+        }
+
+        return found;
+    }
+
+    static int Tally(List<Hit> hits, bool interestingOnly)
+    {
+        int n = 0;
+        foreach (var hit in hits)
+        {
+            if (interestingOnly && Quiet(hit.Kind))
+                continue;
+            n++;
+        }
+
+        return n;
+    }
+
+    static bool Quiet(Kind kind) => kind is Kind.Same or Kind.TimeOnly;
+
+    static string Place(Hit hit)
+    {
+        string title = hit.Title.Replace('\\', '/');
+        int cut = title.IndexOf('→');
+        if (cut >= 0)
+            title = title[..cut].Trim();
+        return title;
+    }
+
+    static string Tail(Hit hit, string prefix)
+    {
+        string path = Place(hit);
+        if (prefix.Length == 0)
+            return path;
+        if (path.Length > prefix.Length && path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase))
+            return path[(prefix.Length + 1)..];
+        return path;
+    }
+
+    static bool JunkPath(string path)
+    {
+        int start = 0;
+        while (start < path.Length)
+        {
+            int slash = path.IndexOf('/', start);
+            int end = slash < 0 ? path.Length : slash;
+            if (end > start && SkipDir.Contains(path[start..end]))
+                return true;
+            if (slash < 0)
+                break;
+            start = slash + 1;
+        }
+
+        return false;
+    }
+
+    static bool JunkFile(string name) =>
+        name.Equals("Thumbs.db", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
+        || name.Equals(".DS_Store", StringComparison.OrdinalIgnoreCase);
+
+    static string FolderNote(Kind kind, int count)
+    {
+        string n = count + " " + Word(count, "файл", "файла", "файлов");
+        return kind switch
+        {
+            Kind.OnlyRight => "Этой папки нет здесь. Внутри " + n + ". Проще скопировать её всю.",
+            Kind.OnlyLeft => "Этой папки нет там. Внутри " + n + ". Проще скопировать её всю.",
+            Kind.NewerRight => "Эта папка новее там. Внутри " + n + ". Проще скопировать её всю.",
+            Kind.NewerLeft => "Эта папка новее здесь. Внутри " + n + ". Проще скопировать её всю.",
+            Kind.TimeOnly => "Содержимое одно, отличается только время.",
+            Kind.Same => "Папка совпадает.",
+            _ => "Внутри разное с обеих сторон."
+        };
+    }
+
+    static string FilesHereNote(Kind kind, int count)
+    {
+        string n = count + " " + Word(count, "файл", "файла", "файлов");
+        string side = kind switch
+        {
+            Kind.OnlyRight => "Этих файлов нет здесь.",
+            Kind.OnlyLeft => "Этих файлов нет там.",
+            Kind.NewerRight => "Эти файлы новее там.",
+            Kind.NewerLeft => "Эти файлы новее здесь.",
+            Kind.TimeOnly => "У этих файлов отличается только время.",
+            Kind.Same => "Эти файлы совпадают.",
+            _ => "Эти файлы отличаются."
+        };
+        return side + " Их " + n + ". Соседние папки показаны отдельно.";
+    }
+
+    static string ZipNote(Kind kind, int count)
+    {
+        string n = count + " " + Word(count, "запись", "записи", "записей");
+        return kind switch
+        {
+            Kind.NewerRight => "Файл новее там. Внутри " + n + ".",
+            Kind.NewerLeft => "Файл новее здесь. Внутри " + n + ".",
+            Kind.OnlyRight => "Этого файла нет здесь. Внутри " + n + ".",
+            Kind.OnlyLeft => "Этого файла нет там. Внутри " + n + ".",
+            Kind.TimeOnly => "Содержимое одно, отличается только время.",
+            Kind.Same => "Файл совпадает.",
+            _ => "Внутри файла разное с обеих сторон."
+        };
+    }
+
+    static string Word(int n, string one, string few, string many)
+    {
+        int n10 = n % 10;
+        int n100 = n % 100;
+        if (n10 == 1 && n100 != 11)
+            return one;
+        if (n10 is >= 2 and <= 4 && (n100 < 12 || n100 > 14))
+            return few;
+        return many;
+    }
+
     public static void SelfCheck()
     {
         ulong empty = Hash(ReadOnlySpan<byte>.Empty);
@@ -482,10 +972,25 @@ static class FolderCompare
             File.SetLastWriteTimeUtc(Path.Combine(other, "same.txt"), now.AddHours(-5));
             WriteZip(Path.Combine(root, "p.jar"), "plugin.yml", "version: 1\n");
             WriteZip(Path.Combine(other, "p.jar"), "plugin.yml", "version: 2\n");
+            Directory.CreateDirectory(Path.Combine(root, ".gradle", "8.13"));
+            File.WriteAllText(Path.Combine(root, ".gradle", "8.13", "cache.bin"), "no");
+            Directory.CreateDirectory(Path.Combine(root, ".github", "workflows"));
+            File.WriteAllText(Path.Combine(root, ".github", "workflows", "build.yml"), "no");
+            Directory.CreateDirectory(Path.Combine(root, "build"));
+            File.WriteAllText(Path.Combine(root, "build", "out.jar"), "no");
+            File.WriteAllText(Path.Combine(root, "Thumbs.db"), "no");
             var left = Scan(root, CancellationToken.None, null);
             var right = Scan(other, CancellationToken.None, null);
             if (left.Error.Length > 0 || right.Error.Length > 0 || left.Files.Count != 3)
                 throw new InvalidOperationException("обход");
+            foreach (var file in left.Files)
+            {
+                if (file.Rel.Contains(".gradle", StringComparison.OrdinalIgnoreCase)
+                    || file.Rel.Contains(".github", StringComparison.OrdinalIgnoreCase)
+                    || file.Rel.StartsWith("build/", StringComparison.OrdinalIgnoreCase)
+                    || file.Rel.Equals("Thumbs.db", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("мусор");
+            }
             var back = Unpack(Pack(left));
             if (back.Files.Count != left.Files.Count)
                 throw new InvalidOperationException("пакет");
@@ -506,6 +1011,75 @@ static class FolderCompare
             try { Directory.Delete(root, true); } catch { /* временная папка */ }
             try { Directory.Delete(other, true); } catch { /* временная папка */ }
         }
+
+        CheckFold();
+    }
+
+    static void CheckFold()
+    {
+        if (!Noise(new Hit { Title = "BentoBox/.gradle/8/a.lock" }))
+            throw new InvalidOperationException("шум");
+        if (Noise(new Hit { Title = "BentoBox/src/A.java" }))
+            throw new InvalidOperationException("не шум");
+        if (!Noise(new Hit { Title = "BentoBox/build/libs/a.jar" }))
+            throw new InvalidOperationException("сборка");
+
+        var plugin = new List<Hit>
+        {
+            new() { Title = "BentoBox/Addons/AOneBlock/.gradle/a.lock", Kind = Kind.OnlyRight, Note = "мусор" },
+            new() { Title = "BentoBox/.github/workflows/build.yml", Kind = Kind.OnlyRight, Note = "мусор" },
+            new() { Title = "BentoBox/src/A.java", Kind = Kind.NewerRight, Text = true, Note = "строка" },
+            new() { Title = "BentoBox/src/B.java", Kind = Kind.OnlyRight, Note = "нет" },
+            new() { Title = "Other/a.txt", Kind = Kind.NewerLeft, Note = "лево" },
+            new() { Title = "loose.jar", Kind = Kind.NewerLeft, Note = "файл" },
+            new() { Title = "Mix/left/a.txt", Kind = Kind.NewerLeft, Note = "a" },
+            new() { Title = "Mix/right/b.txt", Kind = Kind.NewerRight, Note = "b" }
+        };
+        var folded = Fold(plugin, false);
+        Need(folded.Count == 5, "свертка");
+        Need(folded.Any(b => b.Path == "BentoBox" && b.Folder && b.Kind == Kind.NewerRight && b.Files == 2 && b.File != null && b.File.Title.Contains("A.java")), "бенто");
+        Need(folded.Any(b => b.Path == "Other" && b.Folder && b.Kind == Kind.NewerLeft), "другая");
+        Need(folded.Any(b => b.Path == "loose.jar" && !b.Folder && b.File != null), "файл");
+        Need(folded.Any(b => b.Path == "Mix/left" && b.Folder && b.Kind == Kind.NewerLeft), "лево");
+        Need(folded.Any(b => b.Path == "Mix/right" && b.Folder && b.Kind == Kind.NewerRight), "право");
+        Need(folded.All(b => !b.Path.Contains(".gradle", StringComparison.OrdinalIgnoreCase) && !b.Path.Contains(".github", StringComparison.OrdinalIgnoreCase)), "без мусора");
+
+        var split = new List<Hit>
+        {
+            new() { Title = "P/a.txt", Kind = Kind.NewerLeft, Text = true, Note = "a" },
+            new() { Title = "P/b.txt", Kind = Kind.NewerRight, Text = true, Note = "b" }
+        };
+        var two = Fold(split, false);
+        Need(two.Count == 2 && two.All(b => !b.Folder), "два файла");
+
+        var many = new List<Hit>();
+        for (int i = 0; i < 9; i++)
+            many.Add(new Hit { Title = "Big/f" + i + ".txt", Kind = i % 2 == 0 ? Kind.NewerLeft : Kind.NewerRight, Note = "n" });
+        var big = Fold(many, false);
+        Need(big.Count == 1 && big[0].Folder && big[0].Path == "Big" && big[0].Note.StartsWith("И тут и там"), "куча");
+
+        var same = new List<Hit>
+        {
+            new() { Title = "Ok/a.txt", Kind = Kind.Same },
+            new() { Title = "Ok/b.txt", Kind = Kind.TimeOnly }
+        };
+        Need(Fold(same, false).Count == 0, "тишина");
+        var shown = Fold(same, true);
+        Need(shown.Count == 1 && shown[0].Folder && shown[0].Path == "Ok", "одинаковые папки");
+
+        var zip = new List<Hit>
+        {
+            new() { Title = "plug.jar → a.yml", Kind = Kind.NewerRight, Text = true, Note = "1" },
+            new() { Title = "plug.jar → b.class", Kind = Kind.NewerRight, Note = "2" }
+        };
+        var one = Fold(zip, false);
+        Need(one.Count == 1 && one[0].Path == "plug.jar" && !one[0].Folder && one[0].File != null, "jar");
+    }
+
+    static void Need(bool ok, string name)
+    {
+        if (!ok)
+            throw new InvalidOperationException(name);
     }
 
     static void WriteZip(string path, string name, string text)
@@ -937,7 +1511,7 @@ static class FolderCompare
     struct Xx
     {
         const ulong P1 = 0x9E3779B185EBCA87UL;
-        const ulong P2 = 0xC2B2AE3D27D3B717UL;
+        const ulong P2 = 0xC2B2AE3D27D4EB4FUL;
         const ulong P3 = 0x165667B19E3779F9UL;
         const ulong P4 = 0x85EBCA77C2B2AE63UL;
         const ulong P5 = 0x27D4EB2F165667C5UL;
