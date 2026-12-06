@@ -4,46 +4,142 @@ using System.Text;
 namespace Zwmenu.Services;
 
 /// <summary>
-/// Панель звука, календарь и прочие всплывашки не считаются программой.
-/// Под них полку и зверька не подкладываем, иначе они выскакивают на экран.
+/// Полка и зверёк остаются под папкой, меню, уведомлением и нашим просмотром.
+/// На пустом столе их можно поднять. Поверх чужого окна не поднимаем.
 /// </summary>
 static class DeskLayer
 {
-    /// <summary>Верхнее обычное окно: папка, браузер, программа. Стол и всплывашки не считаются.</summary>
-    public static IntPtr CoveringApp()
-    {
-        uint our = (uint)Environment.ProcessId;
-        IntPtr hwnd = GetTopWindow(IntPtr.Zero);
-        for (int i = 0; hwnd != IntPtr.Zero && i < 80; i++)
-        {
-            if (RealApp(hwnd, our))
-                return hwnd;
-            hwnd = GetWindow(hwnd, 2);
-        }
+    const int GwlExstyle = -20;
+    const int WsExTopmost = 0x00000008;
+    const int WsExNoactivate = 0x08000000;
+    const uint GwHwndNext = 2;
+    const uint GwOwner = 4;
+    const uint Swp = 0x0001 | 0x0002 | 0x0010;
 
-        return IntPtr.Zero;
+    static readonly IntPtr[] Owned = new IntPtr[8];
+
+    /// <summary>Полка и зверёк. Их самих в расчёт не берём, иначе прячемся сами под себя.</summary>
+    public static void Own(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return;
+        for (int i = 0; i < Owned.Length; i++)
+        {
+            if (Owned[i] == hwnd)
+                return;
+            if (Owned[i] == IntPtr.Zero || !IsWindow(Owned[i]))
+            {
+                Owned[i] = hwnd;
+                return;
+            }
+        }
     }
 
-    static bool RealApp(IntPtr hwnd, uint our)
+    /// <summary>
+    /// Подложить окно под то, что человек сейчас видит.
+    /// aboveDesktop: на пустом столе держать поверх обычных окон.
+    /// </summary>
+    public static void Restack(IntPtr hwnd, bool aboveDesktop)
     {
-        if (!IsWindowVisible(hwnd) || IsIconic(hwnd))
-            return false;
-        GetWindowThreadProcessId(hwnd, out uint pid);
-        if (pid == 0 || pid == our)
-            return false;
-        if (Cloaked(hwnd) || Popup(hwnd))
-            return false;
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd) || !GetWindowRect(hwnd, out Box mine))
+            return;
+
+        uint our = (uint)Environment.ProcessId;
+        IntPtr under = IntPtr.Zero;
+        bool quiet = false;
+        bool truncated = false;
+        IntPtr cursor = GetTopWindow(IntPtr.Zero);
+        for (int i = 0; cursor != IntPtr.Zero && i < 120; i++)
+        {
+            IntPtr next = GetWindow(cursor, GwHwndNext);
+            if (next != IntPtr.Zero && i == 119)
+                truncated = true;
+            Layer kind = Classify(cursor, our, out bool top);
+            if (kind != Layer.Skip && GetWindowRect(cursor, out Box box) && Hit(mine, box))
+            {
+                if (top)
+                    quiet = true;
+                else
+                    under = cursor;
+            }
+
+            cursor = next;
+        }
+
+        if (under != IntPtr.Zero)
+        {
+            if (TopBand(hwnd))
+                SetWindowPos(hwnd, new IntPtr(-2), 0, 0, 0, 0, Swp);
+            SetWindowPos(hwnd, under, 0, 0, 0, 0, Swp);
+            return;
+        }
+
+        if (quiet || truncated)
+        {
+            if (TopBand(hwnd))
+                SetWindowPos(hwnd, new IntPtr(-2), 0, 0, 0, 0, Swp);
+            return;
+        }
+
+        SetWindowPos(hwnd, aboveDesktop ? new IntPtr(-1) : IntPtr.Zero, 0, 0, 0, 0, Swp);
+    }
+
+    enum Layer
+    {
+        Skip,
+        Overlay,
+        Cover
+    }
+
+    static Layer Classify(IntPtr hwnd, uint our, out bool top)
+    {
+        top = false;
+        if (!IsWindowVisible(hwnd) || IsIconic(hwnd) || Mine(hwnd) || Cloaked(hwnd))
+            return Layer.Skip;
         string cls = ClassOf(hwnd);
         if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow")
-            return false;
+            return Layer.Skip;
+        top = (GetWindowLong(hwnd, GwlExstyle) & WsExTopmost) != 0;
+        if (Popup(hwnd))
+            return Layer.Overlay;
         if (!GetWindowRect(hwnd, out Box box))
-            return false;
+            return Layer.Skip;
         int w = box.Right - box.Left;
         int h = box.Bottom - box.Top;
         if (cls is "CabinetWClass" or "ExploreWClass")
-            return w > 80 && h > 80;
-        return w >= 200 && h >= 160;
+            return w > 80 && h > 80 ? Layer.Cover : Layer.Skip;
+        if (w >= 200 && h >= 160)
+            return Layer.Cover;
+        GetWindowThreadProcessId(hwnd, out uint pid);
+        if (pid == our && w > 80 && h > 80)
+            return Layer.Cover;
+        return Layer.Skip;
     }
+
+    static bool Mine(IntPtr hwnd)
+    {
+        for (int i = 0; i < Owned.Length; i++)
+        {
+            IntPtr slot = Owned[i];
+            if (slot == IntPtr.Zero)
+                continue;
+            if (!IsWindow(slot))
+            {
+                Owned[i] = IntPtr.Zero;
+                continue;
+            }
+
+            if (slot == hwnd)
+                return true;
+        }
+
+        return false;
+    }
+
+    static bool TopBand(IntPtr hwnd) => (GetWindowLong(hwnd, GwlExstyle) & WsExTopmost) != 0;
+
+    static bool Hit(Box a, Box b) =>
+        a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom;
 
     static bool Cloaked(IntPtr hwnd)
     {
@@ -55,27 +151,30 @@ static class DeskLayer
 
     public static bool Popup(IntPtr hwnd)
     {
-        if (hwnd == IntPtr.Zero)
+        if (hwnd == IntPtr.Zero || Mine(hwnd))
             return false;
 
-        int ex = GetWindowLong(hwnd, -20);
-        const int noActivate = 0x08000000;
-        const int topmost = 0x00000008;
-        if ((ex & noActivate) != 0)
+        int ex = GetWindowLong(hwnd, GwlExstyle);
+        if ((ex & WsExNoactivate) != 0)
             return true;
 
         string cls = ClassOf(hwnd);
         if (cls is "#32768" or "XamlExplorerHostIslandWindow" or "Shell_Flyout"
-            or "TopLevelWindowForOverflowXamlIsland" or "ControlCenterWindow")
+            or "TopLevelWindowForOverflowXamlIsland" or "ControlCenterWindow"
+            or "DV2ControlHost" or "Xaml_WindowedPopupClass" or "ToastViewHost"
+            or "Shell_LightDismissOverlay" or "ForegroundStaging" or "MultitaskingViewFrame")
             return true;
 
         if (!GetWindowRect(hwnd, out Box box))
             return false;
         int w = box.Right - box.Left;
         int h = box.Bottom - box.Top;
-        if ((ex & topmost) != 0 && (w < 720 || h < 520))
+        if ((ex & WsExTopmost) != 0 && (w < 900 || h < 640))
             return true;
         if (cls == "Windows.UI.Core.CoreWindow" && (w < 900 || h < 640))
+            return true;
+        IntPtr owner = GetWindow(hwnd, GwOwner);
+        if (owner != IntPtr.Zero && w < 520 && h < 420 && cls is not ("CabinetWClass" or "ExploreWClass"))
             return true;
         return false;
     }
@@ -98,6 +197,9 @@ static class DeskLayer
     static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
 
     [DllImport("user32.dll")]
+    static extern bool IsWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
     static extern bool IsWindowVisible(IntPtr hwnd);
 
     [DllImport("user32.dll")]
@@ -111,6 +213,9 @@ static class DeskLayer
 
     [DllImport("user32.dll")]
     static extern bool GetWindowRect(IntPtr hwnd, out Box box);
+
+    [DllImport("user32.dll")]
+    static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int GetClassName(IntPtr hwnd, StringBuilder name, int count);

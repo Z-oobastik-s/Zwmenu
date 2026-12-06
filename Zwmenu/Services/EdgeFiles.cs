@@ -61,6 +61,8 @@ sealed class EdgeFiles : IDisposable
     private long _recvUiAt;
     private int _suppressNext;
     private uint _ownSequence;
+    private string _dragSig = "";
+    private long _dragAt;
     private bool _disposed;
 
     public EdgeFiles(Func<byte[], bool> sendBulk, Func<int, byte[]>? rent = null)
@@ -480,9 +482,27 @@ sealed class EdgeFiles : IDisposable
 
                 if (paths.Count == 0)
                     return;
-                if (IsEcho(Signature(paths)))
+                string sig = Signature(paths);
+                if (IsEcho(sig))
                     return;
-                // Копирование и вырезание только запоминаем. Байты уходят по кнопке или через край экрана.
+                // Перетаскивание по этому компьютеру тоже кладёт файлы в буфер.
+                // Карточку на такой жест не поднимаем: отправка живёт кнопкой или краем экрана.
+                bool held = (GetAsyncKeyState(0x01) & 0x8000) != 0
+                    || (GetAsyncKeyState(0x02) & 0x8000) != 0
+                    || ShelfFiles.Dragging is { Length: > 0 };
+                bool leftover = _dragSig.Length > 0
+                    && string.Equals(sig, _dragSig, StringComparison.Ordinal)
+                    && Environment.TickCount64 - _dragAt < 1600;
+                if (held || leftover)
+                {
+                    _dragSig = sig;
+                    _dragAt = Environment.TickCount64;
+                    Interlocked.Increment(ref _stageGen);
+                    EdgeTransferHud.DismissOffer();
+                    return;
+                }
+
+                _dragSig = "";
                 Stage(paths);
                 return;
             }
@@ -593,7 +613,7 @@ sealed class EdgeFiles : IDisposable
                     ? "Внутри нет файлов."
                     : FormatBytes(bytes) + " · " + CountFiles(count)
                         + (capped ? ". Беру первые 500." : ".")
-                        + " Уйдёт только по кнопке или если перетащить через край.";
+                        + " Клик мимо прячет. Кнопка или край экрана отправляет.";
             var dispatcher = System.Windows.Application.Current?.Dispatcher;
             if (dispatcher == null)
                 return;
@@ -1861,6 +1881,9 @@ sealed class EdgeFiles : IDisposable
             ScreenshotToast.Show(text, screen, 2.2);
         });
     }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
 
     [DllImport("user32.dll")]
     private static extern uint GetClipboardSequenceNumber();

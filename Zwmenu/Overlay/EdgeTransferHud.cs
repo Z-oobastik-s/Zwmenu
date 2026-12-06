@@ -32,7 +32,10 @@ public static class EdgeTransferHud
     private static string _pendDetail = "";
     private static double _pendFrac;
     private static Action? _onSend;
+    private static Action? _onDismiss;
     private static bool _busy;
+    private static bool _pressed;
+    private static System.Windows.Threading.DispatcherTimer? _watch;
     private static bool _placed;
     private static double _placedHeight;
     private static int _placeTick;
@@ -53,10 +56,13 @@ public static class EdgeTransferHud
     public static void Offer(string title, string detail, Action send, Action? dismiss = null)
     {
         _onSend = send;
+        _onDismiss = dismiss;
         _busy = false;
-        Interlocked.Increment(ref _epoch);
+        int epoch = Interlocked.Increment(ref _epoch);
         Post(true, () =>
         {
+            if (epoch != Volatile.Read(ref _epoch))
+                return;
             Ensure();
             StopTimer();
             _title!.Text = title;
@@ -68,6 +74,7 @@ public static class EdgeTransferHud
             {
                 var go = _onSend;
                 _onSend = null;
+                _onDismiss = null;
                 _busy = true;
                 _actions.Children.Clear();
                 _actions.Margin = new Thickness(0);
@@ -81,6 +88,24 @@ public static class EdgeTransferHud
                 Close();
             }));
             Place(force: true);
+            var idle = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(18)
+            };
+            idle.Tick += (_, _) =>
+            {
+                idle.Stop();
+                if (_busy || _onSend == null)
+                    return;
+                var bye = _onDismiss;
+                _onSend = null;
+                _onDismiss = null;
+                bye?.Invoke();
+                Close();
+            };
+            _window!.Tag = idle;
+            idle.Start();
+            ArmWatch();
         });
     }
 
@@ -117,6 +142,7 @@ public static class EdgeTransferHud
     {
         _busy = false;
         _onSend = null;
+        _onDismiss = null;
         Interlocked.Increment(ref _epoch);
         Volatile.Write(ref _lastPost, Environment.TickCount64);
         Post(true, () =>
@@ -133,6 +159,7 @@ public static class EdgeTransferHud
             };
             _window!.Tag = timer;
             timer.Start();
+            ArmWatch();
         });
     }
 
@@ -179,7 +206,7 @@ public static class EdgeTransferHud
         _title = Text(14, FontWeights.SemiBold, Ink);
         _detail = Text(12, FontWeights.Normal, Mute);
         _detail.TextWrapping = TextWrapping.Wrap;
-        _detail.MaxHeight = 58;
+        _detail.MaxHeight = 76;
         _detail.Margin = new Thickness(0, 4, 0, 8);
         var track = new Border
         {
@@ -291,12 +318,60 @@ public static class EdgeTransferHud
     private static void Close()
     {
         StopTimer();
+        _watch?.Stop();
         _onSend = null;
+        _onDismiss = null;
         _busy = false;
         _placed = false;
         Interlocked.Increment(ref _epoch);
         try { _window?.Hide(); } catch { /* уже закрыто */ }
     }
+
+    private static void ArmWatch()
+    {
+        _pressed = MouseHeld();
+        if (_watch == null)
+        {
+            _watch = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(40)
+            };
+            _watch.Tick += (_, _) => OnWatch();
+        }
+
+        _watch.Start();
+    }
+
+    private static void OnWatch()
+    {
+        if (_window == null || !_window.IsVisible || _busy)
+        {
+            _watch?.Stop();
+            return;
+        }
+
+        bool down = MouseHeld();
+        bool edge = down && !_pressed;
+        _pressed = down;
+        if (!edge || Inside())
+            return;
+        var bye = _onDismiss;
+        _onSend = null;
+        _onDismiss = null;
+        bye?.Invoke();
+        Close();
+    }
+
+    private static bool Inside()
+    {
+        var hwnd = new WindowInteropHelper(_window!).Handle;
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out Box box) || !GetCursorPos(out Dot cursor))
+            return true;
+        return cursor.X >= box.Left && cursor.X < box.Right && cursor.Y >= box.Top && cursor.Y < box.Bottom;
+    }
+
+    private static bool MouseHeld() =>
+        (GetAsyncKeyState(1) & 0x8000) != 0 || (GetAsyncKeyState(2) & 0x8000) != 0;
 
     private static void StopTimer()
     {
@@ -332,4 +407,27 @@ public static class EdgeTransferHud
 
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLong")]
     private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out Dot point);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hwnd, out Box box);
+
+    private struct Dot
+    {
+        public int X;
+        public int Y;
+    }
+
+    private struct Box
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
 }

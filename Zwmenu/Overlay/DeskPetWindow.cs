@@ -286,7 +286,7 @@ public sealed class DeskPetWindow : Window
         SinkBehindFront();
     }
 
-    // Папка и другие программы накрывают зверька. На пустом столе он снова сверху.
+    // Папка, меню, уведомление и наш просмотр накрывают зверька. На пустом столе он снова сверху.
     void SinkBehindFront()
     {
         if (!IsVisible || _down)
@@ -294,14 +294,7 @@ public sealed class DeskPetWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero)
             return;
-        IntPtr app = DeskLayer.CoveringApp();
-        if (app == IntPtr.Zero)
-        {
-            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
-            return;
-        }
-
-        SetWindowPos(hwnd, app, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+        DeskLayer.Restack(hwnd, false);
     }
 
     void OnTick()
@@ -1148,6 +1141,7 @@ public sealed class DeskPetWindow : Window
     void ApplyToolStyle()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
+        DeskLayer.Own(hwnd);
         const int GwlExstyle = -20;
         const int WsExToolwindow = 0x00000080;
         const int WsExNoactivate = 0x08000000;
@@ -1187,13 +1181,6 @@ public sealed class DeskPetWindow : Window
 
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
     static extern int SetWindowLong(IntPtr hwnd, int index, int value);
-
-    [DllImport("user32.dll")]
-    static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
-
-    const uint SwpNoMove = 0x0002;
-    const uint SwpNoSize = 0x0001;
-    const uint SwpNoActivate = 0x0010;
 }
 
 struct Spark

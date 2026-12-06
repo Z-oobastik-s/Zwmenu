@@ -326,7 +326,7 @@ public sealed class ShelfWindow : Window
     }
 
     /// <summary>
-    /// Папка и другие программы накрывают полку. На пустом столе полка снова сверху.
+    /// Папка, меню, уведомление и наш просмотр накрывают полку. На пустом столе полка снова сверху.
     /// </summary>
     private void SinkBehindFront()
     {
@@ -335,16 +335,7 @@ public sealed class ShelfWindow : Window
         var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero)
             return;
-        IntPtr app = DeskLayer.CoveringApp();
-        if (app == IntPtr.Zero)
-        {
-            SetWindowPos(hwnd, Topmost ? new IntPtr(-1) : IntPtr.Zero, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
-            return;
-        }
-
-        if (Topmost)
-            SetWindowPos(hwnd, new IntPtr(-2), 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
-        SetWindowPos(hwnd, app, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+        DeskLayer.Restack(hwnd, Topmost);
     }
 
     private void Place()
@@ -2588,6 +2579,7 @@ public sealed class ShelfWindow : Window
     private void ApplyToolStyle()
     {
         var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        DeskLayer.Own(hwnd);
         const int GwlExstyle = -20;
         const int WsExToolwindow = 0x00000080;
         const int WsExNoactivate = 0x08000000;
@@ -3224,13 +3216,6 @@ public sealed class ShelfWindow : Window
 
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hwnd, int index);
-
-    [DllImport("user32.dll")]
-    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
-
-    private const uint SwpNoMove = 0x0002;
-    private const uint SwpNoSize = 0x0001;
-    private const uint SwpNoActivate = 0x0010;
 
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
