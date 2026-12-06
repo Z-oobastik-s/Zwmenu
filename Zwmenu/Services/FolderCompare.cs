@@ -949,6 +949,98 @@ static class FolderCompare
         return many;
     }
 
+    public sealed class Move
+    {
+        public string Rel = "";
+        public bool FromLeft;
+        public bool Hold;
+    }
+
+    /// <summary>
+    /// Какие файлы переписать, чтобы на обеих сторонах осталась более новая копия. Папка берётся целиком.
+    /// </summary>
+    public static List<Move> Plan(List<Hit> hits, string folder)
+    {
+        var map = new Dictionary<string, PlanAcc>(StringComparer.OrdinalIgnoreCase);
+        foreach (var hit in hits)
+        {
+            if (Noise(hit))
+                continue;
+            if (hit.Kind is Kind.Same or Kind.TimeOnly)
+                continue;
+            string rel = Place(hit);
+            if (rel.Length == 0)
+                continue;
+            if (folder.Length > 0
+                && !rel.Equals(folder, StringComparison.OrdinalIgnoreCase)
+                && !rel.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (!map.TryGetValue(rel, out var acc))
+            {
+                acc = new PlanAcc();
+                map[rel] = acc;
+            }
+
+            acc.Take(hit);
+        }
+
+        var list = new List<Move>();
+        foreach (var pair in map)
+        {
+            var move = pair.Value.Build(pair.Key);
+            if (move != null)
+                list.Add(move);
+        }
+
+        list.Sort((a, b) => string.Compare(a.Rel, b.Rel, StringComparison.OrdinalIgnoreCase));
+        return list;
+    }
+
+    sealed class PlanAcc
+    {
+        bool _left;
+        bool _right;
+        bool _unclear;
+        long _leftTicks;
+        long _rightTicks;
+
+        public void Take(Hit hit)
+        {
+            if (hit.Left != null)
+                _leftTicks = hit.Left.Ticks;
+            if (hit.Right != null)
+                _rightTicks = hit.Right.Ticks;
+            switch (hit.Kind)
+            {
+                case Kind.OnlyLeft:
+                case Kind.NewerLeft:
+                    _left = true;
+                    break;
+                case Kind.OnlyRight:
+                case Kind.NewerRight:
+                    _right = true;
+                    break;
+                default:
+                    _unclear = true;
+                    break;
+            }
+        }
+
+        public Move? Build(string rel)
+        {
+            if (_left && !_right && !_unclear)
+                return new Move { Rel = rel, FromLeft = true };
+            if (_right && !_left && !_unclear)
+                return new Move { Rel = rel, FromLeft = false };
+            var side = Newer(_leftTicks, _rightTicks);
+            if (side == Kind.NewerLeft)
+                return new Move { Rel = rel, FromLeft = true };
+            if (side == Kind.NewerRight)
+                return new Move { Rel = rel, FromLeft = false };
+            return new Move { Rel = rel, Hold = true };
+        }
+    }
+
     public static void SelfCheck()
     {
         ulong empty = Hash(ReadOnlySpan<byte>.Empty);
@@ -1110,6 +1202,19 @@ static class FolderCompare
         };
         var one = Fold(zip, false);
         Need(one.Count == 1 && one[0].Path == "plug.jar" && !one[0].Folder && one[0].File != null, "jar");
+
+        long now = DateTime.UtcNow.Ticks;
+        var planHits = new List<Hit>
+        {
+            new() { Title = "Zshop/a.txt", Kind = Kind.NewerLeft, Left = new FileRow { Rel = "Zshop/a.txt", Ticks = now } },
+            new() { Title = "Zshop/b.txt", Kind = Kind.OnlyRight, Right = new FileRow { Rel = "Zshop/b.txt", Ticks = now } },
+            new() { Title = "Zseks/a.txt", Kind = Kind.NewerRight, Right = new FileRow { Rel = "Zseks/a.txt", Ticks = now } },
+            new() { Title = "Zshop/.gradle/x", Kind = Kind.OnlyRight, Note = "мусор" }
+        };
+        var plan = Plan(planHits, "Zshop");
+        Need(plan.Count == 2, "план");
+        Need(plan.Any(move => move.Rel == "Zshop/a.txt" && move.FromLeft && !move.Hold), "отсюда");
+        Need(plan.Any(move => move.Rel == "Zshop/b.txt" && !move.FromLeft && !move.Hold), "оттуда");
     }
 
     static void Need(bool ok, string name)

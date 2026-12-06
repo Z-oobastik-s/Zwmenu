@@ -13,7 +13,7 @@
     <ApplicationIcon>Assets\zwmenu.ico</ApplicationIcon>
     <RootNamespace>Zwmenu</RootNamespace>
     <AssemblyName>Zwmenu</AssemblyName>
-    <Version>1.4.15</Version>
+    <Version>1.4.16</Version>
     <Product>Zwmenu</Product>
     <Description>Desktop radial action menu for Windows</Description>
   </PropertyGroup>

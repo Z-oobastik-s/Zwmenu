@@ -124,6 +124,12 @@ public static class WorkshopHub
             case FolderPeer.BlobAsk:
             case FolderPeer.BlobPart:
             case FolderPeer.BlobEnd:
+            case FolderPeer.PushAsk:
+            case FolderPeer.PushReady:
+            case FolderPeer.PushPart:
+            case FolderPeer.PushDone:
+            case FolderPeer.PullAsk:
+            case FolderPeer.PullPart:
                 FolderPeer.Handle(body);
                 break;
         }

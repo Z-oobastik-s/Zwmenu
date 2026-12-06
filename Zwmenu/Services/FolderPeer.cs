@@ -16,8 +16,15 @@ static class FolderPeer
     public const byte BlobAsk = 20;
     public const byte BlobPart = 21;
     public const byte BlobEnd = 22;
+    public const byte PushAsk = 23;
+    public const byte PushReady = 24;
+    public const byte PushPart = 25;
+    public const byte PushDone = 26;
+    public const byte PullAsk = 27;
+    public const byte PullPart = 28;
 
     const int Part = 40_000;
+    const long MaxCopy = 512L * 1024 * 1024;
 
     static readonly object Gate = new();
     static int _next;
@@ -30,6 +37,16 @@ static class FolderPeer
     static int _blobToken;
     static MemoryStream? _blobBuf;
     static TaskCompletionSource<byte[]?>? _blobWait;
+    static int _ioToken;
+    static TaskCompletionSource<int>? _ioWait;
+    static TaskCompletionSource<PullSlice?>? _pullWait;
+    static int _pullToken;
+    static int _inToken;
+    static FileStream? _in;
+    static string _inTemp = "";
+    static string _inFinal = "";
+    static long _inLeft;
+    static long _inTicks;
 
     public static void Handle(byte[] body)
     {
@@ -63,6 +80,24 @@ static class FolderPeer
                 break;
             case BlobEnd:
                 FinishBlob(token, rest);
+                break;
+            case PushAsk:
+                ServePushAsk(token, rest);
+                break;
+            case PushReady:
+                SignalIo(token, rest);
+                break;
+            case PushPart:
+                ServePushPart(token, rest);
+                break;
+            case PushDone:
+                ServePushDone(token);
+                break;
+            case PullAsk:
+                ServePull(token, rest);
+                break;
+            case PullPart:
+                TakePull(token, rest);
                 break;
         }
     }
@@ -409,5 +444,414 @@ static class FolderPeer
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(body, token);
         rest.CopyTo(body, 4);
         return WorkshopHub.Send(verb, body);
+    }
+
+    public sealed class PullSlice
+    {
+        public int Status;
+        public byte[] Bytes = Array.Empty<byte>();
+        public long Ticks;
+        public string Message = "";
+    }
+
+    /// <summary>Записать локальный файл в папку на втором компьютере.</summary>
+    public static async Task<string?> PushAsync(string remoteRoot, string rel, string localFile, CancellationToken cancel)
+    {
+        if (!EdgeShareService.Shared.Linked)
+            return "нет связи";
+        FileInfo info;
+        try { info = new FileInfo(localFile); }
+        catch { return "файла нет"; }
+        if (!info.Exists)
+            return "файла нет";
+        if (info.Length > MaxCopy)
+            return "слишком большой";
+
+        int token = BeginIo();
+        var path = Encoding.UTF8.GetBytes(remoteRoot + "\n" + rel);
+        var head = new byte[16 + path.Length];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(head, info.Length);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(head.AsSpan(8), info.LastWriteTimeUtc.Ticks);
+        path.CopyTo(head, 16);
+        var wait = Fresh(token);
+        if (!Send(PushAsk, token, head))
+            return "не отправилось";
+        if (await WaitCode(wait, cancel) != 0)
+            return "там не приняли";
+
+        var buf = new byte[Part];
+        using var stream = new FileStream(localFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        int read;
+        while ((read = stream.Read(buf, 0, buf.Length)) > 0)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var slice = new byte[read];
+            Buffer.BlockCopy(buf, 0, slice, 0, read);
+            wait = Fresh(token);
+            if (!Send(PushPart, token, slice))
+                return "обрыв";
+            if (await WaitCode(wait, cancel) != 0)
+                return "там не записалось";
+        }
+
+        wait = Fresh(token);
+        if (!Send(PushDone, token, Array.Empty<byte>()))
+            return "обрыв";
+        return await WaitCode(wait, cancel) == 0 ? null : "там не заменилось";
+    }
+
+    /// <summary>Забрать файл со второго компьютера и положить его здесь.</summary>
+    public static async Task<string?> PullAsync(string remoteRoot, string rel, string localFile, CancellationToken cancel)
+    {
+        if (!EdgeShareService.Shared.Linked)
+            return "нет связи";
+        string temp = localFile + ".zwpart";
+        long ticks = 0;
+        try
+        {
+            string? dir = Path.GetDirectoryName(localFile);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                long offset = 0;
+                while (true)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var slice = await AskSlice(remoteRoot, rel, offset, Part, cancel);
+                    if (slice == null)
+                        return "не ответил";
+                    if (slice.Status == 1)
+                        return slice.Message.Length > 0 ? slice.Message : "не прочиталось";
+                    if (slice.Status == 2)
+                    {
+                        ticks = slice.Ticks;
+                        break;
+                    }
+
+                    stream.Write(slice.Bytes);
+                    offset += slice.Bytes.Length;
+                    if (offset > MaxCopy)
+                        return "слишком большой";
+                }
+            }
+
+            File.Move(temp, localFile, true);
+            if (ticks > 0)
+                File.SetLastWriteTimeUtc(localFile, new DateTime(ticks, DateTimeKind.Utc));
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return "не записалось";
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temp))
+                    File.Delete(temp);
+            }
+            catch { /* временный файл */ }
+        }
+    }
+
+    static async Task<PullSlice?> AskSlice(string remoteRoot, string rel, long offset, int length, CancellationToken cancel)
+    {
+        int token = BeginPull();
+        var path = Encoding.UTF8.GetBytes(remoteRoot + "\n" + rel);
+        var head = new byte[12 + path.Length];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(head, offset);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(8), length);
+        path.CopyTo(head, 12);
+        TaskCompletionSource<PullSlice?> wait;
+        lock (Gate)
+            wait = _pullWait!;
+        if (!Send(PullAsk, token, head))
+            return null;
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            linked.CancelAfter(TimeSpan.FromSeconds(20));
+            return await wait.Task.WaitAsync(linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    static int BeginIo()
+    {
+        int token = Interlocked.Increment(ref _next);
+        lock (Gate)
+        {
+            _ioWait?.TrySetResult(1);
+            _ioToken = token;
+            _ioWait = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        return token;
+    }
+
+    static TaskCompletionSource<int> Fresh(int token)
+    {
+        var wait = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (Gate)
+        {
+            if (_ioToken != token)
+            {
+                wait.TrySetResult(1);
+                return wait;
+            }
+
+            _ioWait = wait;
+        }
+
+        return wait;
+    }
+
+    static async Task<int> WaitCode(TaskCompletionSource<int> wait, CancellationToken cancel)
+    {
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            linked.CancelAfter(TimeSpan.FromSeconds(20));
+            return await wait.Task.WaitAsync(linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            return 1;
+        }
+    }
+
+    static int BeginPull()
+    {
+        int token = Interlocked.Increment(ref _next);
+        lock (Gate)
+        {
+            _pullWait?.TrySetResult(null);
+            _pullToken = token;
+            _pullWait = new TaskCompletionSource<PullSlice?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        return token;
+    }
+
+    static void SignalIo(int token, ReadOnlySpan<byte> rest)
+    {
+        int status = rest.Length > 0 ? rest[0] : 1;
+        TaskCompletionSource<int>? wait;
+        lock (Gate)
+        {
+            if (token != _ioToken)
+                return;
+            wait = _ioWait;
+        }
+
+        wait?.TrySetResult(status);
+    }
+
+    static void ServePushAsk(int token, ReadOnlySpan<byte> rest)
+    {
+        CloseIn(delete: true);
+        _inToken = token;
+        if (rest.Length < 16)
+        {
+            ReplyPush(token, 1);
+            return;
+        }
+
+        long size = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(rest);
+        long ticks = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(rest.Slice(8));
+        string text = Encoding.UTF8.GetString(rest.Slice(16));
+        int cut = text.IndexOf('\n');
+        if (cut <= 0 || size < 0 || size > MaxCopy)
+        {
+            ReplyPush(token, 1);
+            return;
+        }
+
+        try
+        {
+            string full = FolderCompare.ToFull(text[..cut], text[(cut + 1)..]);
+            string? dir = Path.GetDirectoryName(full);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            string temp = full + ".zwpart";
+            _inFinal = full;
+            _inTemp = temp;
+            _inLeft = size;
+            _inTicks = ticks;
+            _in = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None);
+            ReplyPush(token, 0);
+        }
+        catch
+        {
+            CloseIn(delete: true);
+            ReplyPush(token, 1);
+        }
+    }
+
+    static void ServePushPart(int token, ReadOnlySpan<byte> rest)
+    {
+        try
+        {
+            if (token != _inToken || _in == null || rest.Length > _inLeft)
+            {
+                CloseIn(delete: true);
+                ReplyPush(token, 1);
+                return;
+            }
+
+            _in.Write(rest);
+            _inLeft -= rest.Length;
+            ReplyPush(token, 0);
+        }
+        catch
+        {
+            CloseIn(delete: true);
+            ReplyPush(token, 1);
+        }
+    }
+
+    static void ServePushDone(int token)
+    {
+        try
+        {
+            if (token != _inToken || _in == null || _inLeft != 0)
+            {
+                CloseIn(delete: true);
+                ReplyPush(token, 1);
+                return;
+            }
+
+            _in.Dispose();
+            _in = null;
+            File.Move(_inTemp, _inFinal, true);
+            if (_inTicks > 0)
+                File.SetLastWriteTimeUtc(_inFinal, new DateTime(_inTicks, DateTimeKind.Utc));
+            _inTemp = "";
+            ReplyPush(token, 0);
+        }
+        catch
+        {
+            CloseIn(delete: true);
+            ReplyPush(token, 1);
+        }
+    }
+
+    static void ReplyPush(int token, byte status) => Send(PushReady, token, new[] { status });
+
+    static void CloseIn(bool delete)
+    {
+        try { _in?.Dispose(); } catch { /* поток */ }
+        _in = null;
+        if (delete && _inTemp.Length > 0)
+        {
+            try { if (File.Exists(_inTemp)) File.Delete(_inTemp); } catch { /* временный файл */ }
+        }
+
+        _inTemp = "";
+        _inLeft = 0;
+    }
+
+    static void ServePull(int token, ReadOnlySpan<byte> rest)
+    {
+        if (rest.Length < 12)
+        {
+            Send(PullPart, token, new[] { (byte)1 });
+            return;
+        }
+
+        long offset = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(rest);
+        int length = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(rest.Slice(8));
+        if (length < 1 || length > Part)
+            length = Part;
+        string text = Encoding.UTF8.GetString(rest.Slice(12));
+        int cut = text.IndexOf('\n');
+        if (cut <= 0 || offset < 0)
+        {
+            Send(PullPart, token, new[] { (byte)1 });
+            return;
+        }
+
+        try
+        {
+            string full = FolderCompare.ToFull(text[..cut], text[(cut + 1)..]);
+            if (!File.Exists(full))
+            {
+                var miss = Encoding.UTF8.GetBytes("файла нет");
+                var pack = new byte[1 + miss.Length];
+                pack[0] = 1;
+                miss.CopyTo(pack, 1);
+                Send(PullPart, token, pack);
+                return;
+            }
+
+            using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            long ticks = File.GetLastWriteTimeUtc(full).Ticks;
+            if (offset >= stream.Length)
+            {
+                var end = new byte[9];
+                end[0] = 2;
+                System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(end.AsSpan(1), ticks);
+                Send(PullPart, token, end);
+                return;
+            }
+
+            stream.Seek(offset, SeekOrigin.Begin);
+            var data = new byte[length];
+            int n = stream.Read(data, 0, data.Length);
+            if (n <= 0)
+            {
+                var end = new byte[9];
+                end[0] = 2;
+                System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(end.AsSpan(1), ticks);
+                Send(PullPart, token, end);
+                return;
+            }
+
+            var body = new byte[1 + n];
+            body[0] = 0;
+            data.AsSpan(0, n).CopyTo(body.AsSpan(1));
+            Send(PullPart, token, body);
+        }
+        catch
+        {
+            Send(PullPart, token, new[] { (byte)1 });
+        }
+    }
+
+    static void TakePull(int token, ReadOnlySpan<byte> rest)
+    {
+        TaskCompletionSource<PullSlice?>? wait;
+        lock (Gate)
+        {
+            if (token != _pullToken)
+                return;
+            wait = _pullWait;
+            _pullWait = null;
+        }
+
+        if (wait == null || rest.Length < 1)
+        {
+            wait?.TrySetResult(null);
+            return;
+        }
+
+        var slice = new PullSlice { Status = rest[0] };
+        if (slice.Status == 0)
+            slice.Bytes = rest.Slice(1).ToArray();
+        else if (slice.Status == 2 && rest.Length >= 9)
+            slice.Ticks = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(rest.Slice(1));
+        else if (slice.Status == 1 && rest.Length > 1)
+            slice.Message = Encoding.UTF8.GetString(rest.Slice(1));
+        wait.TrySetResult(slice);
+        _ = token;
     }
 }

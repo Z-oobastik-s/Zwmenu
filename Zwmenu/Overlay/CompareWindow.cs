@@ -18,8 +18,7 @@ using Zwmenu.Services;
 namespace Zwmenu.Overlay;
 
 /// <summary>
-/// Две папки рядом: где новее и где папки нет. Список показывает папку целиком, без сборки и git.
-/// Вторая папка может быть на этом компьютере или на втором.
+/// Две папки рядом. Список это папки в корне. Синхронизация переписывает папку целиком: новый файл заменяет старый.
 /// </summary>
 public sealed class CompareWindow : Window
 {
@@ -53,6 +52,20 @@ public sealed class CompareWindow : Window
     bool _peerSide;
     int _unread;
     bool _ready;
+    bool _busy;
+    string _syncNote = "";
+    readonly TextBlock _empty = new()
+    {
+        Text = "Выбери две папки и сравни их.\nПотом синхронизация обновит папку целиком: новый файл заменит старый на обоих компьютерах.",
+        Foreground = TemplateTheme.Brush(TemplateTheme.FgDim),
+        TextWrapping = TextWrapping.Wrap,
+        TextAlignment = TextAlignment.Center,
+        HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+        VerticalAlignment = System.Windows.VerticalAlignment.Center,
+        Margin = new Thickness(36, 12, 36, 12),
+        FontSize = 14,
+        IsHitTestVisible = false
+    };
 
     public static void Show(string? left)
     {
@@ -85,11 +98,14 @@ public sealed class CompareWindow : Window
     CompareWindow()
     {
         Title = "Сравнение папок";
-        Width = 1080;
-        Height = 760;
-        MinWidth = 760;
-        MinHeight = 520;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        var area = SystemParameters.WorkArea;
+        Width = Math.Min(960, Math.Max(720, area.Width - 32));
+        Height = Math.Min(560, Math.Max(420, area.Height - 72));
+        MinWidth = 720;
+        MinHeight = 400;
+        Left = area.Left + Math.Max(0, (area.Width - Width) / 2);
+        Top = area.Top + Math.Max(0, (area.Height - Height) / 2);
+        WindowStartupLocation = WindowStartupLocation.Manual;
         TemplateTheme.StyleWindow(this);
 
         _view = CollectionViewSource.GetDefaultView(_rows);
@@ -102,17 +118,18 @@ public sealed class CompareWindow : Window
         _list.MouseDoubleClick += (_, _) => OpenRow();
 
         _detail.IsReadOnly = true;
-        _detail.Height = 168;
+        _detail.Height = 72;
         _detail.TextWrapping = TextWrapping.Wrap;
-        _detail.Margin = new Thickness(0, 8, 0, 0);
+        _detail.BorderThickness = new Thickness(0);
+        _detail.Background = System.Windows.Media.Brushes.Transparent;
         HideBars(_detail);
 
-        _filter.Width = 220;
-        _filter.Margin = new Thickness(8, 0, 0, 6);
+        _filter.Width = 168;
+        _filter.Margin = new Thickness(8, 0, 0, 0);
         _filter.ToolTip = "Фильтр по имени";
-        _peer.Margin = new Thickness(0, 6, 12, 6);
+        _peer.Margin = new Thickness(0, 0, 8, 0);
         _peer.VerticalAlignment = VerticalAlignment.Center;
-        _same.Margin = new Thickness(8, 6, 0, 6);
+        _same.Margin = new Thickness(8, 0, 0, 0);
         _same.VerticalAlignment = VerticalAlignment.Center;
         _same.Checked += (_, _) => Paint();
         _same.Unchecked += (_, _) => Paint();
@@ -128,31 +145,91 @@ public sealed class CompareWindow : Window
         };
         TemplateTheme.Hint(_peer, "Вторая папка лежит на другом компьютере. Обзор покажет его диски.");
 
-        var form = new StackPanel { Margin = new Thickness(14, 12, 14, 0) };
-        form.Children.Add(PathRow("Здесь", _left, () => BrowseLocal(_left)));
-        form.Children.Add(PathRow("Другая", _right, BrowseRight));
-        var tools = new WrapPanel();
+        var cards = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        cards.ColumnDefinitions.Add(new ColumnDefinition());
+        cards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+        cards.ColumnDefinitions.Add(new ColumnDefinition());
+        var leftCard = PathCard("Здесь", _left, () => BrowseLocal(_left));
+        var rightCard = PathCard("Другая", _right, BrowseRight);
+        Grid.SetColumn(rightCard, 2);
+        cards.Children.Add(leftCard);
+        cards.Children.Add(rightCard);
+
+        var tools = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
         tools.Children.Add(_peer);
         tools.Children.Add(TemplateTheme.Pill("Сравнить", Start, accent: true));
+        tools.Children.Add(TemplateTheme.Pill("Синхронизировать всё", () => Sync(false), accent: true, hint: "Новый файл заменит старый. Папка копируется целиком, на обоих компьютерах."));
+        tools.Children.Add(TemplateTheme.Pill("Эту папку", () => Sync(true), hint: "Обновить только выбранную папку."));
         tools.Children.Add(_same);
         tools.Children.Add(_filter);
+
+        var form = new StackPanel { Margin = new Thickness(12, 10, 12, 8) };
+        form.Children.Add(cards);
         form.Children.Add(tools);
         form.Children.Add(_recent);
         form.Children.Add(_status);
 
+        var stage = new Grid();
+        _list.BorderThickness = new Thickness(0);
+        _list.Background = System.Windows.Media.Brushes.Transparent;
+        stage.Children.Add(_list);
+        stage.Children.Add(_empty);
+        var listCard = TemplateTheme.Frame(stage, new Thickness(4), 10);
+        listCard.Margin = new Thickness(12, 0, 12, 8);
+
+        var detailCard = TemplateTheme.Frame(_detail, new Thickness(8, 6, 8, 6), 10);
+        detailCard.Margin = new Thickness(12, 0, 12, 12);
+
         var root = new DockPanel { Background = TemplateTheme.Brush(TemplateTheme.BgDeep) };
         DockPanel.SetDock(form, Dock.Top);
-        DockPanel.SetDock(_detail, Dock.Bottom);
-        _detail.Margin = new Thickness(14, 0, 14, 12);
-        _list.Margin = new Thickness(14, 0, 14, 0);
+        DockPanel.SetDock(detailCard, Dock.Bottom);
         root.Children.Add(form);
-        root.Children.Add(_detail);
-        root.Children.Add(_list);
+        root.Children.Add(detailCard);
+        root.Children.Add(listCard);
         Content = root;
 
         Closed += (_, _) => _run?.Cancel();
         LoadRecent();
-        _status.Text = "Выбери две папки. Одинаковые файлы с разным временем не считаются новее.";
+        _status.Text = "Одинаковые файлы с разным временем не считаются новее.";
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var area = SystemParameters.WorkArea;
+        MaxWidth = Math.Max(640, area.Width - 20);
+        MaxHeight = Math.Max(420, area.Height - 16);
+        if (Width > MaxWidth)
+            Width = MaxWidth;
+        if (Height > MaxHeight)
+            Height = MaxHeight;
+        Left = area.Left + Math.Max(0, (area.Width - Width) / 2);
+        Top = area.Top + Math.Max(0, (area.Height - Height) / 2);
+    }
+
+    static UIElement PathCard(string title, TextBox box, Action browse)
+    {
+        var head = new TextBlock
+        {
+            Text = title,
+            Foreground = TemplateTheme.Brush(TemplateTheme.Fg),
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(2, 0, 0, 6)
+        };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        box.Margin = new Thickness(0, 0, 8, 0);
+        var button = TemplateTheme.Pill("Обзор", browse);
+        button.Margin = new Thickness(0);
+        Grid.SetColumn(button, 1);
+        grid.Children.Add(box);
+        grid.Children.Add(button);
+        var stack = new StackPanel();
+        stack.Children.Add(head);
+        stack.Children.Add(grid);
+        return TemplateTheme.Frame(stack, new Thickness(10, 8, 10, 8), 10);
     }
 
     bool Keep(object item)
@@ -166,30 +243,6 @@ public sealed class CompareWindow : Window
             return true;
         return row.Path.Contains(query, StringComparison.OrdinalIgnoreCase)
             || row.Mark.Contains(query, StringComparison.OrdinalIgnoreCase);
-    }
-
-    static Grid PathRow(string label, TextBox box, Action browse)
-    {
-        var grid = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(88) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var caption = new TextBlock
-        {
-            Text = label,
-            Foreground = TemplateTheme.Brush(TemplateTheme.Fg),
-            VerticalAlignment = VerticalAlignment.Center,
-            FontSize = 13
-        };
-        Grid.SetColumn(box, 1);
-        box.Margin = new Thickness(0, 0, 8, 0);
-        var button = TemplateTheme.Pill("Обзор", browse);
-        button.Margin = new Thickness(0, 0, 0, 0);
-        Grid.SetColumn(button, 2);
-        grid.Children.Add(caption);
-        grid.Children.Add(box);
-        grid.Children.Add(button);
-        return grid;
     }
 
     void BrowseLocal(TextBox box)
@@ -227,6 +280,8 @@ public sealed class CompareWindow : Window
 
     async void Start()
     {
+        if (_busy)
+            return;
         string left = _left.Text.Trim();
         string right = _right.Text.Trim();
         bool peer = _peer.IsChecked == true;
@@ -261,6 +316,8 @@ public sealed class CompareWindow : Window
         _detail.Text = "";
         _rows.Clear();
         _ready = false;
+        TouchEmpty();
+        _busy = true;
         try
         {
             _status.Text = "Смотрю первую папку...";
@@ -322,6 +379,158 @@ public sealed class CompareWindow : Window
         {
             if (gen == _gen)
                 _status.Text = "Сравнение оборвалось.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    async void Sync(bool onlySelected)
+    {
+        if (_busy)
+            return;
+        if (!_ready)
+        {
+            _status.Text = "Сначала сравни папки.";
+            return;
+        }
+
+        string folder = "";
+        if (onlySelected)
+        {
+            if (_list.SelectedItem is not Row row)
+            {
+                _status.Text = "Выбери папку в списке.";
+                return;
+            }
+
+            folder = row.Rel;
+        }
+
+        var moves = FolderCompare.Plan(_saved, folder);
+        int hold = 0;
+        var work = new List<FolderCompare.Move>();
+        foreach (var move in moves)
+        {
+            if (move.Hold)
+                hold++;
+            else
+                work.Add(move);
+        }
+
+        if (work.Count == 0)
+        {
+            _status.Text = hold > 0
+                ? "Время почти одно, кто новее, неясно. Файлов: " + hold + "."
+                : "Обновлять нечего. Файлы уже совпадают.";
+            return;
+        }
+
+        bool peer = _peerSide;
+        if (peer && !EdgeShareService.Shared.Linked)
+        {
+            _status.Text = "Второй компьютер не подключён.";
+            return;
+        }
+
+        string left = _leftRoot;
+        string right = _rightRoot;
+        int gen = Interlocked.Increment(ref _gen);
+        _run?.Cancel();
+        _run = new CancellationTokenSource();
+        var token = _run.Token;
+        _busy = true;
+        int ok = 0;
+        int bad = 0;
+        try
+        {
+            for (int i = 0; i < work.Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var move = work[i];
+                string name = move.Rel;
+                int cut = name.LastIndexOf('/');
+                if (cut >= 0 && cut < name.Length - 1)
+                    name = name[(cut + 1)..];
+                _status.Text = "Обновляю " + (i + 1) + " из " + work.Count + ": " + name;
+                string? error = await Task.Run(() => CopyMove(move, left, right, peer, token), token);
+                if (gen != _gen)
+                    return;
+                if (error == null)
+                    ok++;
+                else
+                    bad++;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            if (gen == _gen)
+                _status.Text = "Остановлено.";
+            return;
+        }
+        catch
+        {
+            if (gen == _gen)
+                _status.Text = "Синхронизация оборвалась.";
+            return;
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (gen != _gen)
+            return;
+        _syncNote = "Обновлено файлов: " + ok + (bad > 0 ? ". Не записалось: " + bad + "." : ".") + (hold > 0 ? " Неясно по времени: " + hold + "." : "");
+        Start();
+    }
+
+    static string? CopyMove(FolderCompare.Move move, string left, string right, bool peer, CancellationToken cancel)
+    {
+        try
+        {
+            if (peer && move.FromLeft)
+                return FolderPeer.PushAsync(right, move.Rel, FolderCompare.ToFull(left, move.Rel), cancel).GetAwaiter().GetResult();
+            if (peer && !move.FromLeft)
+                return FolderPeer.PullAsync(right, move.Rel, FolderCompare.ToFull(left, move.Rel), cancel).GetAwaiter().GetResult();
+
+            string from = FolderCompare.ToFull(move.FromLeft ? left : right, move.Rel);
+            string to = FolderCompare.ToFull(move.FromLeft ? right : left, move.Rel);
+            if (!File.Exists(from))
+                return "файла нет";
+            string? dir = Path.GetDirectoryName(to);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            var info = new FileInfo(from);
+            if (info.Length > 512L * 1024 * 1024)
+                return "слишком большой";
+            string temp = to + ".zwpart";
+            try
+            {
+                File.Copy(from, temp, true);
+                File.Move(temp, to, true);
+                File.SetLastWriteTimeUtc(to, info.LastWriteTimeUtc);
+            }
+            finally
+            {
+                try
+                {
+                    if (File.Exists(temp))
+                        File.Delete(temp);
+                }
+                catch { /* временный файл */ }
+            }
+
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return "не записалось";
         }
     }
 
@@ -392,6 +601,18 @@ public sealed class CompareWindow : Window
 
         _view.Refresh();
         _status.Text = Summary(there, here, other);
+        if (_syncNote.Length > 0)
+        {
+            _status.Text = _syncNote + " " + _status.Text;
+            _syncNote = "";
+        }
+
+        TouchEmpty();
+    }
+
+    void TouchEmpty()
+    {
+        _empty.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     string Summary(int there, int here, int other)
