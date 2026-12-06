@@ -51,7 +51,11 @@ sealed class EdgeFiles : IDisposable
     private int _sending;
     private int _stageGen;
     private readonly object _stageGate = new();
-    private List<string>? _afterSend;
+    private readonly HashSet<string> _shown = new(StringComparer.Ordinal);
+    private readonly Queue<string> _shownOrder = new();
+    private string _offeredSig = "";
+    private long _takenCopyAt;
+    private static long _userCopyAt;
     private readonly object _inGate = new();
     private uint _ignoreId;
     private Channel<byte[]>? _disk;
@@ -221,6 +225,7 @@ sealed class EdgeFiles : IDisposable
             }
         }
 
+        RememberShown(Signature(paths));
         Interlocked.Increment(ref _stageGen);
         EdgeTransferHud.DismissOffer();
         if (sendNow)
@@ -497,20 +502,21 @@ sealed class EdgeFiles : IDisposable
                 {
                     _dragSig = sig;
                     _dragAt = Environment.TickCount64;
+                    RememberShown(sig);
                     Interlocked.Increment(ref _stageGen);
                     EdgeTransferHud.DismissOffer();
                     return;
                 }
 
                 _dragSig = "";
+                // Тот же список после отказа, смены окна или конца отправки сам не показываем.
+                // Повторное Ctrl+C открывает карточку ещё раз.
+                if (!TakeFreshCopy() && Seen(sig))
+                    return;
+                RememberShown(sig);
                 Stage(paths);
                 return;
             }
-
-            lock (_stageGate)
-                _afterSend = null;
-            Interlocked.Increment(ref _stageGen);
-            EdgeTransferHud.DismissOffer();
         }
         catch
         {
@@ -560,6 +566,11 @@ sealed class EdgeFiles : IDisposable
 
         if (text == null && png == null && image == null)
             return;
+        if (_offeredSig.Length > 0)
+            RememberShown(_offeredSig);
+        _offeredSig = "";
+        Interlocked.Increment(ref _stageGen);
+        EdgeTransferHud.DismissOffer();
         int generation = Interlocked.Increment(ref _generation);
         var token = _alive?.Token ?? CancellationToken.None;
         var textCopy = text;
@@ -571,26 +582,22 @@ sealed class EdgeFiles : IDisposable
     private void Stage(List<string> roots)
     {
         int gen = Interlocked.Increment(ref _stageGen);
+        string sig = Signature(roots);
+        if (Volatile.Read(ref _sending) != 0)
+            return;
+        _offeredSig = sig;
         string title = roots.Count == 1
             ? Path.GetFileName(roots[0].TrimEnd('\\', '/'))
             : CountFiles(roots.Count);
         if (string.IsNullOrWhiteSpace(title))
             title = "Файлы";
-        lock (_stageGate)
-        {
-            if (Volatile.Read(ref _sending) != 0)
-            {
-                _afterSend = roots;
-                return;
-            }
-        }
 
         int armed = 0;
         EdgeTransferHud.Offer(
             title,
             "Считаю, сколько внутри. На второй компьютер ещё ничего не ушло.",
             () => Interlocked.Exchange(ref armed, 1),
-            () => Interlocked.Increment(ref _stageGen));
+            () => ForgetOffer(sig));
         _ = Task.Run(() =>
         {
             List<(string Full, string Rel, long Size)>? files = null;
@@ -622,11 +629,7 @@ sealed class EdgeFiles : IDisposable
                 if (gen != Volatile.Read(ref _stageGen))
                     return;
                 if (Volatile.Read(ref _sending) != 0)
-                {
-                    lock (_stageGate)
-                        _afterSend = roots;
                     return;
-                }
 
                 if (Volatile.Read(ref armed) == 1)
                 {
@@ -650,7 +653,7 @@ sealed class EdgeFiles : IDisposable
                     }
 
                     SendReady(files, drop: false);
-                }, () => Interlocked.Increment(ref _stageGen));
+                }, () => ForgetOffer(sig));
             });
         });
     }
@@ -844,21 +847,7 @@ sealed class EdgeFiles : IDisposable
 
     private void EndSending(int generation)
     {
-        if (Interlocked.CompareExchange(ref _sending, 0, generation) != generation)
-            return;
-        List<string>? next;
-        lock (_stageGate)
-        {
-            next = _afterSend;
-            _afterSend = null;
-        }
-
-        if (next == null)
-            return;
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher == null)
-            return;
-        dispatcher.BeginInvoke(() => Stage(next));
+        Interlocked.CompareExchange(ref _sending, 0, generation);
     }
 
     private void SendClip(string? text, byte[]? png, BitmapSource? image, CancellationToken token, int generation)
@@ -1610,6 +1599,48 @@ sealed class EdgeFiles : IDisposable
 
     private static string Signature(IEnumerable<string> paths) =>
         string.Join("|", paths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>Ctrl+C или Ctrl+X. Карточка отличает эту копию от самовольного обновления буфера.</summary>
+    public static void NoteUserCopy() => Volatile.Write(ref _userCopyAt, Environment.TickCount64);
+
+    private bool TakeFreshCopy()
+    {
+        long at = Volatile.Read(ref _userCopyAt);
+        if (at == 0 || at == _takenCopyAt)
+            return false;
+        if (Environment.TickCount64 - at > 1500)
+            return false;
+        _takenCopyAt = at;
+        return true;
+    }
+
+    private bool Seen(string sig)
+    {
+        lock (_stageGate)
+            return _shown.Contains(sig);
+    }
+
+    private void RememberShown(string sig)
+    {
+        if (sig.Length == 0)
+            return;
+        lock (_stageGate)
+        {
+            if (!_shown.Add(sig))
+                return;
+            _shownOrder.Enqueue(sig);
+            while (_shownOrder.Count > 32)
+                _shown.Remove(_shownOrder.Dequeue());
+        }
+    }
+
+    private void ForgetOffer(string sig)
+    {
+        RememberShown(sig);
+        if (string.Equals(_offeredSig, sig, StringComparison.Ordinal))
+            _offeredSig = "";
+        Interlocked.Increment(ref _stageGen);
+    }
 
     private static string[] TopLevel(string root, string[] files)
     {

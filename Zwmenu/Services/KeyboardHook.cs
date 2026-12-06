@@ -135,7 +135,11 @@ public sealed class KeyboardHook : IDisposable
                     if (vk == VkEscape)
                         EscapePressed?.Invoke();
                     if (_ctrlDown)
+                    {
+                        if (vk is 0x43 or 0x58)
+                            EdgeFiles.NoteUserCopy();
                         CtrlChordKey?.Invoke(this, EventArgs.Empty);
+                    }
                 }
                 else if (isUp && _swallowed.Remove(vk))
                 {
