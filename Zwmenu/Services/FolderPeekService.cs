@@ -89,6 +89,8 @@ public static class FolderPeekService
             .Take(Math.Max(max, 64))
             .ToList();
 
+        if (ListCache.Count > 48)
+            ListCache.Clear();
         ListCache[key] = new CacheList(DateTime.UtcNow, ranked);
         return ranked.Count <= max ? ranked : ranked.Take(max).ToList();
     }

@@ -137,28 +137,14 @@ public sealed class MenuAction: INotifyPropertyChanged
         set => Set(ref _runAsAdmin, value);
     }
 
-    private string? _iconExistsFor;
-    private bool _iconExists;
-
-    /// <summary>File.Exists на каждое наведение давал микрофриз. Проверяем один раз на путь.</summary>
+    /// <summary>Путь к иконке записан. Файл с диска здесь не проверяем: это вешало круг.</summary>
     [JsonIgnore]
-    public bool HasFileIcon
-    {
-        get
-        {
-            if (!string.Equals(_iconExistsFor, IconPath, StringComparison.OrdinalIgnoreCase))
-            {
-                _iconExistsFor = IconPath;
-                _iconExists = !string.IsNullOrWhiteSpace(IconPath) && File.Exists(IconPath);
-            }
-            return _iconExists;
-        }
-    }
+    public bool HasFileIcon => !string.IsNullOrWhiteSpace(IconPath);
 
     private string? _foldersKey;
     private bool _folders;
 
-    /// <summary>Группа папок: сетка со своими иконками. Directory.Exists кэшируется.</summary>
+    /// <summary>Группа папок: сетка со своими иконками. Без опроса диска.</summary>
 
     [JsonIgnore]
     public bool IsFoldersGroup
@@ -186,30 +172,28 @@ public sealed class MenuAction: INotifyPropertyChanged
             return false;
         if (Children.Count == 0)
             return false;
-        int dirs = Children.Count(c => !string.IsNullOrWhiteSpace(c.Value) && Directory.Exists(c.Value));
+        int dirs = Children.Count(c => LooksLikeDirectory(c.Value));
         return dirs * 2 >= Children.Count;
     }
 
-    private string? _dirKey;
-    private bool _dirYes;
-
-    /// <summary>Directory.Exists на каждое наведение по плитке папки.</summary>
-    [JsonIgnore]
-    public bool ValueIsDirectory
+    /// <summary>Похоже на папку по записи пути. Диск не спрашиваем.</summary>
+    public static bool LooksLikeDirectory(string? value)
     {
-        get
-        {
-            if (!string.Equals(_dirKey, Value, StringComparison.OrdinalIgnoreCase))
-            {
-                _dirKey = Value;
-                _dirYes = !string.IsNullOrWhiteSpace(Value) && Directory.Exists(Value);
-            }
-            return _dirYes;
-        }
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+        string trimmed = value.Trim();
+        if (trimmed.EndsWith('\\') || trimmed.EndsWith('/'))
+            return true;
+        string name = Path.GetFileName(trimmed.TrimEnd('\\', '/'));
+        return name.Length > 0 && Path.GetExtension(name).Length == 0;
     }
 
+    /// <summary>Путь похож на папку. Диск не спрашиваем.</summary>
+    [JsonIgnore]
+    public bool ValueIsDirectory => LooksLikeDirectory(Value);
+
     private string? _missingKey;
-    private bool _missing;
+    private int _missingState;
 
     /// <summary>Группа процессов: выезд со списком для быстрого завершения.</summary>
     [JsonIgnore]
@@ -230,7 +214,7 @@ public sealed class MenuAction: INotifyPropertyChanged
     [JsonIgnore]
     public string ExtraLabel => Children.Count == 0 ? "": $"При наведении: {Children.Count}";
 
-    /// <summary>Для пункта «открыть»: путь пустой или локальный файл/папка не найдены.</summary>
+    /// <summary>Для пункта «открыть»: путь пустой или локальный файл не найден. Диск спрашиваем в фоне.</summary>
     [JsonIgnore]
     public bool PathMissing
     {
@@ -238,22 +222,42 @@ public sealed class MenuAction: INotifyPropertyChanged
         {
             string key = Kind + "|" + Value;
             if (key == _missingKey)
-                return _missing;
+                return _missingState == 1;
             _missingKey = key;
-            _missing = ComputePathMissing();
-            return _missing;
+            _missingState = 0;
+            ProbeMissing(key, Kind, Value);
+            return false;
         }
     }
 
-    private bool ComputePathMissing()
+    private void ProbeMissing(string key, ActionKind kind, string value)
     {
-        if (Kind is ActionKind.None or ActionKind.Group or ActionKind.Keys)
-            return false;
-        if (string.IsNullOrWhiteSpace(Value))
-            return true;
-        if (IsWebAddress(Value) || IsShellAppTarget(Value) || IsProtocolTarget(Value) || !IsLocalPath(Value))
-            return false;
-        return !File.Exists(Value) && !Directory.Exists(Value);
+        if (kind is ActionKind.None or ActionKind.Group or ActionKind.Keys)
+        {
+            _missingState = 2;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            _missingState = 1;
+            return;
+        }
+
+        if (IsWebAddress(value) || IsShellAppTarget(value) || IsProtocolTarget(value) || !IsLocalPath(value))
+        {
+            _missingState = 2;
+            return;
+        }
+
+        Task.Run(() =>
+        {
+            bool missing;
+            try { missing = !File.Exists(value) && !Directory.Exists(value); }
+            catch { missing = false; }
+            if (string.Equals(_missingKey, key, StringComparison.Ordinal))
+                _missingState = missing ? 1 : 2;
+        });
     }
 
     /// <summary>Store / AppsFolder: shell:AppsFolder\Family!App или Family!App.</summary>

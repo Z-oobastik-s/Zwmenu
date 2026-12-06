@@ -52,6 +52,10 @@ public partial class RadialMenuWindow: Window
     private int _builtAtAppearanceRevision = int.MinValue;
     private double _lastWinW;
     private double _lastWinH;
+    private bool _waitMove;
+    private int _waitX;
+    private int _waitY;
+    private int _flyoutDepth;
 
     private sealed class RingSlot
     {
@@ -76,6 +80,7 @@ public partial class RadialMenuWindow: Window
         // получает ложный Deactivated и колесо исчезает в момент открытия.
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseLeftButtonDown += OnPreviewMouseLeftButtonDown;
+        PreviewMouseMove += OnPreviewMouseMove;
         MouseLeave += (_, _) => HideHint();
     }
 
@@ -121,6 +126,11 @@ public partial class RadialMenuWindow: Window
     {
         ClearFlyout();
         HideHintImmediate();
+        ResetHoverVisuals();
+        // Курсор уже может лежать на секторе. Не открывать его, пока мышь сама не сдвинется.
+        _waitMove = true;
+        _waitX = screenX;
+        _waitY = screenY;
 
         // Пересборка только если сохранили настройки внешнего вида. Иначе кнопки уже готовы.
         EnsureButtonsForCurrentSettings();
@@ -136,6 +146,30 @@ public partial class RadialMenuWindow: Window
             Show();
         else
             Visibility = Visibility.Visible;
+    }
+
+    private void ResetHoverVisuals()
+    {
+        foreach (var slot in _slots)
+            AnimateIconHover(slot.Button, on: false);
+    }
+
+    private void OnPreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_waitMove)
+            return;
+        var cursor = System.Windows.Forms.Cursor.Position;
+        double dx = cursor.X - _waitX;
+        double dy = cursor.Y - _waitY;
+        if (dx * dx + dy * dy < 16)
+            return;
+        _waitMove = false;
+        if (e.OriginalSource is not DependencyObject src)
+            return;
+        var btn = FindButton(src);
+        if (btn?.Tag is not MenuAction action || action.Kind != ActionKind.Group)
+            return;
+        RequestFlyout(btn, action);
     }
 
     /// <summary>
@@ -802,26 +836,42 @@ public partial class RadialMenuWindow: Window
         {
             double iconSize = isFlyout ? 32 : Math.Min(themed ? size * 0.40 : 40, size * 0.62);
             var bitmap = RingImageCache.GetIcon(action.IconPath);
-            if (bitmap != null)
+            var image = new System.Windows.Controls.Image
             {
-                visual = new System.Windows.Controls.Image
+                Source = bitmap,
+                Width = iconSize,
+                Height = iconSize,
+                MaxWidth = iconSize,
+                MaxHeight = iconSize,
+                Stretch = Stretch.Uniform,
+                SnapsToDevicePixels = true,
+                UseLayoutRounding = true,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                IsHitTestVisible = false,
+                Opacity = bitmap == null ? 0 : 1
+            };
+            if (bitmap == null)
+            {
+                string iconPath = action.IconPath;
+                RingImageCache.WhenIconReady(iconPath, src =>
                 {
-                    Source = bitmap,
-                    Width = iconSize,
-                    Height = iconSize,
-                    MaxWidth = iconSize,
-                    MaxHeight = iconSize,
-                    Stretch = Stretch.Uniform,
-                    SnapsToDevicePixels = true,
-                    UseLayoutRounding = true,
-                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-                    VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                    image.Source = src;
+                    image.Opacity = 1;
+                });
+                var stack = new Grid
+                {
+                    Width = size,
+                    Height = size,
                     IsHitTestVisible = false
                 };
+                stack.Children.Add(GlyphBlock(action, size, center, isFlyout, onWheel, ink));
+                stack.Children.Add(image);
+                visual = stack;
             }
             else
             {
-                visual = GlyphBlock(action, size, center, isFlyout, onWheel, ink);
+                visual = image;
             }
         }
         else
@@ -893,6 +943,8 @@ public partial class RadialMenuWindow: Window
     /// </summary>
     private void RequestFlyout(Button btn, MenuAction action)
     {
+        if (_waitMove)
+            return;
         CancelHideFlyout();
         if (_flyoutPanel == null || ReferenceEquals(_flyoutParent, btn))
         {
@@ -932,6 +984,21 @@ public partial class RadialMenuWindow: Window
 
     /// <summary>Выезд формой вокруг круга: ореол, дуга, веер или стык.</summary>
     private void ShowFlyout(Button parent, MenuAction action)
+    {
+        if (_flyoutDepth > 0)
+            return;
+        _flyoutDepth++;
+        try
+        {
+            ShowFlyoutCore(parent, action);
+        }
+        finally
+        {
+            _flyoutDepth--;
+        }
+    }
+
+    private void ShowFlyoutCore(Button parent, MenuAction action)
     {
         CancelHideFlyout();
         if (ReferenceEquals(_flyoutParent, parent) && _flyoutPanel != null)
