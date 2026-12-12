@@ -114,8 +114,28 @@ public static class BootSound
             if (!BootSoundStore.Current.Enabled)
                 return;
             _fromPreview = false;
-            if (PlayRandom() != null)
-                Interlocked.Exchange(ref _startupLive, 1);
+            Interlocked.Exchange(ref _startupLive, 1);
+            // Декод mp3 и WaveOut не на UI: иначе слабый ноут замирает до появления трея.
+            _ = BootPace.RunLowAsync(() =>
+            {
+                try
+                {
+                    if (!BootSoundStore.Current.Enabled
+                        || Volatile.Read(ref _startupLive) != 1
+                        || _fromPreview)
+                    {
+                        Interlocked.Exchange(ref _startupLive, 0);
+                        return;
+                    }
+
+                    if (PlayRandom() == null)
+                        Interlocked.Exchange(ref _startupLive, 0);
+                }
+                catch
+                {
+                    Interlocked.Exchange(ref _startupLive, 0);
+                }
+            });
         }
         catch
         {

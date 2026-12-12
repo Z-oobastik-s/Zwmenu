@@ -111,7 +111,6 @@ public partial class App: Application
         AutostartService.RepairStoredPath();
         try { SnippetStore.Load(); } catch { /* шаблоны подтянутся при открытии окна */ }
         UiSounds.HookGlobal();
-        BootSound.PlayStartup();
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -159,7 +158,6 @@ public partial class App: Application
         _tray.SettingsRequested += (_, _) => ShowSettings();
         _tray.ExitRequested += (_, _) => ExitApp();
         _tray.Show();
-        try { DeskPetWindow.Restore(); } catch { /* зверёк необязателен */ }
         try { PresenceService.Start(); } catch { /* счётчик необязателен */ }
 
         EdgeShareService.Shared.Changed += () =>
@@ -197,19 +195,25 @@ public partial class App: Application
                 UpdateWindow.ShowNote("Обновление не поставилось. Файлы не скопировались. Попробуй снова или поставь полный установщик с GitHub."));
         }
 
-        // Ступени: после перезагрузки ПК паузы длиннее (BootPace.SoftLogin).
+        // Трей уже есть: можно открыть настройки и выключить звук.
+        // Трек и тяжёлое: только после паузы, на слабом входе ещё позже.
         BootPace.Schedule(Dispatcher,
-            (1.2, 3.5, () =>
+            (2.8, 10.0, () => BootSound.PlayStartup()),
+            (3.5, 12.0, () =>
             {
                 _launcher?.WarmGameFocus();
                 StayAwake.Start();
             }),
-            (2.5, 7.0, () =>
+            (5.0, 16.0, () =>
             {
                 try { ShelfWindow.Restore(); } catch { /* полка поднимется из настроек */ }
             }),
-            (4.0, 12.0, () => _launcher?.BeginWarmup()),
-            (6.0, 16.0, () =>
+            (6.5, 20.0, () =>
+            {
+                try { DeskPetWindow.Restore(); } catch { /* зверёк необязателен */ }
+            }),
+            (8.0, 24.0, () => _launcher?.BeginWarmup()),
+            (10.0, 28.0, () =>
             {
                 if (!openMedia)
                 {
@@ -221,21 +225,21 @@ public partial class App: Application
 
                 EdgeShareService.Shared.Start();
             }),
-            (8.0, 22.0, () =>
+            (14.0, 36.0, () =>
             {
                 _workoutReminder ??= new WorkoutReminderService();
             }),
-            (10.0, 28.0, () =>
+            (18.0, 42.0, () =>
             {
                 _ = BootPace.RunLowAsync(DiskSweep.Run);
             }),
-            (12.0, 32.0, () =>
+            (22.0, 48.0, () =>
             {
                 try { VoiceShiftLive.Shared.Restore(); }
                 catch { /* окно голоса покажет, если микрофон не открылся */ }
             }),
-            (14.0, 36.0, () => SetupOffer.CheckSoon()),
-            (18.0, 48.0, () =>
+            (26.0, 54.0, () => SetupOffer.CheckSoon()),
+            (32.0, 70.0, () =>
             {
                 AppUpdate.CheckSoon(manual: false);
                 BootPace.TrimWorkingSet();
