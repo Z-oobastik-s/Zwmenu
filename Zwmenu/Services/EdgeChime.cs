@@ -15,6 +15,7 @@ static class EdgeChime
     private static Player? _leave;
     private static Player? _arrive;
     private static long _last;
+    private static int _kind;
 
     public static void Leave() => Play(leave: true);
 
@@ -25,19 +26,23 @@ static class EdgeChime
         if (!UiSounds.Enabled || UiSounds.Suspended)
             return;
         long now = Environment.TickCount64;
-        if (now - Volatile.Read(ref _last) < 160)
+        int want = leave ? 1 : 2;
+        if (now - Volatile.Read(ref _last) < 600 && Volatile.Read(ref _kind) == want)
             return;
         Volatile.Write(ref _last, now);
+        Volatile.Write(ref _kind, want);
         _ = Task.Run(() =>
         {
             try
             {
                 lock (Gate)
                 {
-                    if (leave)
-                        (_leave ??= new Player(LeavePcm)).Replay();
-                    else
-                        (_arrive ??= new Player(ArrivePcm)).Replay();
+                    var player = leave
+                        ? (_leave ??= new Player(LeavePcm))
+                        : (_arrive ??= new Player(ArrivePcm));
+                    if (player.Busy)
+                        return;
+                    player.Replay();
                 }
             }
             catch
@@ -86,9 +91,12 @@ static class EdgeChime
             _out.Init(_raw);
         }
 
+        public bool Busy => _out.PlaybackState == PlaybackState.Playing;
+
         public void Replay()
         {
-            _out.Stop();
+            if (_out.PlaybackState == PlaybackState.Playing)
+                return;
             _stream.Position = 0;
             _raw.Position = 0;
             _out.Play();

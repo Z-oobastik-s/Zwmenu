@@ -34,6 +34,7 @@ public sealed class EdgeShareService : IDisposable
     private readonly EdgeCapture _capture = new();
     private readonly ConcurrentQueue<byte[]> _outgoing = new();
     private readonly ConcurrentQueue<byte[]> _bulk = new();
+    private readonly ConcurrentQueue<byte[]> _control = new();
     private int _bulkQueued;
     // Младшие 32 бита dx, старшие dy. Один CAS без гонки двух полей.
     private long _movePacked;
@@ -613,6 +614,7 @@ public sealed class EdgeShareService : IDisposable
         {
             while (_outgoing.TryDequeue(out _)) { }
             while (_bulk.TryDequeue(out _)) { }
+            while (_control.TryDequeue(out _)) { }
             _bulkQueued = 0;
             Interlocked.Exchange(ref _movePacked, 0);
             OutgoingCode = null;
@@ -820,7 +822,9 @@ public sealed class EdgeShareService : IDisposable
                         catch { /* чужой кадр не рвёт связь */ }
                         break;
                     case EdgeWire.PingCode:
-                        Enqueue(EdgeWire.Pong());
+                        EnqueueControl(EdgeWire.Pong());
+                        break;
+                    case EdgeWire.PongCode:
                         break;
                     case EdgeWire.LayoutCode when body.Length == 5:
                         uint layout = BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(1));
@@ -851,8 +855,10 @@ public sealed class EdgeShareService : IDisposable
                 while (true)
                 {
                     bool wrote = false;
-                    // Курсор всегда первым: не ждёт кнопки/workshop в общей очереди.
+                    // Курсор и heartbeat раньше bulk: файл не душит мышь и ping.
                     if (await FlushPendingMoves(link.Stream, token).ConfigureAwait(false))
+                        wrote = true;
+                    if (await FlushControl(link.Stream, token).ConfigureAwait(false))
                         wrote = true;
 
                     while (_outgoing.TryDequeue(out var body))
@@ -860,6 +866,8 @@ public sealed class EdgeShareService : IDisposable
                         wrote = true;
                         await WriteBody(link.Stream, body, token, recycle: false).ConfigureAwait(false);
                         if (await FlushPendingMoves(link.Stream, token).ConfigureAwait(false))
+                            wrote = true;
+                        if (await FlushControl(link.Stream, token).ConfigureAwait(false))
                             wrote = true;
                     }
 
@@ -870,6 +878,8 @@ public sealed class EdgeShareService : IDisposable
                             Interlocked.Exchange(ref _bulkQueued, 0);
                         await WriteBody(link.Stream, chunk, token, recycle: chunk.Length == EdgeWire.FilePacketSize).ConfigureAwait(false);
                         if (await FlushPendingMoves(link.Stream, token).ConfigureAwait(false))
+                            wrote = true;
+                        if (await FlushControl(link.Stream, token).ConfigureAwait(false))
                             wrote = true;
                     }
 
@@ -890,9 +900,11 @@ public sealed class EdgeShareService : IDisposable
         {
             while (!token.IsCancellationRequested)
             {
-                await Task.Delay(2000, token).ConfigureAwait(false);
-                Enqueue(EdgeWire.Ping());
-                if (Environment.TickCount64 - link.LastRx > 7000)
+                // На чужом экране чаще: WiFi после паузы не усыпляет сессию.
+                bool session = _capture.Captured || _capture.Hosting;
+                await Task.Delay(session ? 450 : 2000, token).ConfigureAwait(false);
+                EnqueueControl(EdgeWire.Ping());
+                if (Environment.TickCount64 - link.LastRx > 20_000)
                     link.Stop.Cancel();
             }
         }
@@ -1115,6 +1127,22 @@ public sealed class EdgeShareService : IDisposable
 
     private void Enqueue(byte[] body) => Queue(_outgoing, body);
 
+    private void EnqueueControl(byte[] body) => Queue(_control, body);
+
+    private async Task<bool> FlushControl(NetworkStream stream, CancellationToken token)
+    {
+        bool wrote = false;
+        while (_control.TryDequeue(out var body))
+        {
+            await WriteBody(stream, body, token, recycle: false).ConfigureAwait(false);
+            wrote = true;
+        }
+
+        if (wrote)
+            await stream.FlushAsync(token).ConfigureAwait(false);
+        return wrote;
+    }
+
     void EnqueueCapture(byte[] body)
     {
         if (body.Length == 5 && body[0] == EdgeWire.MoveCode)
@@ -1284,8 +1312,9 @@ public sealed class EdgeShareService : IDisposable
 
     private void Hear() => Volatile.Write(ref _heard, Environment.TickCount64);
 
+    /// <summary>Только для нового захода за край. Уже открытую сессию этим не рвём.</summary>
     private bool PeerAliveNow()
-        => _link != null && Environment.TickCount64 - Volatile.Read(ref _heard) < 3500;
+        => _link != null && Environment.TickCount64 - Volatile.Read(ref _heard) < 5000;
 
     private bool HasSavedPeer()
         => !string.IsNullOrWhiteSpace(_settings.PeerName) || !string.IsNullOrWhiteSpace(_settings.PeerHost);
@@ -1449,6 +1478,7 @@ public sealed class EdgeShareService : IDisposable
         BinaryPrimitives.WriteInt16LittleEndian(_movePacket.AsSpan(3), sx);
         BinaryPrimitives.WriteInt16LittleEndian(_movePacket.AsSpan(5), sy);
         await stream.WriteAsync(_movePacket.AsMemory(0, 7), token).ConfigureAwait(false);
+        await stream.FlushAsync(token).ConfigureAwait(false);
     }
 
     private static bool PeekMove(Socket socket)
@@ -1638,6 +1668,7 @@ static class EdgeWire
     public const byte EnterCode = 5;
     public const byte BackCode = 6;
     public const byte PingCode = 7;
+    public const byte PongCode = 8;
     public const byte LayoutCode = 13;
     public const byte FileListCode = 14;
     public const int FileChunkSize = 48 * 1024;
@@ -1727,7 +1758,7 @@ static class EdgeWire
 
     public static byte[] CarryCommit() => new byte[] { CarryCommitCode };
     public static byte[] Ping() => new byte[] { PingCode };
-    public static byte[] Pong() => new byte[] { 8 };
+    public static byte[] Pong() => new byte[] { PongCode };
     public static byte[] Deny() => new byte[] { DenyCode };
 
     public static byte[] Accept(byte[] token)

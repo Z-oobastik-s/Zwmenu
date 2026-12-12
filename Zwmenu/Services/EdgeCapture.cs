@@ -563,15 +563,7 @@ sealed class EdgeCapture : IDisposable
 
         if (_captured)
         {
-            if (PeerAlive?.Invoke() == false)
-            {
-                try { ReturnHere(CurrentYRatio()); }
-                catch { /* курсор уже дома */ }
-                try { OnEdgeAsleep?.Invoke(); }
-                catch { /* строка необязательна */ }
-                return (IntPtr)1;
-            }
-
+            // Короткая тишина сети сессию не рвёт. Домой только при реальном обрыве сокета.
             // Событие не держим: положение курсора уже сменилось, его заберёт таймер.
             // Глотать его нельзя, на этой Windows курсор тогда замирает.
             if (msg == WmMouseMove)
