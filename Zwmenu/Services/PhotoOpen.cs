@@ -101,6 +101,7 @@ public static class PhotoOpen
 
             changed |= EnsureThumb(exe);
 
+            // Ассоциации и эскизы: проводник обязан перечитать классы файлов.
             if (changed)
                 SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
         }
@@ -135,9 +136,11 @@ public static class PhotoOpen
         if (!File.Exists(host))
             return false;
 
+        // dllhost не видит shared .NET: крутим тот же локальный runtime, что и Zwmenu.
+        bool changed = BindThumbRuntime(dir);
+
         string clsid = "{" + ShellThumb.Clsid + "}";
         string handler = ShellThumb.HandlerKey;
-        bool changed = false;
 
         using (var app = Registry.CurrentUser.CreateSubKey(@"Software\Classes\AppID\" + clsid))
             changed |= Set(app, "DllSurrogate", "");
@@ -164,6 +167,11 @@ public static class PhotoOpen
                        @"Software\Classes\" + ext + @"\ShellEx\" + handler))
                 changed |= Set(shell, "", clsid);
 
+            // Иначе ProgId Фото/Edge перехватывает эскиз раньше расширения.
+            using (var assoc = Registry.CurrentUser.CreateSubKey(
+                       @"Software\Classes\SystemFileAssociations\" + ext + @"\ShellEx\" + handler))
+                changed |= Set(assoc, "", clsid);
+
             string? prog = ProgOf(ext);
             if (string.IsNullOrWhiteSpace(prog) || prog.Equals(ext, StringComparison.OrdinalIgnoreCase))
                 continue;
@@ -173,6 +181,81 @@ public static class PhotoOpen
         }
 
         return changed;
+    }
+
+    /// <summary>
+    /// Thumbs собран как обычная dll, а Zwmenu самодостаточный.
+    /// Без includedFrameworks dllhost ищет shared runtime и на чистом ПК молча падает.
+    /// </summary>
+    static bool BindThumbRuntime(string dir)
+    {
+        string thumbCfg = Path.Combine(dir, "Zwmenu.Thumbs.runtimeconfig.json");
+        string appCfg = Path.Combine(dir, "Zwmenu.runtimeconfig.json");
+        if (!File.Exists(thumbCfg) || !File.Exists(appCfg))
+            return false;
+
+        try
+        {
+            string? version = null;
+            using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(appCfg)))
+            {
+                if (!doc.RootElement.TryGetProperty("runtimeOptions", out var opts))
+                    return false;
+                if (opts.TryGetProperty("includedFrameworks", out var list)
+                    && list.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    foreach (var item in list.EnumerateArray())
+                    {
+                        string name = item.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+                        if (!name.Equals("Microsoft.NETCore.App", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        version = item.TryGetProperty("version", out var v) ? v.GetString() : null;
+                        break;
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(version)
+                    && opts.TryGetProperty("framework", out var one)
+                    && one.TryGetProperty("name", out var oneName)
+                    && (oneName.GetString() ?? "").Equals("Microsoft.NETCore.App", StringComparison.OrdinalIgnoreCase))
+                {
+                    version = one.TryGetProperty("version", out var oneVer) ? oneVer.GetString() : null;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(version))
+                return false;
+
+            string text =
+                "{\n" +
+                "  \"runtimeOptions\": {\n" +
+                "    \"tfm\": \"net8.0\",\n" +
+                "    \"includedFrameworks\": [\n" +
+                "      {\n" +
+                "        \"name\": \"Microsoft.NETCore.App\",\n" +
+                "        \"version\": \"" + version + "\"\n" +
+                "      }\n" +
+                "    ],\n" +
+                "    \"configProperties\": {\n" +
+                "      \"System.Reflection.Metadata.MetadataUpdater.IsSupported\": false,\n" +
+                "      \"System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization\": false,\n" +
+                "      \"CSWINRT_USE_WINDOWS_UI_XAML_PROJECTIONS\": false\n" +
+                "    }\n" +
+                "  }\n" +
+                "}\n";
+
+            string? current = null;
+            try { current = File.ReadAllText(thumbCfg); }
+            catch { /* перезапишем */ }
+            if (string.Equals(current, text, StringComparison.Ordinal))
+                return false;
+            File.WriteAllText(thumbCfg, text);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     static string? ProgOf(string ext)

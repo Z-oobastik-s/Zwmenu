@@ -13,7 +13,7 @@
     <ApplicationIcon>Assets\zwmenu.ico</ApplicationIcon>
     <RootNamespace>Zwmenu</RootNamespace>
     <AssemblyName>Zwmenu</AssemblyName>
-    <Version>1.4.22</Version>
+    <Version>1.4.23</Version>
     <Product>Zwmenu</Product>
     <Description>Desktop radial action menu for Windows</Description>
   </PropertyGroup>
@@ -68,6 +68,8 @@
       <_ThumbsCom Include="$(_ThumbsOut)Zwmenu.Thumbs.clsidmap" />
     </ItemGroup>
     <Copy SourceFiles="@(_ThumbsCom)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" Condition="Exists('%(Identity)')" />
+    <!-- dllhost на чужом ПК без shared .NET: тот же includedFrameworks, что у Zwmenu. -->
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\scripts\bind-thumbs-runtime.ps1&quot; -Dir &quot;$(PublishDir.TrimEnd('\'))&quot;" />
   </Target>
 
   <ItemGroup>
