@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Zwmenu.Thumbs;
 
 namespace Zwmenu.Services;
 
@@ -130,7 +131,46 @@ public static class FolderPeekService
     {
         try
         {
-            // Stream надёжнее Uri на путях с пробелами/кириллицей; OnLoad закрывает файл сразу.
+            string ext = Path.GetExtension(path);
+            bool needSkia = ext.Equals(".webp", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".svg", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".svgz", StringComparison.OrdinalIgnoreCase);
+            BitmapImage? wpf = null;
+            if (!needSkia)
+                TryBitmapImage(path, px, out wpf);
+            if (needSkia || wpf == null)
+            {
+                using var sk = PhotoCodec.Thumbnail(path, Math.Max(px * 2, 96));
+                if (sk == null)
+                    return wpf;
+                using var image = SkiaSharp.SKImage.FromBitmap(sk);
+                using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 85);
+                if (data == null)
+                    return wpf;
+                var bmp = new BitmapImage();
+                using var ms = new MemoryStream(data.ToArray());
+                bmp.BeginInit();
+                bmp.StreamSource = ms;
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                bmp.EndInit();
+                bmp.Freeze();
+                return bmp;
+            }
+
+            return wpf;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    static bool TryBitmapImage(string path, int px, out BitmapImage? image)
+    {
+        image = null;
+        try
+        {
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var bi = new BitmapImage();
             bi.BeginInit();
@@ -140,11 +180,12 @@ public static class FolderPeekService
             bi.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
             bi.EndInit();
             bi.Freeze();
-            return bi;
+            image = bi;
+            return true;
         }
         catch
         {
-            return null;
+            return false;
         }
     }
 

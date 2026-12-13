@@ -113,6 +113,21 @@ public static class PhotoCodec
             }
 
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return Thumbnail(stream, edge);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Эскиз из потока. Сразу масштабирует кодеком, полный кадр не держит.</summary>
+    public static SKBitmap? Thumbnail(Stream stream, int edge)
+    {
+        try
+        {
+            if (stream == null || edge < 8)
+                return null;
             using var codec = SKCodec.Create(stream);
             if (codec == null)
                 return null;
@@ -120,6 +135,27 @@ public static class PhotoCodec
             if (Math.Max(still.Width, still.Height) <= edge)
                 return still.Copy();
             return Fit(still, edge);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static SKBitmap? Thumbnail(byte[] bytes, int edge, string extension = "")
+    {
+        try
+        {
+            if (bytes == null || bytes.Length == 0 || bytes.Length > MaxBytes || edge < 8)
+                return null;
+            if (IsSvg(bytes, extension))
+            {
+                using var doc = OpenSvg(bytes, extension, edge);
+                return doc.Frames.Length == 0 ? null : doc.Frames[0].Copy();
+            }
+
+            using var stream = new MemoryStream(bytes, writable: false);
+            return Thumbnail(stream, edge);
         }
         catch
         {
@@ -204,6 +240,18 @@ public static class PhotoCodec
             using var doc = Open(data.ToArray(), ".jpg");
             if (doc.HasAlpha || doc.Kind != "JPEG" || doc.Animated)
                 throw new InvalidOperationException("jpeg");
+        }
+
+        using (var webp = new SKBitmap(new SKImageInfo(64, 40, SKColorType.Bgra8888, SKAlphaType.Premul)))
+        {
+            webp.Erase(new SKColor(20, 180, 80, 255));
+            webp.SetPixel(0, 0, new SKColor(255, 0, 0, 128));
+            using var data = webp.Encode(SKEncodedImageFormat.Webp, 80)
+                ?? throw new InvalidOperationException("webp encode");
+            using var thumb = Thumbnail(data.ToArray(), 32, ".webp")
+                ?? throw new InvalidOperationException("webp эскиз");
+            if (thumb.Width > 32 || thumb.Height > 32 || thumb.Width < 8)
+                throw new InvalidOperationException("webp размер эскиза");
         }
 
         static void ExpectStrip(SKEncodedOrigin origin, int dw, int dh, bool redFirst)

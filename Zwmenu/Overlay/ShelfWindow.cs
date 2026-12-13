@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Zwmenu.Services;
+using Zwmenu.Thumbs;
 using Binding = System.Windows.Data.Binding;
 using ContextMenu = System.Windows.Controls.ContextMenu;
 using Control = System.Windows.Controls.Control;
@@ -2202,6 +2203,16 @@ public sealed class ShelfWindow : Window
             var info = new FileInfo(path);
             if (info.Length is <= 0 or >= 40_000_000)
                 return IconPng(path);
+            // Skia: webp/svg и прочие. System.Drawing webp на Windows не читает.
+            using var sk = PhotoCodec.Thumbnail(path, 128);
+            if (sk != null)
+            {
+                using var image = SkiaSharp.SKImage.FromBitmap(sk);
+                using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 85);
+                if (data != null)
+                    return data.ToArray();
+            }
+
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var src = new System.Drawing.Bitmap(stream);
             const int max = 128;

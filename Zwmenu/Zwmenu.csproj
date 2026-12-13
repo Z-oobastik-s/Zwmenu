@@ -13,7 +13,7 @@
     <ApplicationIcon>Assets\zwmenu.ico</ApplicationIcon>
     <RootNamespace>Zwmenu</RootNamespace>
     <AssemblyName>Zwmenu</AssemblyName>
-    <Version>1.4.21</Version>
+    <Version>1.4.22</Version>
     <Product>Zwmenu</Product>
     <Description>Desktop radial action menu for Windows</Description>
   </PropertyGroup>
@@ -42,6 +42,33 @@
   <ItemGroup>
     <ProjectReference Include="..\Zwmenu.Thumbs\Zwmenu.Thumbs.csproj" />
   </ItemGroup>
+
+  <!-- dllhost грузит эскизы отдельно от Zwmenu.exe: рядом Thumbs.runtimeconfig и deps. -->
+  <Target Name="CopyThumbsComHost" AfterTargets="Build">
+    <PropertyGroup>
+      <_ThumbsOut>$(MSBuildThisFileDirectory)..\Zwmenu.Thumbs\bin\$(Configuration)\net8.0-windows\</_ThumbsOut>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ThumbsCom Include="$(_ThumbsOut)Zwmenu.Thumbs.runtimeconfig.json" />
+      <_ThumbsCom Include="$(_ThumbsOut)Zwmenu.Thumbs.deps.json" />
+      <_ThumbsCom Include="$(_ThumbsOut)Zwmenu.Thumbs.comhost.dll" />
+      <_ThumbsCom Include="$(_ThumbsOut)Zwmenu.Thumbs.clsidmap" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ThumbsCom)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('%(Identity)')" />
+  </Target>
+
+  <Target Name="PublishThumbsComHost" AfterTargets="Publish">
+    <PropertyGroup>
+      <_ThumbsOut>$(MSBuildThisFileDirectory)..\Zwmenu.Thumbs\bin\$(Configuration)\net8.0-windows\</_ThumbsOut>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ThumbsCom Include="$(_ThumbsOut)Zwmenu.Thumbs.runtimeconfig.json" />
+      <_ThumbsCom Include="$(_ThumbsOut)Zwmenu.Thumbs.deps.json" />
+      <_ThumbsCom Include="$(_ThumbsOut)Zwmenu.Thumbs.comhost.dll" />
+      <_ThumbsCom Include="$(_ThumbsOut)Zwmenu.Thumbs.clsidmap" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ThumbsCom)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" Condition="Exists('%(Identity)')" />
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="LibVLCSharp.WPF" Version="3.6.8" />

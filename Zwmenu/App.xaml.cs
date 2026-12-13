@@ -158,6 +158,7 @@ public partial class App: Application
         _tray.SettingsRequested += (_, _) => ShowSettings();
         _tray.ExitRequested += (_, _) => ExitApp();
         _tray.Show();
+        try { PhotoOpen.Install(); } catch { /* эскизы WebP подтянутся со ступени серверов */ }
         try { PresenceService.Start(); } catch { /* счётчик необязателен */ }
 
         EdgeShareService.Shared.Changed += () =>

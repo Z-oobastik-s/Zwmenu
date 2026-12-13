@@ -15,9 +15,6 @@ public static class PhotoOpen
 {
     const string PipeName = "Zwmenu.PhotoView";
     const string ProgId = "Zwmenu.Photo";
-    const string ThumbClsid = "{6f4c2a91-8e3d-4b7a-9c15-2d6e8f0a4b33}";
-    const string ThumbHandlerKey = "{e357fccd-a995-4576-b8a0-c6c0f5d8e1c0}";
-
     static readonly string[] ThumbExtensions = { ".svg", ".svgz", ".webp" };
 
     static CancellationTokenSource? _cts;
@@ -102,7 +99,7 @@ public static class PhotoOpen
                 changed |= Set(listed, ProgId, "");
             }
 
-            changed |= ForgetThumb();
+            changed |= EnsureThumb(exe);
 
             if (changed)
                 SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
@@ -128,71 +125,54 @@ public static class PhotoOpen
 
     static string Command(string exe) => "\"" + exe + "\" --photo \"%1\"";
 
-    static bool ForgetThumb()
+    /// <summary>Эскизы WebP и SVG через Zwmenu.Thumbs.comhost в dllhost.</summary>
+    static bool EnsureThumb(string exe)
     {
+        string? dir = Path.GetDirectoryName(exe);
+        if (string.IsNullOrWhiteSpace(dir))
+            return false;
+        string host = Path.Combine(dir, "Zwmenu.Thumbs.comhost.dll");
+        if (!File.Exists(host))
+            return false;
+
+        string clsid = "{" + ShellThumb.Clsid + "}";
+        string handler = ShellThumb.HandlerKey;
         bool changed = false;
-        try
+
+        using (var app = Registry.CurrentUser.CreateSubKey(@"Software\Classes\AppID\" + clsid))
+            changed |= Set(app, "DllSurrogate", "");
+
+        using (var root = Registry.CurrentUser.CreateSubKey(@"Software\Classes\CLSID\" + clsid))
         {
-            if (Registry.CurrentUser.OpenSubKey(@"Software\Classes\CLSID\" + ThumbClsid) != null)
-            {
-                Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\CLSID\" + ThumbClsid, false);
-                changed = true;
-            }
+            changed |= Set(root, "", "Zwmenu эскиз картинки");
+            changed |= Set(root, "AppID", clsid);
+            using var inproc = root?.CreateSubKey("InProcServer32");
+            changed |= Set(inproc, "", host);
+            changed |= Set(inproc, "ThreadingModel", "Both");
         }
-        catch
-        {
-            // Чужой раздел не трогаем.
-        }
+
+        using (var approved = Registry.CurrentUser.CreateSubKey(
+                   @"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved"))
+            changed |= Set(approved, clsid, "Zwmenu эскиз картинки");
 
         foreach (string ext in ThumbExtensions)
         {
-            changed |= DropShell(ext);
-            string? prog = ProgOf(ext);
-            if (!string.IsNullOrWhiteSpace(prog))
-                changed |= DropShell(prog);
-        }
+            using (var kind = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + ext))
+                changed |= Set(kind, "PerceivedType", "image");
 
-        try
-        {
-            using var approved = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved", true);
-            if (approved?.GetValue(ThumbClsid) != null)
-            {
-                approved.DeleteValue(ThumbClsid, false);
-                changed = true;
-            }
-        }
-        catch
-        {
-            // Список одобренных расширений уже чистый.
+            using (var shell = Registry.CurrentUser.CreateSubKey(
+                       @"Software\Classes\" + ext + @"\ShellEx\" + handler))
+                changed |= Set(shell, "", clsid);
+
+            string? prog = ProgOf(ext);
+            if (string.IsNullOrWhiteSpace(prog) || prog.Equals(ext, StringComparison.OrdinalIgnoreCase))
+                continue;
+            using var progShell = Registry.CurrentUser.CreateSubKey(
+                @"Software\Classes\" + prog + @"\ShellEx\" + handler);
+            changed |= Set(progShell, "", clsid);
         }
 
         return changed;
-    }
-
-    static bool DropShell(string className)
-    {
-        string sub = @"Software\Classes\" + className + @"\ShellEx\" + ThumbHandlerKey;
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(sub);
-            if (key?.GetValue("") is not string text || !text.Equals(ThumbClsid, StringComparison.OrdinalIgnoreCase))
-                return false;
-        }
-        catch
-        {
-            return false;
-        }
-
-        try
-        {
-            Registry.CurrentUser.DeleteSubKey(sub, false);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
     }
 
     static string? ProgOf(string ext)
