@@ -71,6 +71,8 @@ public sealed class LauncherService: IDisposable
         };
         _keyboard.KeyNoted = (vk, scan) =>
         {
+            if (!DeskPetWindow.IsLive)
+                return;
             try { DeskPetWindow.NoteKey(vk, scan); }
             catch { /* зверёк не должен задерживать клавишу */ }
         };

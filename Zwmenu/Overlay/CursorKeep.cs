@@ -11,7 +11,7 @@ namespace Zwmenu.Overlay;
 static class CursorKeep
 {
     const int IdcArrow = 32512;
-    static readonly DispatcherTimer Timer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    static readonly DispatcherTimer Timer = new() { Interval = TimeSpan.FromMilliseconds(280) };
     static readonly HashSet<Window> Open = new();
     static readonly HashSet<Window> Watched = new();
     static IntPtr _arrow;
@@ -31,7 +31,10 @@ static class CursorKeep
 
     static void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is not Window window || sender is ScreenshotOverlayWindow)
+        if (sender is not Window window
+            || sender is ScreenshotOverlayWindow
+            || sender is DeskPetWindow
+            || sender is ShelfWindow)
             return;
         if (!Watched.Add(window))
             return;

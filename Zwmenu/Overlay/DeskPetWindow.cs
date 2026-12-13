@@ -20,6 +20,15 @@ public sealed class DeskPetWindow : Window
 
     static DeskPetWindow? _live;
 
+    public static bool IsLive
+    {
+        get
+        {
+            var pet = _live;
+            return pet is { IsVisible: true } && pet._want;
+        }
+    }
+
     readonly PetInk _ink = new();
     readonly PetPose _pose = new();
     readonly Spark[] _sparks = new Spark[6];
@@ -597,10 +606,19 @@ public sealed class DeskPetWindow : Window
         var pet = _live;
         if (pet == null || !pet._want || !pet.IsVisible)
             return;
-        char ch = PeekChar(vk, scan);
-        if (ch == '\0')
-            return;
-        pet.HitKey(vk, ch);
+        try
+        {
+            pet.Dispatcher.BeginInvoke(() =>
+            {
+                if (!pet.IsVisible || !pet._want)
+                    return;
+                char ch = PeekChar(vk, scan);
+                if (ch == '\0')
+                    return;
+                pet.HitKey(vk, ch);
+            }, DispatcherPriority.Background);
+        }
+        catch { /* зверёк не должен держать хук клавиш всего ПК */ }
     }
 
     static char PeekChar(int vk, int scan)

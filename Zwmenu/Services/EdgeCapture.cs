@@ -91,8 +91,6 @@ sealed class EdgeCapture : IDisposable
     private int _scrR;
     private int _scrB;
     private long _scrAt;
-    private int _timerBoost;
-
     public EdgeCapture()
     {
         _mouseProc = OnMouse;
@@ -844,18 +842,12 @@ sealed class EdgeCapture : IDisposable
 
     void BoostTimer()
     {
-        if (Interlocked.Exchange(ref _timerBoost, 1) != 0)
-            return;
-        try { timeBeginPeriod(1); }
-        catch { /* multimedia timer недоступен */ }
+        // timeBeginPeriod(1) ставит прерывания всего ПК на 1 мс.
+        // От этого дёргаются игры, звук и чужие программы. Курсор живёт и без этого.
     }
 
     void EaseTimer()
     {
-        if (Interlocked.Exchange(ref _timerBoost, 0) == 0)
-            return;
-        try { timeEndPeriod(1); }
-        catch { /* multimedia timer недоступен */ }
     }
 
     /// <summary>Курсор почти у края экрана. Один раз уводим в центр, чтобы шаг не оборвался.</summary>
@@ -1159,12 +1151,6 @@ sealed class EdgeCapture : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorInfo(ref CursorInfo info);
-
-    [DllImport("winmm.dll")]
-    private static extern uint timeBeginPeriod(uint period);
-
-    [DllImport("winmm.dll")]
-    private static extern uint timeEndPeriod(uint period);
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out NativePoint point);

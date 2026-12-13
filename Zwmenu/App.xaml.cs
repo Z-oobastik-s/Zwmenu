@@ -240,11 +240,7 @@ public partial class App: Application
                 catch { /* окно голоса покажет, если микрофон не открылся */ }
             }),
             (26.0, 54.0, () => SetupOffer.CheckSoon()),
-            (32.0, 70.0, () =>
-            {
-                AppUpdate.CheckSoon(manual: false);
-                BootPace.TrimWorkingSet();
-            }));
+            (32.0, 70.0, () => AppUpdate.CheckSoon(manual: false)));
     }
 
     private void ShowPathFix(ActionProblem problem)

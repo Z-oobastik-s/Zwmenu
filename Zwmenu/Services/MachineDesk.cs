@@ -745,7 +745,7 @@ public static class StayAwake
     {
         if (_timer != null)
             return;
-        _timer = new System.Threading.Timer(_ => Tick(), null, 5000, 5000);
+        _timer = new System.Threading.Timer(_ => Tick(), null, 20_000, 20_000);
     }
 
     public static void SetManual(bool on)
