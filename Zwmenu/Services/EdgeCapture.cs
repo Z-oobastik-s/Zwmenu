@@ -66,6 +66,7 @@ sealed class EdgeCapture : IDisposable
     private bool _escHeld;
     private int _escHits;
     private long _escStarted;
+    private bool _shotHeld;
     private int _cursorHides;
     private int _cursorHeld;
     private int _guardLeft;
@@ -114,6 +115,9 @@ sealed class EdgeCapture : IDisposable
     }
 
     public Action<byte[]>? Sink { get; set; }
+
+    /// <summary>F4 на чужом экране: снимок там, не в очереди мыши.</summary>
+    public Action? OnShotHotkey { get; set; }
 
     /// <summary>Шаг курсора без нового массива на каждое движение.</summary>
     public Action<int, int>? MoveSink { get; set; }
@@ -687,6 +691,9 @@ sealed class EdgeCapture : IDisposable
         if (!_captured)
             return CallNextHookEx(_keyHook, nCode, wParam, lParam);
 
+        if (TakeShotHotkey(data.VkCode, down))
+            return (IntPtr)1;
+
         Post(EdgeWire.Key(data.VkCode, data.ScanCode, down, (data.Flags & LlkfExtended) != 0));
         return (IntPtr)1;
     }
@@ -721,6 +728,39 @@ sealed class EdgeCapture : IDisposable
         if (_escHits < 3)
             return false;
         _escHits = 0;
+        return true;
+    }
+
+    private bool TakeShotHotkey(int vk, bool down)
+    {
+        if (ScreenshotStore.SuspendHotkey)
+            return false;
+        int hotkey = ScreenshotStore.Current.Hotkey;
+        if (vk != hotkey)
+        {
+            if (down)
+                _shotHeld = false;
+            return false;
+        }
+
+        if ((GetAsyncKeyState(0x11) & 0x8000) != 0
+            || (GetAsyncKeyState(0x10) & 0x8000) != 0
+            || (GetAsyncKeyState(0x12) & 0x8000) != 0
+            || (GetAsyncKeyState(0x5B) & 0x8000) != 0
+            || (GetAsyncKeyState(0x5C) & 0x8000) != 0)
+            return false;
+
+        if (!down)
+        {
+            _shotHeld = false;
+            return true;
+        }
+
+        if (_shotHeld)
+            return true;
+        _shotHeld = true;
+        try { OnShotHotkey?.Invoke(); }
+        catch { /* снимок откроет сам второй компьютер */ }
         return true;
     }
 
@@ -886,6 +926,8 @@ sealed class EdgeCapture : IDisposable
             throw new InvalidOperationException("середина экрана принята за край");
         if (!ShouldRecenter(10, 384, 0, 0, 1366, 768) || !ShouldRecenter(1340, 384, 0, 0, 1366, 768))
             throw new InvalidOperationException("край не уводит курсор в центр");
+        if (EdgeWire.Shot() is not { Length: 1 } shot || shot[0] != EdgeWire.ShotCode)
+            throw new InvalidOperationException("кадр снимка");
     }
 
     private void Post(byte[] frame)

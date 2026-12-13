@@ -76,6 +76,9 @@ public static class ScreenCapture
             throw new InvalidOperationException("Размер снимка не совпал с экраном.");
         if (LastBackend != "dxgi")
             throw new InvalidOperationException("Снимок не увидел вывод монитора: " + LastBackend + " / " + ScreenDxgi.FailReason);
+        byte[]? jpeg = ToJpeg(bmp, 70);
+        if (jpeg == null || jpeg.Length < 32 || jpeg[0] != 0xFF || jpeg[1] != 0xD8)
+            throw new InvalidOperationException("JPEG снимка пустой");
     }
 
     public static BitmapSource ToFrozen(Bitmap bmp)
@@ -113,22 +116,42 @@ public static class ScreenCapture
     public static void CopyToClipboard(Bitmap bmp)
     {
         var src = ToFrozen(bmp);
+        var data = new System.Windows.DataObject();
+        data.SetImage(src);
         Exception? last = null;
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 3; i++)
         {
             try
             {
-                System.Windows.Clipboard.SetImage(src);
+                System.Windows.Clipboard.SetDataObject(data, true);
                 return;
             }
             catch (Exception ex)
             {
                 last = ex;
-                Thread.Sleep(30);
             }
         }
 
         throw last ?? new InvalidOperationException("Буфер обмена занят.");
+    }
+
+    /// <summary>Короткий JPEG для второго компьютера. PNG на 4K душит WiFi.</summary>
+    public static byte[]? ToJpeg(Bitmap bmp, int quality)
+    {
+        if (bmp.Width < 1 || bmp.Height < 1)
+            return null;
+        var enc = Array.Find(
+            ImageCodecInfo.GetImageEncoders(),
+            c => c.FormatID == ImageFormat.Jpeg.Guid);
+        if (enc == null)
+            return null;
+        using var ep = new EncoderParameters(1);
+        ep.Param[0] = new EncoderParameter(Encoder.Quality, (long)Math.Clamp(quality, 40, 95));
+        using var stream = new MemoryStream();
+        bmp.Save(stream, enc, ep);
+        if (stream.Length < 32 || stream.Length > 32L * 1024 * 1024)
+            return null;
+        return stream.ToArray();
     }
 
     public static string SaveToDesktop(Bitmap bmp, ScreenshotSettings settings)

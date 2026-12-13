@@ -87,7 +87,11 @@ public sealed class ScreenshotOverlayWindow : Window
     private Color _color = Color.FromRgb(0xE2, 0x3D, 0x3D);
     private double _stroke = 5;
 
-    public ScreenshotOverlayWindow(DrawingBitmap bitmap, DrawingRect monitor, string device)
+    public ScreenshotOverlayWindow(
+        DrawingBitmap bitmap,
+        DrawingRect monitor,
+        string device,
+        System.Windows.Media.Imaging.BitmapSource? preview = null)
     {
         _bitmap = bitmap;
         _monitor = monitor;
@@ -107,7 +111,7 @@ public sealed class ScreenshotOverlayWindow : Window
 
         var image = new System.Windows.Controls.Image
         {
-            Source = ScreenCapture.ToFrozen(bitmap),
+            Source = preview ?? ScreenCapture.ToFrozen(bitmap),
             Stretch = Stretch.Fill,
             IsHitTestVisible = false
         };
@@ -301,7 +305,10 @@ public sealed class ScreenshotOverlayWindow : Window
                 return;
             }
 
-            ScreenCapture.CopyToClipboard(crop);
+            try { EdgeShareService.Shared.QuietClip(() => ScreenCapture.CopyToClipboard(crop)); }
+            catch { ScreenCapture.CopyToClipboard(crop); }
+            try { EdgeShareService.Shared.PushShot(crop); }
+            catch { /* связь не обязательна: снимок уже в буфере здесь */ }
             ShotHistory.RememberLater(crop);
             var settings = ScreenshotStore.Current;
             if (settings.RememberRegion)

@@ -80,6 +80,13 @@ sealed class EdgeFiles : IDisposable
     /// <summary>Подпись у курсора на том ноутбуке. Пустая строка убирает плюс.</summary>
     public Action<string?>? CarryVisual { get; set; }
 
+    public void QuietClipboard(Action write)
+    {
+        Volatile.Write(ref _suppressNext, 1);
+        try { write(); }
+        finally { Volatile.Write(ref _suppressNext, 0); }
+    }
+
     public void Start()
     {
         Stop();
@@ -520,7 +527,7 @@ sealed class EdgeFiles : IDisposable
         }
         catch
         {
-            return;
+            // Список файлов занят: ниже всё равно читаем текст и картинку.
         }
 
         string? text = null;
@@ -848,6 +855,17 @@ sealed class EdgeFiles : IDisposable
     private void EndSending(int generation)
     {
         Interlocked.CompareExchange(ref _sending, 0, generation);
+    }
+
+    public void PushImage(byte[] jpeg)
+    {
+        if (jpeg == null || jpeg.Length == 0 || jpeg.Length > MaxPng)
+            return;
+        if (_alive == null)
+            return;
+        int generation = Interlocked.Increment(ref _generation);
+        var token = _alive.Token;
+        _ = Task.Run(() => SendClip(null, jpeg, null, token, generation));
     }
 
     private void SendClip(string? text, byte[]? png, BitmapSource? image, CancellationToken token, int generation)

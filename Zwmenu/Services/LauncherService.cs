@@ -194,6 +194,7 @@ public sealed class LauncherService: IDisposable
         }
 
         StatusChanged?.Invoke(this, EventArgs.Empty);
+        EdgeShareService.Shared.ShotAsk = QueueScreenshot;
 
         // Конвертер хоткеев лёгкий. Тяжёлый прогрев колеса: BeginWarmup через BootPace.
         if (MouseHookOk && KeyboardHookOk)
@@ -737,9 +738,7 @@ public sealed class LauncherService: IDisposable
             if (_keyboard.IsCtrlDown || ExtraModifierDown())
                 return false;
 
-            _shotCancel = false;
-            _shotOpening = true;
-            _dispatcher.BeginInvoke(OpenScreenshot);
+            QueueScreenshot();
             return true;
         }
         catch
@@ -827,6 +826,21 @@ public sealed class LauncherService: IDisposable
         try { _clipAskWindow?.Close(); } catch { /* уже закрыт */ }
     }
 
+    /// <summary>Снимок с чужого ноутбука: не через обычную клавишу, а отдельным кадром связи.</summary>
+    public void QueueScreenshot()
+    {
+        if (_disposed || _shot != null)
+            return;
+        if (_shotOpening)
+            return;
+        _shotCancel = false;
+        _shotOpening = true;
+        if (_dispatcher.CheckAccess())
+            OpenScreenshot();
+        else
+            _dispatcher.BeginInvoke(OpenScreenshot, DispatcherPriority.Send);
+    }
+
     private void OpenScreenshot()
     {
         if (_disposed || _shot != null || _shotCancel)
@@ -843,33 +857,49 @@ public sealed class LauncherService: IDisposable
         bool cursor = ScreenshotStore.Current.CaptureCursor;
         var bounds = screen.Bounds;
         string device = screen.DeviceName;
-
-        // Кадр на следующем idle: круг уже отрисован, рамка выделения ещё не поверх.
-        _dispatcher.BeginInvoke(() =>
+        long stamp = Environment.TickCount64;
+        _ = Task.Delay(1800).ContinueWith(_ =>
         {
-            if (_disposed || _shot != null || _shotCancel)
-            {
-                _shotOpening = false;
-                _shotCancel = false;
+            if (!_shotOpening || _shot != null)
                 return;
-            }
-
-            _ = Task.Run(() =>
+            if (Environment.TickCount64 - stamp < 1700)
+                return;
+            try
             {
-                System.Drawing.Bitmap? bmp = null;
-                try
-                {
-                    bmp = ScreenCapture.CaptureMonitor(bounds, cursor);
-                }
-                catch
-                {
-                    bmp?.Dispose();
-                    bmp = null;
-                }
-
                 _dispatcher.BeginInvoke(() =>
                 {
-                    if (bmp == null || _disposed || _shot != null || _shotCancel)
+                    if (_shotOpening && _shot == null)
+                    {
+                        _shotOpening = false;
+                        _shotCancel = false;
+                    }
+                }, DispatcherPriority.Send);
+            }
+            catch { /* диспетчер уже закрыт */ }
+        });
+
+        _ = Task.Run(() =>
+        {
+            System.Drawing.Bitmap? bmp = null;
+            System.Windows.Media.Imaging.BitmapSource? preview = null;
+            try
+            {
+                bmp = ScreenCapture.CaptureMonitor(bounds, cursor);
+                if (bmp != null)
+                    preview = ScreenCapture.ToFrozen(bmp);
+            }
+            catch
+            {
+                bmp?.Dispose();
+                bmp = null;
+                preview = null;
+            }
+
+            try
+            {
+                _dispatcher.BeginInvoke(() =>
+                {
+                    if (bmp == null || preview == null || _disposed || _shot != null || _shotCancel)
                     {
                         bmp?.Dispose();
                         _shotOpening = false;
@@ -879,13 +909,22 @@ public sealed class LauncherService: IDisposable
                         return;
                     }
 
-                    ShowScreenshot(bmp, bounds, device);
-                });
-            });
-        }, DispatcherPriority.ApplicationIdle);
+                    ShowScreenshot(bmp, preview, bounds, device);
+                }, DispatcherPriority.Send);
+            }
+            catch
+            {
+                bmp?.Dispose();
+                _shotOpening = false;
+            }
+        });
     }
 
-    private void ShowScreenshot(System.Drawing.Bitmap bmp, System.Drawing.Rectangle bounds, string device)
+    private void ShowScreenshot(
+        System.Drawing.Bitmap bmp,
+        System.Windows.Media.Imaging.BitmapSource preview,
+        System.Drawing.Rectangle bounds,
+        string device)
     {
         if (_disposed || _shot != null)
         {
@@ -906,7 +945,7 @@ public sealed class LauncherService: IDisposable
         ScreenshotOverlayWindow? win = null;
         try
         {
-            win = new ScreenshotOverlayWindow(bmp, bounds, device);
+            win = new ScreenshotOverlayWindow(bmp, bounds, device, preview);
             _shot = win;
             bool startClip = false;
             win.ClipRequested += () => startClip = true;
@@ -972,6 +1011,8 @@ public sealed class LauncherService: IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        if (ReferenceEquals(EdgeShareService.Shared.ShotAsk, (Action)QueueScreenshot))
+            EdgeShareService.Shared.ShotAsk = null;
 
         _middleHoldTimer.Stop();
         _middleHoldArmed = false;

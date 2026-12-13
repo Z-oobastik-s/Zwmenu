@@ -144,12 +144,16 @@ public sealed class EdgeShareService : IDisposable
         };
         _capture.PeerAlive = PeerAliveNow;
         _capture.OnEdgeAsleep = TellAsleep;
+        _capture.OnShotHotkey = () => EnqueueControl(EdgeWire.Shot());
         Load();
         _capture.PeerOnRight = _settings.PeerOnRight;
         _capture.AllowCross = _settings.MouseCross;
     }
 
     public event Action? Changed;
+
+    /// <summary>Открыть рамку снимка на этом компьютере. Ставит лаунчер при старте.</summary>
+    public Action? ShotAsk { get; set; }
 
     public bool Running => _running;
     public bool Linked => _link != null;
@@ -350,7 +354,8 @@ public sealed class EdgeShareService : IDisposable
             Status = "Подключаемся к " + host;
 
             Raise();
-            client = new TcpClient { NoDelay = true };
+            client = new TcpClient();
+            TuneSocket(client);
             using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(4));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(wait.Token, _run?.Token ?? CancellationToken.None);
             await client.ConnectAsync(host, port, linked.Token).ConfigureAwait(false);
@@ -402,7 +407,7 @@ public sealed class EdgeShareService : IDisposable
                 return;
             }
 
-            client.NoDelay = true;
+            TuneSocket(client);
             int session = _session;
             _ = Task.Run(() => RunServer(client, session), token);
         }
@@ -826,6 +831,10 @@ public sealed class EdgeShareService : IDisposable
                         break;
                     case EdgeWire.PongCode:
                         break;
+                    case EdgeWire.ShotCode:
+                        try { ShotAsk?.Invoke(); }
+                        catch { /* снимок откроется со следующей клавиши */ }
+                        break;
                     case EdgeWire.LayoutCode when body.Length == 5:
                         uint layout = BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(1));
                         Ui(() => ApplyRemoteLayout(layout));
@@ -904,7 +913,7 @@ public sealed class EdgeShareService : IDisposable
                 bool session = _capture.Captured || _capture.Hosting;
                 await Task.Delay(session ? 450 : 2000, token).ConfigureAwait(false);
                 EnqueueControl(EdgeWire.Ping());
-                if (Environment.TickCount64 - link.LastRx > 20_000)
+                if (Environment.TickCount64 - link.LastRx > 45_000)
                     link.Stop.Cancel();
             }
         }
@@ -1225,6 +1234,29 @@ public sealed class EdgeShareService : IDisposable
         queue.Enqueue(body);
         try { _wake.Release(); }
         catch (SemaphoreFullException) { /* писатель уже проснётся */ }
+    }
+
+    public void QuietClip(Action write) => _files.QuietClipboard(write);
+
+    public void PushShot(System.Drawing.Bitmap bmp)
+    {
+        if (_link == null || bmp == null)
+            return;
+        byte[]? jpeg = ScreenCapture.ToJpeg(bmp, 82);
+        if (jpeg == null || jpeg.Length == 0)
+            return;
+        _files.PushImage(jpeg);
+    }
+
+    private static void TuneSocket(TcpClient client)
+    {
+        client.NoDelay = true;
+        try { client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true); }
+        catch { /* живой TCP и так держит ping */ }
+        try { client.SendBufferSize = 256 * 1024; }
+        catch { /* размер по умолчанию */ }
+        try { client.ReceiveBufferSize = 256 * 1024; }
+        catch { /* размер по умолчанию */ }
     }
 
     private void PasteIntoForeground()
@@ -1682,6 +1714,7 @@ static class EdgeWire
     public const byte CarryCode = 21;
     public const byte CarryCommitCode = 22;
     public const byte WorkshopCode = 23;
+    public const byte ShotCode = 24;
     public const byte DenyCode = 12;
     public const byte AcceptCode = 11;
 
@@ -1759,6 +1792,7 @@ static class EdgeWire
     public static byte[] CarryCommit() => new byte[] { CarryCommitCode };
     public static byte[] Ping() => new byte[] { PingCode };
     public static byte[] Pong() => new byte[] { PongCode };
+    public static byte[] Shot() => new byte[] { ShotCode };
     public static byte[] Deny() => new byte[] { DenyCode };
 
     public static byte[] Accept(byte[] token)
