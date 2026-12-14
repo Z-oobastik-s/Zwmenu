@@ -4,10 +4,13 @@ using System.Text;
 namespace Zwmenu.Services;
 
 /// <summary>
-/// Сравнение двух папок по содержимому. Одинаковый файл с разным временем не считается новее.
-/// Разное содержимое тоже не зовём новее: дата файла после копии врёт.
-/// У jar сверяются файлы внутри, у текста можно показать другую строку.
-/// В списке каждая папка в корне это одна строка. Сборка, gradle и git не входят.
+/// Сравнение и синхронизация двух папок.
+/// Одинаковое содержимое с разным временем не трогаем.
+/// Нет файла: копируем с той стороны, где он есть.
+/// Разное содержимое: синхронизация берёт версию «Здесь» (этот компьютер),
+/// если размер или дата явно тянут в другую сторону, берём ту.
+/// Непрочитанное в синк не идёт и показывается отдельно.
+/// У jar смотрим записи внутри. В списке корень это одна строка. Сборка, gradle и git не входят.
 /// </summary>
 static class FolderCompare
 {
@@ -545,18 +548,25 @@ static class FolderCompare
 
     static Bundle MixedFrom(string dir, List<Hit> hits)
     {
-        int here = 0, there = 0, other = 0;
+        int onlyL = 0, onlyR = 0, takeL = 0, takeR = 0, skip = 0;
         foreach (var hit in hits)
         {
-            if (hit.Kind is Kind.OnlyLeft or Kind.NewerLeft)
-                here++;
-            else if (hit.Kind is Kind.OnlyRight or Kind.NewerRight)
-                there++;
-            else if (!Quiet(hit.Kind))
-                other++;
+            switch (hit.Kind)
+            {
+                case Kind.OnlyLeft: onlyL++; break;
+                case Kind.OnlyRight: onlyR++; break;
+                case Kind.NewerLeft: takeL++; break;
+                case Kind.NewerRight: takeR++; break;
+                case Kind.Same:
+                case Kind.TimeOnly:
+                    break;
+                default:
+                    skip++;
+                    break;
+            }
         }
 
-        return MixedBundle(dir, here, there, other, false);
+        return MixedBundle(dir, onlyL, onlyR, takeL, takeR, skip, beside: false);
     }
 
     static void EmitFiles(List<Hit> files, string prefix, bool showSame, bool beside, List<Bundle> into)
@@ -659,7 +669,25 @@ static class FolderCompare
                             rest++;
                     }
 
-                    rows.Add(MixedBundle(path, left, right, rest, beside: false, fileLike: true));
+                    int oL = 0, oR = 0, tL = 0, tR = 0, sk = 0;
+                    foreach (var hit in list)
+                    {
+                        switch (hit.Kind)
+                        {
+                            case Kind.OnlyLeft: oL++; break;
+                            case Kind.OnlyRight: oR++; break;
+                            case Kind.NewerLeft: tL++; break;
+                            case Kind.NewerRight: tR++; break;
+                            case Kind.Same:
+                            case Kind.TimeOnly:
+                                break;
+                            default:
+                                sk++;
+                                break;
+                        }
+                    }
+
+                    rows.Add(MixedBundle(path, oL, oR, tL, tR, sk, beside: false, fileLike: true));
                     continue;
                 }
 
@@ -715,7 +743,28 @@ static class FolderCompare
             else if (other == 0 && there > 0 && here == 0)
                 into.Add(DirBundle(prefix, newerR ? Kind.NewerRight : Kind.OnlyRight, files, !beside));
             else
-                into.Add(MixedBundle(prefix, here, there, other, beside));
+            {
+                int onlyL = 0, onlyR = 0, takeL = 0, takeR = 0, skip = 0;
+                foreach (var hit in files)
+                {
+                    switch (hit.Kind)
+                    {
+                        case Kind.OnlyLeft: onlyL++; break;
+                        case Kind.OnlyRight: onlyR++; break;
+                        case Kind.NewerLeft: takeL++; break;
+                        case Kind.NewerRight: takeR++; break;
+                        case Kind.Same:
+                        case Kind.TimeOnly:
+                            break;
+                        default:
+                            skip++;
+                            break;
+                    }
+                }
+
+                into.Add(MixedBundle(prefix, onlyL, onlyR, takeL, takeR, skip, beside));
+            }
+
             return;
         }
 
@@ -746,47 +795,60 @@ static class FolderCompare
         };
     }
 
-    static Bundle MixedBundle(string rel, int here, int there, int other, bool beside, bool fileLike = false)
+    /// <summary>
+    /// Смешанная папка: часть только здесь, часть только там, часть разная, часть не прочиталась.
+    /// Kind выбираем так, чтобы синк знал направление, если оно одно.
+    /// </summary>
+    static Bundle MixedBundle(string rel, int onlyL, int onlyR, int takeL, int takeR, int skip, bool beside, bool fileLike = false)
     {
+        int here = onlyL + takeL;
+        int there = onlyR + takeR;
+        var parts = new List<string>();
+        if (onlyL > 0)
+            parts.Add("только здесь " + onlyL);
+        if (onlyR > 0)
+            parts.Add("только там " + onlyR);
+        if (takeL > 0)
+            parts.Add("возьму отсюда " + takeL);
+        if (takeR > 0)
+            parts.Add("возьму оттуда " + takeR);
+        if (skip > 0)
+            parts.Add("не прочиталось " + skip);
+        string meta = parts.Count == 0 ? "отличается" : string.Join(", ", parts);
+
+        Kind kind;
         string mark;
-        string meta;
         string note;
-        if (here > 0 && there == 0 && other == 0)
+        if (here > 0 && there == 0 && skip == 0)
         {
-            mark = "нет на втором";
-            meta = here + " " + Word(here, "файл", "файла", "файлов");
-            note = "Папка есть на обоих компьютерах. "
-                + here + " " + Word(here, "файл", "файла", "файлов")
-                + " есть только здесь, на втором их нет.";
+            kind = takeL > 0 ? Kind.NewerLeft : Kind.OnlyLeft;
+            mark = onlyL > 0 && takeL == 0 ? "нет на втором" : "возьму отсюда";
+            note = "Папка на обоих. Синхронизация возьмёт файлы отсюда. " + meta + ".";
         }
-        else if (there > 0 && here == 0 && other == 0)
+        else if (there > 0 && here == 0 && skip == 0)
         {
-            mark = "нет здесь";
-            meta = there + " " + Word(there, "файл", "файла", "файлов");
-            note = "Папка есть на обоих компьютерах. "
-                + there + " " + Word(there, "файл", "файла", "файлов")
-                + " есть только на втором, здесь их нет.";
+            kind = takeR > 0 ? Kind.NewerRight : Kind.OnlyRight;
+            mark = onlyR > 0 && takeR == 0 ? "нет здесь" : "возьму оттуда";
+            note = "Папка на обоих. Синхронизация возьмёт файлы оттуда. " + meta + ".";
         }
-        else if (here > 0 && there > 0 && other == 0)
+        else if (skip > 0 && here == 0 && there == 0)
         {
-            mark = "разъехалось";
-            meta = "только здесь " + here + ", только там " + there;
-            note = "Папка есть на обоих. Только здесь "
-                + here + ", только на втором " + there + ".";
+            kind = Kind.Unknown;
+            mark = "не прочиталось";
+            note = "Папка на обоих. " + meta + ". Эти файлы синк не трогает.";
         }
         else
         {
-            mark = "разное";
-            meta = DiffMeta(here, there, other);
-            note = "Папка есть на обоих. " + DiffMeta(here, there, other) + ".";
+            kind = Kind.Unknown;
+            mark = "разъехалось";
+            note = "Папка на обоих. Часть файлов тянет сюда, часть туда. "
+                + meta + ". Синхронизация обновит каждый файл по своей стороне.";
         }
 
         if (fileLike)
-            note += " Файл лучше взять целиком.";
+            note += " Это один файл с несколькими записями внутри.";
         else if (beside)
             note += " Это файлы прямо в папке, соседние папки показаны отдельно.";
-        else
-            note += " Проще скопировать папку целиком.";
 
         string shown = rel.Length == 0 ? "файлы в корне" : beside ? rel + " · файлы" : rel;
         return new Bundle
@@ -794,24 +856,12 @@ static class FolderCompare
             Path = shown,
             Rel = rel,
             Folder = !fileLike,
-            Kind = Kind.Unknown,
-            Files = here + there + other,
+            Kind = kind,
+            Files = here + there + skip,
             Meta = meta,
             Note = note,
             Label = mark
         };
-    }
-
-    static string DiffMeta(int here, int there, int other)
-    {
-        var parts = new List<string>();
-        if (here > 0)
-            parts.Add("только здесь " + here);
-        if (there > 0)
-            parts.Add("только там " + there);
-        if (other > 0)
-            parts.Add("разное содержимое " + other);
-        return parts.Count == 0 ? "отличается" : string.Join(", ", parts);
     }
 
     static Kind? Uniform(List<Hit> hits)
@@ -856,8 +906,11 @@ static class FolderCompare
 
         if (live == 0)
             return time ? Kind.TimeOnly : Kind.Same;
-        // Часть файлов есть с обеих сторон, часть нет: это не «папки нет».
-        if (matched && (left || right || unknown))
+        // Одинаковые файлы рядом не ломают направление синка.
+        // Только «частично нет файла» без разного содержимого сворачиваем в Mixed.
+        if (matched && left && !right && !unknown && !newerL)
+            return null;
+        if (matched && right && !left && !unknown && !newerR)
             return null;
         if (unknown || (left && right))
             return null;
@@ -952,13 +1005,13 @@ static class FolderCompare
         string n = count + " " + Word(count, "файл", "файла", "файлов");
         return kind switch
         {
-            Kind.OnlyRight => "Этой папки нет здесь. Внутри " + n + ". Проще скопировать её всю.",
-            Kind.OnlyLeft => "Этой папки нет там. Внутри " + n + ". Проще скопировать её всю.",
-            Kind.NewerRight => "Эта папка новее там. Внутри " + n + ". Проще скопировать её всю.",
-            Kind.NewerLeft => "Эта папка новее здесь. Внутри " + n + ". Проще скопировать её всю.",
+            Kind.OnlyRight => "Этой папки нет здесь. Синхронизация скопирует её сюда. Внутри " + n + ".",
+            Kind.OnlyLeft => "Этой папки нет там. Синхронизация скопирует её туда. Внутри " + n + ".",
+            Kind.NewerRight => "Синхронизация возьмёт файлы оттуда. Затронет " + n + ".",
+            Kind.NewerLeft => "Синхронизация возьмёт файлы отсюда. Затронет " + n + ".",
             Kind.TimeOnly => "Содержимое одно, отличается только время.",
             Kind.Same => "Папка совпадает.",
-            _ => "Внутри разное с обеих сторон."
+            _ => "Внутри разное с обеих сторон. Открой строку, чтобы увидеть файлы."
         };
     }
 
@@ -967,10 +1020,10 @@ static class FolderCompare
         string n = count + " " + Word(count, "файл", "файла", "файлов");
         string side = kind switch
         {
-            Kind.OnlyRight => "Этих файлов нет здесь.",
-            Kind.OnlyLeft => "Этих файлов нет там.",
-            Kind.NewerRight => "Эти файлы новее там.",
-            Kind.NewerLeft => "Эти файлы новее здесь.",
+            Kind.OnlyRight => "Этих файлов нет здесь. Синхронизация скопирует их сюда.",
+            Kind.OnlyLeft => "Этих файлов нет там. Синхронизация скопирует их туда.",
+            Kind.NewerRight => "Синхронизация возьмёт эти файлы оттуда.",
+            Kind.NewerLeft => "Синхронизация возьмёт эти файлы отсюда.",
             Kind.TimeOnly => "У этих файлов отличается только время.",
             Kind.Same => "Эти файлы совпадают.",
             _ => "Эти файлы отличаются."
@@ -983,13 +1036,13 @@ static class FolderCompare
         string n = count + " " + Word(count, "запись", "записи", "записей");
         return kind switch
         {
-            Kind.NewerRight => "Файл новее там. Внутри " + n + ".",
-            Kind.NewerLeft => "Файл новее здесь. Внутри " + n + ".",
+            Kind.NewerRight => "Синхронизация возьмёт архив оттуда. Внутри " + n + ".",
+            Kind.NewerLeft => "Синхронизация возьмёт архив отсюда. Внутри " + n + ".",
             Kind.OnlyRight => "Этого файла нет здесь. Внутри " + n + ".",
             Kind.OnlyLeft => "Этого файла нет там. Внутри " + n + ".",
             Kind.TimeOnly => "Содержимое одно, отличается только время.",
             Kind.Same => "Файл совпадает.",
-            _ => "Внутри файла разное с обеих сторон."
+            _ => "Внутри архива разное. Синхронизация возьмёт архив целиком с выбранной стороны."
         };
     }
 
@@ -1012,7 +1065,8 @@ static class FolderCompare
     }
 
     /// <summary>
-    /// Какие файлы переписать, чтобы на обеих сторонах осталась более новая копия. Папка берётся целиком.
+    /// Какие файлы переписать. Непрочитанные пропускаем. Разное содержимое уже размечено Prefer.
+    /// Hold только если один и тот же путь тянет сразу в обе стороны.
     /// </summary>
     public static List<Move> Plan(List<Hit> hits, string folder)
     {
@@ -1021,7 +1075,7 @@ static class FolderCompare
         {
             if (Noise(hit))
                 continue;
-            if (hit.Kind is Kind.Same or Kind.TimeOnly)
+            if (hit.Kind is Kind.Same or Kind.TimeOnly or Kind.Unknown)
                 continue;
             string rel = Place(hit);
             if (rel.Length == 0)
@@ -1051,20 +1105,35 @@ static class FolderCompare
         return list;
     }
 
+    /// <summary>Файлы под корневой папкой для панели деталей.</summary>
+    public static List<Hit> Under(IReadOnlyList<Hit> hits, string folder, int limit = 40)
+    {
+        if (folder.Length == 0)
+            return new List<Hit>();
+        var list = new List<Hit>();
+        foreach (var hit in hits)
+        {
+            if (Noise(hit) || Quiet(hit.Kind))
+                continue;
+            string rel = Place(hit);
+            if (!rel.Equals(folder, StringComparison.OrdinalIgnoreCase)
+                && !rel.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase))
+                continue;
+            list.Add(hit);
+            if (list.Count >= limit)
+                break;
+        }
+
+        return list;
+    }
+
     sealed class PlanAcc
     {
         bool _left;
         bool _right;
-        bool _unclear;
-        long _leftTicks;
-        long _rightTicks;
 
         public void Take(Hit hit)
         {
-            if (hit.Left != null)
-                _leftTicks = hit.Left.Ticks;
-            if (hit.Right != null)
-                _rightTicks = hit.Right.Ticks;
             switch (hit.Kind)
             {
                 case Kind.OnlyLeft:
@@ -1075,27 +1144,18 @@ static class FolderCompare
                 case Kind.NewerRight:
                     _right = true;
                     break;
-                default:
-                    _unclear = true;
-                    break;
             }
         }
 
         public Move? Build(string rel)
         {
-            if (_left && !_right && !_unclear)
+            if (_left && !_right)
                 return new Move { Rel = rel, FromLeft = true };
-            if (_right && !_left && !_unclear)
+            if (_right && !_left)
                 return new Move { Rel = rel, FromLeft = false };
-            // Разное содержимое: дату файла не берём. Иначе копия «обновляет» старым.
-            if (_unclear)
+            if (_left && _right)
                 return new Move { Rel = rel, Hold = true };
-            var side = Newer(_leftTicks, _rightTicks);
-            if (side == Kind.NewerLeft)
-                return new Move { Rel = rel, FromLeft = true };
-            if (side == Kind.NewerRight)
-                return new Move { Rel = rel, FromLeft = false };
-            return new Move { Rel = rel, Hold = true };
+            return null;
         }
     }
 
@@ -1170,7 +1230,9 @@ static class FolderCompare
             if (back.Files.Count != left.Files.Count)
                 throw new InvalidOperationException("пакет");
             var hits = Diff(left, right);
-            if (!hits.Any(hit => hit.Title.Contains("A.java") && hit.Kind == Kind.Unknown && hit.Note.StartsWith("Содержимое разное")))
+            if (!hits.Any(hit => hit.Title.Contains("A.java")
+                && hit.Kind is Kind.NewerLeft or Kind.NewerRight
+                && hit.Note.Contains("Синхронизация возьмёт", StringComparison.Ordinal)))
                 throw new InvalidOperationException("java");
             if (!hits.Any(hit => hit.Title.Contains("same.txt") && hit.Kind == Kind.TimeOnly))
                 throw new InvalidOperationException("время");
@@ -1180,6 +1242,11 @@ static class FolderCompare
             string explained = Explain(root, other, java, null);
             if (!explained.Contains('1') || !explained.Contains('2'))
                 throw new InvalidOperationException("пояснение");
+            var allPlan = Plan(hits, "");
+            if (!allPlan.Any(move => move.Rel.Contains("A.java", StringComparison.OrdinalIgnoreCase) && !move.Hold))
+                throw new InvalidOperationException("java в плане");
+            if (!allPlan.Any(move => move.Rel.EndsWith("p.jar", StringComparison.OrdinalIgnoreCase) && !move.Hold))
+                throw new InvalidOperationException("jar в плане");
             CheckPartialOnly();
         }
         finally
@@ -1230,6 +1297,7 @@ static class FolderCompare
         Need(folded.Any(b => b.Path == "loose.jar" && !b.Folder && b.File != null), "файл");
         Need(folded.Any(b => b.Path == "Mix" && b.Folder && b.Label == "разъехалось"), "микс");
         Need(folded.All(b => !b.Path.Contains('/') && !b.Path.Contains(".gradle", StringComparison.OrdinalIgnoreCase) && !b.Path.Contains(".github", StringComparison.OrdinalIgnoreCase)), "без мусора");
+        Need(folded.All(b => !b.Note.Contains("Проще скопировать", StringComparison.Ordinal)), "без «проще скопировать»");
 
         var split = new List<Hit>
         {
@@ -1238,6 +1306,17 @@ static class FolderCompare
         };
         var two = Fold(split, false);
         Need(two.Count == 1 && two[0].Folder && two[0].Path == "P" && two[0].Label == "разъехалось", "два файла");
+        Need(two[0].Note.Contains("Синхронизация обновит", StringComparison.Ordinal), "микс поясняет синк");
+
+        var content = new List<Hit>
+        {
+            new() { Title = "World/a.dat", Kind = Kind.Same },
+            new() { Title = "World/b.dat", Kind = Kind.NewerLeft, Note = "разное" },
+            new() { Title = "World/c.dat", Kind = Kind.NewerLeft, Note = "разное" }
+        };
+        var world = Fold(content, false);
+        Need(world.Count == 1 && world[0].Path == "World" && world[0].Kind == Kind.NewerLeft, "разное + одинаковые = возьму отсюда");
+        Need(world[0].Note.Contains("отсюда", StringComparison.Ordinal), "world пояснение");
 
         var shop = new List<Hit>
         {
@@ -1286,6 +1365,24 @@ static class FolderCompare
         Need(plan.Count == 2, "план");
         Need(plan.Any(move => move.Rel == "Zshop/a.txt" && move.FromLeft && !move.Hold), "отсюда");
         Need(plan.Any(move => move.Rel == "Zshop/b.txt" && !move.FromLeft && !move.Hold), "оттуда");
+
+        var holdHits = new List<Hit>
+        {
+            new() { Title = "one.txt", Kind = Kind.NewerLeft },
+            new() { Title = "one.txt", Kind = Kind.NewerRight }
+        };
+        var held = Plan(holdHits, "");
+        Need(held.Count == 1 && held[0].Hold, "конфликт направлений = Hold");
+
+        var skipHits = new List<Hit>
+        {
+            new() { Title = "skip.bin", Kind = Kind.Unknown, Note = "не прочитался" },
+            new() { Title = "ok.txt", Kind = Kind.NewerLeft }
+        };
+        var skipPlan = Plan(skipHits, "");
+        Need(skipPlan.Count == 1 && skipPlan[0].Rel == "ok.txt" && !skipPlan[0].Hold, "непрочитанное не блокирует план");
+
+        Need(Under(content, "World", 10).Count == 2, "Under");
     }
 
     static void Need(bool ok, string name)
@@ -1356,21 +1453,15 @@ static class FolderCompare
                 Entry = name,
                 Text = IsTextName(name)
             };
+            // Архив копируется целиком: направление одно на все записи.
+            hit.Kind = Prefer(left, right);
+            string side = hit.Kind == Kind.NewerLeft ? "отсюда" : "оттуда";
             if (a == null)
-            {
-                hit.Kind = Kind.OnlyRight;
-                hit.Note = "Внутри архива нет здесь.";
-            }
+                hit.Note = "Внутри архива этой записи нет здесь. Синхронизация возьмёт архив " + side + ".";
             else if (b == null)
-            {
-                hit.Kind = Kind.OnlyLeft;
-                hit.Note = "Внутри архива нет там.";
-            }
+                hit.Note = "Внутри архива этой записи нет там. Синхронизация возьмёт архив " + side + ".";
             else
-            {
-                hit.Kind = Kind.Unknown;
-                hit.Note = "Содержимое разное. Внутри архива.";
-            }
+                hit.Note = "Внутри архива разное. Синхронизация возьмёт архив " + side + ".";
 
             hits.Add(hit);
         }
@@ -1417,19 +1508,7 @@ static class FolderCompare
         {
             hit.Kind = Kind.Unknown;
             hit.Text = false;
-            hit.Note = "Файл не прочитался.";
-            return hit;
-        }
-
-        if (body == BodyState.Unknown)
-        {
-            hit.Kind = Kind.Unknown;
-            hit.Text = false;
-            hit.Note = "Крупный файл: размер совпал, содержимое не читал.";
-            if (TimeApart(left.Ticks, right.Ticks))
-                hit.Note = Newer(left.Ticks, right.Ticks) == Kind.NewerLeft
-                    ? "Крупный файл. Время новее в первой папке, содержимое не читал."
-                    : "Крупный файл. Время новее во второй папке, содержимое не читал.";
+            hit.Note = "Файл не прочитался. Синхронизация его не трогает.";
             return hit;
         }
 
@@ -1443,15 +1522,33 @@ static class FolderCompare
             return hit;
         }
 
-        // Время файла врёт после копирования и сборки. Разное содержимое не зовём «новее».
-        hit.Kind = Kind.Unknown;
-        hit.Note = "Содержимое разное.";
-        var byTime = Newer(left.Ticks, right.Ticks);
-        if (byTime == Kind.NewerLeft)
-            hit.Note += " По дате файла новее здесь, но дате после копии верить нельзя.";
-        else if (byTime == Kind.NewerRight)
-            hit.Note += " По дате файла новее там, но дате после копии верить нельзя.";
+        // Разное или крупный без хеша: для синка выбираем сторону правилом Prefer.
+        hit.Kind = Prefer(left, right);
+        hit.Text = text && body == BodyState.Different;
+        if (body == BodyState.Unknown)
+        {
+            hit.Note = hit.Kind == Kind.NewerLeft
+                ? "Крупный файл, содержимое целиком не сверял. Синхронизация возьмёт версию здесь."
+                : "Крупный файл, содержимое целиком не сверял. Синхронизация возьмёт версию там.";
+            return hit;
+        }
+
+        hit.Note = hit.Kind == Kind.NewerLeft
+            ? "Содержимое разное. Синхронизация возьмёт версию здесь."
+            : "Содержимое разное. Синхронизация возьмёт версию там.";
         return hit;
+    }
+
+    /// <summary>
+    /// Куда писать при синке, если содержимое разное.
+    /// Больший файл важнее. Потом дата. Если всё ровно, берём «Здесь».
+    /// </summary>
+    static Kind Prefer(FileRow left, FileRow right)
+    {
+        if (left.Size != right.Size)
+            return left.Size > right.Size ? Kind.NewerLeft : Kind.NewerRight;
+        var byTime = Newer(left.Ticks, right.Ticks);
+        return byTime == Kind.Unknown ? Kind.NewerLeft : byTime;
     }
 
     static BodyState Body(FileRow left, FileRow right)

@@ -18,7 +18,9 @@ using Zwmenu.Services;
 namespace Zwmenu.Overlay;
 
 /// <summary>
-/// Две папки рядом. Список это папки в корне. Синхронизация переписывает папку целиком: новый файл заменяет старый.
+/// Две папки рядом. Список это папки в корне.
+/// Синхронизация копирует каждый отличающийся файл по правилу сравнения: нет файла — с той стороны где есть,
+/// разное содержимое — чаще с «Здесь», если размер или дата явно тянут в другую сторону.
 /// </summary>
 public sealed class CompareWindow : Window
 {
@@ -58,7 +60,7 @@ public sealed class CompareWindow : Window
     string _syncNote = "";
     readonly TextBlock _empty = new()
     {
-        Text = "Выбери две папки и сравни их.\nПотом синхронизация обновит папку целиком: новый файл заменит старый на обоих компьютерах.",
+        Text = "Выбери две папки и сравни их.\nСинхронизация копирует отличающиеся файлы: чего нет — добавит, разное — возьмёт по правилу «Здесь» или по размеру и дате.",
         Foreground = TemplateTheme.Brush(TemplateTheme.FgDim),
         TextWrapping = TextWrapping.Wrap,
         TextAlignment = TextAlignment.Center,
@@ -120,7 +122,7 @@ public sealed class CompareWindow : Window
         _list.MouseDoubleClick += (_, _) => OpenRow();
 
         _detail.IsReadOnly = true;
-        _detail.Height = 72;
+        _detail.Height = 120;
         _detail.TextWrapping = TextWrapping.Wrap;
         _detail.BorderThickness = new Thickness(0);
         _detail.Background = System.Windows.Media.Brushes.Transparent;
@@ -160,8 +162,8 @@ public sealed class CompareWindow : Window
         var tools = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
         tools.Children.Add(_peer);
         tools.Children.Add(TemplateTheme.Pill("Сравнить", Start, accent: true));
-        tools.Children.Add(TemplateTheme.Pill("Синхронизировать всё", () => Sync(false), accent: true, hint: "Новый файл заменит старый. Папка копируется целиком, на обоих компьютерах."));
-        tools.Children.Add(TemplateTheme.Pill("Эту папку", () => Sync(true), hint: "Обновить только выбранную папку."));
+        tools.Children.Add(TemplateTheme.Pill("Синхронизировать всё", () => Sync(false), accent: true, hint: "Скопирует все отличающиеся файлы по правилу сравнения. Непрочитанные пропустит."));
+        tools.Children.Add(TemplateTheme.Pill("Эту папку", () => Sync(true), hint: "То же для выбранной папки в списке."));
         tools.Children.Add(_same);
         tools.Children.Add(_filter);
 
@@ -424,8 +426,8 @@ public sealed class CompareWindow : Window
         if (work.Count == 0)
         {
             _status.Text = hold > 0
-                ? "Время почти одно, кто новее, неясно. Файлов: " + hold + "."
-                : "Обновлять нечего. Файлы уже совпадают.";
+                ? "Нечего копировать: у " + hold + " файлов направление сюда и туда сразу. Открой строку и посмотри список."
+                : "Обновлять нечего. Файлы уже совпадают или остались только непрочитанные.";
             return;
         }
 
@@ -484,7 +486,9 @@ public sealed class CompareWindow : Window
 
         if (gen != _gen)
             return;
-        _syncNote = "Обновлено файлов: " + ok + (bad > 0 ? ". Не записалось: " + bad + "." : ".") + (hold > 0 ? " Неясно по времени: " + hold + "." : "");
+        _syncNote = "Обновлено файлов: " + ok
+            + (bad > 0 ? ". Не записалось: " + bad + "." : ".")
+            + (hold > 0 ? " Пропущено (конфликт направлений): " + hold + "." : "");
         Start();
     }
 
@@ -594,7 +598,7 @@ public sealed class CompareWindow : Window
                 Rel = bundle.Rel,
                 Meta = bundle.Folder || bundle.File == null ? bundle.Meta : Meta(bundle.File),
                 Note = bundle.Note,
-                MarkBrush = bundle.Label.Length > 0 || bundle.Note.StartsWith("Папка есть на обоих")
+                MarkBrush = bundle.Kind == FolderCompare.Kind.Unknown
                     ? TemplateTheme.Brush(TemplateTheme.StatusWarn)
                     : BrushOf(bundle.Kind),
                 Quiet = quiet,
@@ -660,12 +664,12 @@ public sealed class CompareWindow : Window
     {
         FolderCompare.Kind.OnlyLeft => "только здесь",
         FolderCompare.Kind.OnlyRight => "только там",
-        FolderCompare.Kind.NewerLeft => "новее здесь",
-        FolderCompare.Kind.NewerRight => "новее там",
+        FolderCompare.Kind.NewerLeft => "возьму отсюда",
+        FolderCompare.Kind.NewerRight => "возьму оттуда",
         FolderCompare.Kind.TimeOnly => "время разное",
         FolderCompare.Kind.Same => "одинаковые",
-        FolderCompare.Kind.Unknown when note.StartsWith("Папка есть на обоих") => "отличается",
-        FolderCompare.Kind.Unknown when note.StartsWith("Содержимое разное") => "разное",
+        FolderCompare.Kind.Unknown when note.Contains("не прочиталось", StringComparison.Ordinal) => "не прочиталось",
+        FolderCompare.Kind.Unknown => "разъехалось",
         _ => "не сверил"
     };
 
@@ -711,6 +715,37 @@ public sealed class CompareWindow : Window
         if (_list.SelectedItem is not Row row)
         {
             _detail.Text = "";
+            return;
+        }
+
+        if (row.Folder)
+        {
+            var under = FolderCompare.Under(_saved, row.Rel, 40);
+            if (under.Count == 0)
+            {
+                _detail.Text = row.Note;
+                return;
+            }
+
+            var lines = new System.Text.StringBuilder();
+            lines.AppendLine(row.Note);
+            lines.AppendLine();
+            lines.AppendLine("Файлы (первые " + under.Count + "):");
+            foreach (var hit in under)
+            {
+                string mark = hit.Kind switch
+                {
+                    FolderCompare.Kind.OnlyLeft => "только здесь",
+                    FolderCompare.Kind.OnlyRight => "только там",
+                    FolderCompare.Kind.NewerLeft => "отсюда",
+                    FolderCompare.Kind.NewerRight => "оттуда",
+                    FolderCompare.Kind.Unknown => "пропуск",
+                    _ => hit.Kind.ToString()
+                };
+                lines.AppendLine("· " + hit.Title + " · " + mark);
+            }
+
+            _detail.Text = lines.ToString().TrimEnd();
             return;
         }
 
