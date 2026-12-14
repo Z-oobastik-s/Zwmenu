@@ -125,7 +125,7 @@ static class FolderPeer
             return Task.FromResult<FolderCompare.Tree?>(null);
         }
 
-        return WithTimeout(wait, cancel, TimeSpan.FromSeconds(90));
+        return WithTimeout(wait, cancel, TimeSpan.FromSeconds(180));
     }
 
     public static Task<byte[]?> BlobAsync(string root, string rel, string entry, CancellationToken cancel)

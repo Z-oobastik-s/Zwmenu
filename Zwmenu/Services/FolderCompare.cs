@@ -5,6 +5,7 @@ namespace Zwmenu.Services;
 
 /// <summary>
 /// Сравнение двух папок по содержимому. Одинаковый файл с разным временем не считается новее.
+/// Разное содержимое тоже не зовём новее: дата файла после копии врёт.
 /// У jar сверяются файлы внутри, у текста можно показать другую строку.
 /// В списке каждая папка в корне это одна строка. Сборка, gradle и git не входят.
 /// </summary>
@@ -135,6 +136,7 @@ static class FolderCompare
                 string name = Path.GetFileName(child);
                 if (name.Length == 0)
                     continue;
+                name = NormName(name);
                 string childRel = rel.Length == 0 ? name : rel + "/" + name;
                 FileAttributes attr;
                 try { attr = File.GetAttributes(child); }
@@ -774,16 +776,18 @@ static class FolderCompare
 
     static Kind? Uniform(List<Hit> hits)
     {
-        bool left = false, right = false, newerL = false, newerR = false, unknown = false, time = false;
+        bool left = false, right = false, newerL = false, newerR = false, unknown = false, time = false, matched = false;
         int live = 0;
         foreach (var hit in hits)
         {
             switch (hit.Kind)
             {
                 case Kind.Same:
+                    matched = true;
                     break;
                 case Kind.TimeOnly:
                     time = true;
+                    matched = true;
                     break;
                 case Kind.OnlyLeft:
                     left = true;
@@ -812,6 +816,9 @@ static class FolderCompare
 
         if (live == 0)
             return time ? Kind.TimeOnly : Kind.Same;
+        // Часть файлов есть с обеих сторон, часть нет: это не «папки нет».
+        if (matched && (left || right || unknown))
+            return null;
         if (unknown || (left && right))
             return null;
         if (right)
@@ -891,6 +898,14 @@ static class FolderCompare
         name.Equals("Thumbs.db", StringComparison.OrdinalIgnoreCase)
         || name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
         || name.Equals(".DS_Store", StringComparison.OrdinalIgnoreCase);
+
+    static string NormName(string name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return "";
+        try { return name.Normalize(NormalizationForm.FormC).Trim(); }
+        catch { return name.Trim(); }
+    }
 
     static string FolderNote(Kind kind, int count)
     {
@@ -1032,6 +1047,9 @@ static class FolderCompare
                 return new Move { Rel = rel, FromLeft = true };
             if (_right && !_left && !_unclear)
                 return new Move { Rel = rel, FromLeft = false };
+            // Разное содержимое: дату файла не берём. Иначе копия «обновляет» старым.
+            if (_unclear)
+                return new Move { Rel = rel, Hold = true };
             var side = Newer(_leftTicks, _rightTicks);
             if (side == Kind.NewerLeft)
                 return new Move { Rel = rel, FromLeft = true };
@@ -1112,7 +1130,7 @@ static class FolderCompare
             if (back.Files.Count != left.Files.Count)
                 throw new InvalidOperationException("пакет");
             var hits = Diff(left, right);
-            if (!hits.Any(hit => hit.Title.Contains("A.java") && hit.Kind == Kind.NewerLeft))
+            if (!hits.Any(hit => hit.Title.Contains("A.java") && hit.Kind == Kind.Unknown && hit.Note.StartsWith("Содержимое разное")))
                 throw new InvalidOperationException("java");
             if (!hits.Any(hit => hit.Title.Contains("same.txt") && hit.Kind == Kind.TimeOnly))
                 throw new InvalidOperationException("время");
@@ -1122,6 +1140,7 @@ static class FolderCompare
             string explained = Explain(root, other, java, null);
             if (!explained.Contains('1') || !explained.Contains('2'))
                 throw new InvalidOperationException("пояснение");
+            CheckPartialOnly();
         }
         finally
         {
@@ -1130,6 +1149,18 @@ static class FolderCompare
         }
 
         CheckFold();
+    }
+
+    static void CheckPartialOnly()
+    {
+        var hits = new List<Hit>
+        {
+            new() { Title = "Ztnt/a.txt", Kind = Kind.Same },
+            new() { Title = "Ztnt/b.txt", Kind = Kind.OnlyLeft },
+            new() { Title = "Ztnt/c.txt", Kind = Kind.OnlyLeft }
+        };
+        var folded = Fold(hits, false);
+        Need(folded.Count == 1 && folded[0].Folder && folded[0].Path == "Ztnt" && folded[0].Note.StartsWith("И тут и там"), "частично");
     }
 
     static void CheckFold()
@@ -1286,12 +1317,21 @@ static class FolderCompare
                 Text = IsTextName(name)
             };
             if (a == null)
+            {
                 hit.Kind = Kind.OnlyRight;
+                hit.Note = "Внутри архива нет здесь.";
+            }
             else if (b == null)
+            {
                 hit.Kind = Kind.OnlyLeft;
+                hit.Note = "Внутри архива нет там.";
+            }
             else
-                hit.Kind = Newer(left.Ticks, right.Ticks);
-            hit.Note = "Внутри архива.";
+            {
+                hit.Kind = Kind.Unknown;
+                hit.Note = "Содержимое разное. Внутри архива.";
+            }
+
             hits.Add(hit);
         }
 
@@ -1363,13 +1403,14 @@ static class FolderCompare
             return hit;
         }
 
-        hit.Kind = Newer(left.Ticks, right.Ticks);
-        hit.Note = hit.Kind switch
-        {
-            Kind.NewerLeft => "Содержимое новее в первой папке.",
-            Kind.NewerRight => "Содержимое новее во второй папке.",
-            _ => "Содержимое разное, время почти одно."
-        };
+        // Время файла врёт после копирования и сборки. Разное содержимое не зовём «новее».
+        hit.Kind = Kind.Unknown;
+        hit.Note = "Содержимое разное.";
+        var byTime = Newer(left.Ticks, right.Ticks);
+        if (byTime == Kind.NewerLeft)
+            hit.Note += " По дате файла новее здесь, но дате после копии верить нельзя.";
+        else if (byTime == Kind.NewerRight)
+            hit.Note += " По дате файла новее там, но дате после копии верить нельзя.";
         return hit;
     }
 

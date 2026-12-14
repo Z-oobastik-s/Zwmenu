@@ -51,6 +51,8 @@ public sealed class CompareWindow : Window
     string _rightRoot = "";
     bool _peerSide;
     int _unread;
+    int _leftFiles;
+    int _rightFiles;
     bool _ready;
     bool _busy;
     string _syncNote = "";
@@ -367,7 +369,7 @@ public sealed class CompareWindow : Window
             if (gen != _gen)
                 return;
             var hits = FolderCompare.Diff(leftTree, rightTree);
-            ShowHits(left, right, peer, hits, leftTree.Unread + rightTree.Unread);
+            ShowHits(left, right, peer, hits, leftTree.Unread + rightTree.Unread, leftTree.Files.Count, rightTree.Files.Count);
             Remember(left, right, peer);
         }
         catch (OperationCanceledException)
@@ -550,7 +552,7 @@ public sealed class CompareWindow : Window
         }
     }
 
-    void ShowHits(string left, string right, bool peer, List<FolderCompare.Hit> hits, int unread)
+    void ShowHits(string left, string right, bool peer, List<FolderCompare.Hit> hits, int unread, int leftFiles, int rightFiles)
     {
         _leftRoot = left;
         _rightRoot = right;
@@ -558,6 +560,8 @@ public sealed class CompareWindow : Window
         _saved.Clear();
         _saved.AddRange(hits);
         _unread = unread;
+        _leftFiles = leftFiles;
+        _rightFiles = rightFiles;
         _ready = true;
         Paint();
     }
@@ -641,6 +645,9 @@ public sealed class CompareWindow : Window
             text += ". Сборку, gradle и git не считаю.";
         }
 
+        text += " Файлов: здесь " + _leftFiles + ", там " + _rightFiles + ".";
+        if (_peerSide && _leftFiles > 40 && _rightFiles * 5 < _leftFiles)
+            text += " На втором нашлось мало. Проверь путь «Другая».";
         if (_unread > 0)
             text += " Не прочиталось " + _unread + ".";
         if (_peerSide)
