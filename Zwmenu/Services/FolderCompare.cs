@@ -82,6 +82,7 @@ static class FolderCompare
         public int Files;
         public string Meta = "";
         public string Note = "";
+        public string Label = "";
         public Hit? File;
     }
 
@@ -658,16 +659,7 @@ static class FolderCompare
                             rest++;
                     }
 
-                    rows.Add(new Bundle
-                    {
-                        Path = path,
-                        Rel = path,
-                        Folder = false,
-                        Kind = Kind.Unknown,
-                        Files = left + right + rest,
-                        Meta = "здесь " + left + ", там " + right,
-                        Note = "И тут и там: здесь " + left + ", там " + right + ". Файл лучше взять целиком."
-                    });
+                    rows.Add(MixedBundle(path, left, right, rest, beside: false, fileLike: true));
                     continue;
                 }
 
@@ -754,24 +746,72 @@ static class FolderCompare
         };
     }
 
-    static Bundle MixedBundle(string rel, int here, int there, int other, bool beside)
+    static Bundle MixedBundle(string rel, int here, int there, int other, bool beside, bool fileLike = false)
     {
-        string note = "И тут и там: здесь " + here + ", там " + there
-            + (other > 0 ? ", не сверено " + other : "")
-            + (beside
-                ? ". Это файлы прямо в папке, соседние папки показаны отдельно."
-                : ". Проще скопировать папку целиком.");
+        string mark;
+        string meta;
+        string note;
+        if (here > 0 && there == 0 && other == 0)
+        {
+            mark = "нет на втором";
+            meta = here + " " + Word(here, "файл", "файла", "файлов");
+            note = "Папка есть на обоих компьютерах. "
+                + here + " " + Word(here, "файл", "файла", "файлов")
+                + " есть только здесь, на втором их нет.";
+        }
+        else if (there > 0 && here == 0 && other == 0)
+        {
+            mark = "нет здесь";
+            meta = there + " " + Word(there, "файл", "файла", "файлов");
+            note = "Папка есть на обоих компьютерах. "
+                + there + " " + Word(there, "файл", "файла", "файлов")
+                + " есть только на втором, здесь их нет.";
+        }
+        else if (here > 0 && there > 0 && other == 0)
+        {
+            mark = "разъехалось";
+            meta = "только здесь " + here + ", только там " + there;
+            note = "Папка есть на обоих. Только здесь "
+                + here + ", только на втором " + there + ".";
+        }
+        else
+        {
+            mark = "разное";
+            meta = DiffMeta(here, there, other);
+            note = "Папка есть на обоих. " + DiffMeta(here, there, other) + ".";
+        }
+
+        if (fileLike)
+            note += " Файл лучше взять целиком.";
+        else if (beside)
+            note += " Это файлы прямо в папке, соседние папки показаны отдельно.";
+        else
+            note += " Проще скопировать папку целиком.";
+
         string shown = rel.Length == 0 ? "файлы в корне" : beside ? rel + " · файлы" : rel;
         return new Bundle
         {
             Path = shown,
             Rel = rel,
-            Folder = true,
+            Folder = !fileLike,
             Kind = Kind.Unknown,
             Files = here + there + other,
-            Meta = "здесь " + here + ", там " + there,
-            Note = note
+            Meta = meta,
+            Note = note,
+            Label = mark
         };
+    }
+
+    static string DiffMeta(int here, int there, int other)
+    {
+        var parts = new List<string>();
+        if (here > 0)
+            parts.Add("только здесь " + here);
+        if (there > 0)
+            parts.Add("только там " + there);
+        if (other > 0)
+            parts.Add("разное содержимое " + other);
+        return parts.Count == 0 ? "отличается" : string.Join(", ", parts);
     }
 
     static Kind? Uniform(List<Hit> hits)
@@ -1160,7 +1200,7 @@ static class FolderCompare
             new() { Title = "Ztnt/c.txt", Kind = Kind.OnlyLeft }
         };
         var folded = Fold(hits, false);
-        Need(folded.Count == 1 && folded[0].Folder && folded[0].Path == "Ztnt" && folded[0].Note.StartsWith("И тут и там"), "частично");
+        Need(folded.Count == 1 && folded[0].Folder && folded[0].Path == "Ztnt" && folded[0].Label == "нет на втором" && folded[0].Note.Contains("только здесь"), "частично");
     }
 
     static void CheckFold()
@@ -1188,7 +1228,7 @@ static class FolderCompare
         Need(folded.Any(b => b.Path == "BentoBox" && b.Folder && b.Kind == Kind.NewerRight && b.Files == 2 && b.File != null && b.File.Title.Contains("A.java")), "бенто");
         Need(folded.Any(b => b.Path == "Other" && b.Folder && b.Kind == Kind.NewerLeft), "другая");
         Need(folded.Any(b => b.Path == "loose.jar" && !b.Folder && b.File != null), "файл");
-        Need(folded.Any(b => b.Path == "Mix" && b.Folder && b.Note.StartsWith("И тут и там")), "микс");
+        Need(folded.Any(b => b.Path == "Mix" && b.Folder && b.Label == "разъехалось"), "микс");
         Need(folded.All(b => !b.Path.Contains('/') && !b.Path.Contains(".gradle", StringComparison.OrdinalIgnoreCase) && !b.Path.Contains(".github", StringComparison.OrdinalIgnoreCase)), "без мусора");
 
         var split = new List<Hit>
@@ -1197,7 +1237,7 @@ static class FolderCompare
             new() { Title = "P/b.txt", Kind = Kind.NewerRight, Text = true, Note = "b" }
         };
         var two = Fold(split, false);
-        Need(two.Count == 1 && two[0].Folder && two[0].Path == "P" && two[0].Note.StartsWith("И тут и там"), "два файла");
+        Need(two.Count == 1 && two[0].Folder && two[0].Path == "P" && two[0].Label == "разъехалось", "два файла");
 
         var shop = new List<Hit>
         {
@@ -1215,7 +1255,7 @@ static class FolderCompare
         for (int i = 0; i < 9; i++)
             many.Add(new Hit { Title = "Big/f" + i + ".txt", Kind = i % 2 == 0 ? Kind.NewerLeft : Kind.NewerRight, Note = "n" });
         var big = Fold(many, false);
-        Need(big.Count == 1 && big[0].Folder && big[0].Path == "Big" && big[0].Note.StartsWith("И тут и там"), "куча");
+        Need(big.Count == 1 && big[0].Folder && big[0].Path == "Big" && big[0].Label == "разъехалось", "куча");
 
         var same = new List<Hit>
         {

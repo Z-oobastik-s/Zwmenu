@@ -586,14 +586,15 @@ public sealed class CompareWindow : Window
                     other++;
             }
 
+            string mark = bundle.Label.Length > 0 ? bundle.Label : Mark(bundle.Kind, bundle.Note);
             _rows.Add(new Row
             {
-                Mark = Mark(bundle.Kind, bundle.Note),
+                Mark = mark,
                 Path = bundle.Path,
                 Rel = bundle.Rel,
                 Meta = bundle.Folder || bundle.File == null ? bundle.Meta : Meta(bundle.File),
                 Note = bundle.Note,
-                MarkBrush = bundle.Note.StartsWith("И тут и там")
+                MarkBrush = bundle.Label.Length > 0 || bundle.Note.StartsWith("Папка есть на обоих")
                     ? TemplateTheme.Brush(TemplateTheme.StatusWarn)
                     : BrushOf(bundle.Kind),
                 Quiet = quiet,
@@ -663,7 +664,7 @@ public sealed class CompareWindow : Window
         FolderCompare.Kind.NewerRight => "новее там",
         FolderCompare.Kind.TimeOnly => "время разное",
         FolderCompare.Kind.Same => "одинаковые",
-        FolderCompare.Kind.Unknown when note.StartsWith("И тут и там") => "и тут и там",
+        FolderCompare.Kind.Unknown when note.StartsWith("Папка есть на обоих") => "отличается",
         FolderCompare.Kind.Unknown when note.StartsWith("Содержимое разное") => "разное",
         _ => "не сверил"
     };
