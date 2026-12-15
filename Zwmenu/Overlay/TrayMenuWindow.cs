@@ -7,10 +7,9 @@ using Zwmenu.Services;
 
 namespace Zwmenu.Overlay;
 
-/// <summary>Меню значка: свои цвета, лента снимков и просмотр по наведению.</summary>
+/// <summary>Меню значка: свои цвета, лента снимков и просмотр по наведению. Без дублей медиа.</summary>
 public sealed class TrayMenuWindow : Window
 {
-    public static event Action? StatusRequested;
     public static event Action? SettingsRequested;
     public static event Action? ExitRequested;
 
@@ -66,11 +65,6 @@ public sealed class TrayMenuWindow : Window
         };
         _main.Children.Add(Head(clipPhase));
         _main.Children.Add(ForgeChrome.Card(Shots(), new Thickness(8, 8, 8, 8)));
-        _main.Children.Add(ForgeChrome.Section("Медиа"));
-        _main.Children.Add(Row("Открыть статус", () => { CloseMenu(); StatusRequested?.Invoke(); }));
-        _main.Children.Add(Row("Просмотр фото", () => { CloseMenu(); PhotoWindow.PickAndShow(); }));
-        _main.Children.Add(Row("Просмотр видео", () => { CloseMenu(); VideoWindow.PickAndShow(); }));
-        _main.Children.Add(Row("Музыка", () => { CloseMenu(); MusicWindow.PickAndShow(); }));
         _main.Children.Add(ForgeChrome.Section("Связь"));
         _main.Children.Add(EdgeRow());
         _main.Children.Add(Row("Настроить два экрана", () => { CloseMenu(); EdgeShareWindow.ShowCurrent(); }));
@@ -107,10 +101,8 @@ public sealed class TrayMenuWindow : Window
         var pages = new Grid();
         pages.Children.Add(_mainScroll);
         pages.Children.Add(_voiceScroll);
-        var shell = ForgeChrome.Shell(pages, new Thickness(10, 10, 10, 8));
-        Content = shell;
-        ForgeChrome.FadeIn(shell);
-        FillVoice();
+        Content = ForgeChrome.Shell(pages, new Thickness(10, 10, 10, 8));
+        // Голос и тяжёлые превью снимков не собираем здесь: иначе ПКМ открывается с задержкой.
         VoiceShiftLive.Shared.Changed += OnVoiceLive;
     }
 
@@ -184,7 +176,8 @@ public sealed class TrayMenuWindow : Window
 
     void ShowVoice()
     {
-        FillVoice();
+        if (_voicePage.Children.Count == 0)
+            FillVoice();
         _mainScroll.Visibility = Visibility.Collapsed;
         _voiceScroll.Visibility = Visibility.Visible;
         Width = 504;
@@ -290,9 +283,14 @@ public sealed class TrayMenuWindow : Window
             Width = 54,
             Height = 40,
             Stretch = Stretch.UniformToFill,
-            Source = LoadThumb(path),
             IsHitTestVisible = false
         };
+        // Готовый .thumb.jpg можно взять сразу. Полный PNG не декодируем на UI.
+        string thumb = ShotHistory.ThumbPath(path);
+        if (File.Exists(thumb))
+            image.Source = LoadThumbFile(thumb);
+        else
+            QueueThumb(path, image);
         var frame = new Border
         {
             Width = 58,
@@ -606,12 +604,10 @@ public sealed class TrayMenuWindow : Window
         Opacity = 0.7
     };
 
-    static ImageSource? LoadThumb(string path)
+    static ImageSource? LoadThumbFile(string file)
     {
         try
         {
-            string thumb = ShotHistory.ThumbPath(path);
-            string file = File.Exists(thumb) ? thumb : path;
             var bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
@@ -621,6 +617,81 @@ public sealed class TrayMenuWindow : Window
             bmp.EndInit();
             bmp.Freeze();
             return bmp;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    void QueueThumb(string path, System.Windows.Controls.Image image)
+    {
+        var dispatcher = Dispatcher;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                string thumb = ShotHistory.ThumbPath(path);
+                if (File.Exists(thumb))
+                {
+                    dispatcher.BeginInvoke(() =>
+                    {
+                        if (IsVisible)
+                            image.Source = LoadThumbFile(thumb);
+                    });
+                    return;
+                }
+
+                byte[]? jpeg = ShrinkJpeg(path, 120);
+                if (jpeg == null || jpeg.Length == 0)
+                    return;
+                dispatcher.BeginInvoke(() =>
+                {
+                    if (!IsVisible)
+                        return;
+                    try
+                    {
+                        var bmp = new BitmapImage();
+                        bmp.BeginInit();
+                        bmp.CacheOption = BitmapCacheOption.OnLoad;
+                        bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                        bmp.StreamSource = new MemoryStream(jpeg);
+                        bmp.EndInit();
+                        bmp.Freeze();
+                        image.Source = bmp;
+                    }
+                    catch
+                    {
+                        /* битый кадр */
+                    }
+                });
+            }
+            catch
+            {
+                /* меню уже закрыто или файл ушёл */
+            }
+        });
+    }
+
+    static byte[]? ShrinkJpeg(string path, int width)
+    {
+        try
+        {
+            using var src = new System.Drawing.Bitmap(path);
+            if (src.Width < 1 || src.Height < 1)
+                return null;
+            int w = Math.Min(width, src.Width);
+            int h = Math.Max(1, (int)Math.Round(src.Height * (w / (double)src.Width)));
+            using var small = new System.Drawing.Bitmap(w, h);
+            using (var g = System.Drawing.Graphics.FromImage(small))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Low;
+                g.DrawImage(src, 0, 0, w, h);
+            }
+
+            using var ms = new MemoryStream();
+            small.Save(ms, System.Drawing.Imaging.ImageFormat.Jpeg);
+            return ms.ToArray();
         }
         catch
         {

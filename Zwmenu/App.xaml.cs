@@ -111,6 +111,7 @@ public partial class App: Application
         AutostartService.RepairStoredPath();
         try { SnippetStore.Load(); } catch { /* шаблоны подтянутся при открытии окна */ }
         UiSounds.HookGlobal();
+        EdgeChime.Warm();
 
         DispatcherUnhandledException += (_, args) =>
         {

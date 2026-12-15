@@ -9,7 +9,6 @@ public sealed class TrayIconService : IDisposable
 {
     readonly NotifyIcon _icon;
     readonly DispatcherTimer _watch;
-    readonly Action _status;
     readonly Action _settings;
     readonly Action _exit;
     long _seen;
@@ -31,10 +30,8 @@ public sealed class TrayIconService : IDisposable
     public TrayIconService()
     {
         _live = this;
-        _status = () => ShowRequested?.Invoke(this, EventArgs.Empty);
         _settings = () => SettingsRequested?.Invoke(this, EventArgs.Empty);
         _exit = () => ExitRequested?.Invoke(this, EventArgs.Empty);
-        TrayMenuWindow.StatusRequested += _status;
         TrayMenuWindow.SettingsRequested += _settings;
         TrayMenuWindow.ExitRequested += _exit;
 
@@ -222,7 +219,6 @@ public sealed class TrayIconService : IDisposable
         if (ReferenceEquals(_live, this))
             _live = null;
         _watch.Stop();
-        TrayMenuWindow.StatusRequested -= _status;
         TrayMenuWindow.SettingsRequested -= _settings;
         TrayMenuWindow.ExitRequested -= _exit;
         TrayMenuWindow.CloseMenu();

@@ -127,9 +127,8 @@ public static class UiSurfacePreview
             Text = "Недавние снимки",
             Foreground = TemplateTheme.Brush(TemplateTheme.Fg)
         }));
-        main.Children.Add(ForgeChrome.Section("Медиа"));
-        main.Children.Add(ForgeChrome.MenuRow("Открыть статус", () => { }));
-        main.Children.Add(ForgeChrome.MenuRow("Просмотр фото", () => { }));
+        main.Children.Add(ForgeChrome.Section("Связь"));
+        main.Children.Add(ForgeChrome.MenuRow("Настроить два экрана", () => { }));
         main.Children.Add(ForgeChrome.Section("Справка"));
         main.Children.Add(ForgeChrome.MenuRow("Выход", () => { }, danger: true));
         return ForgeChrome.Shell(main);

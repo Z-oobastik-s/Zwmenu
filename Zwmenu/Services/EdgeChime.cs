@@ -3,19 +3,41 @@ using NAudio.Wave;
 namespace Zwmenu.Services;
 
 /// <summary>
-/// Тихий переход между ноутбуками. Два коротких тона, без щелчка в начале.
-/// Уход мягко поднимается, возвращение опускается.
+/// Тихий переход между ноутбуками.
+/// Короткий мягкий тон без глиссандо и без жёстких обертонов.
 /// </summary>
 static class EdgeChime
 {
     private const int Rate = 44100;
-    private static readonly byte[] LeavePcm = Build(rise: true);
-    private static readonly byte[] ArrivePcm = Build(rise: false);
+    private static readonly byte[] LeavePcm = Build(leave: true);
+    private static readonly byte[] ArrivePcm = Build(leave: false);
     private static readonly object Gate = new();
     private static Player? _leave;
     private static Player? _arrive;
     private static long _last;
     private static int _kind;
+    private static int _warm;
+
+    public static void Warm()
+    {
+        if (Interlocked.Exchange(ref _warm, 1) != 0)
+            return;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                lock (Gate)
+                {
+                    _leave ??= new Player(LeavePcm);
+                    _arrive ??= new Player(ArrivePcm);
+                }
+            }
+            catch
+            {
+                // без звука переход всё равно работает
+            }
+        });
+    }
 
     public static void Leave() => Play(leave: true);
 
@@ -27,10 +49,11 @@ static class EdgeChime
             return;
         long now = Environment.TickCount64;
         int want = leave ? 1 : 2;
-        if (now - Volatile.Read(ref _last) < 600 && Volatile.Read(ref _kind) == want)
+        if (now - Volatile.Read(ref _last) < 500 && Volatile.Read(ref _kind) == want)
             return;
         Volatile.Write(ref _last, now);
         Volatile.Write(ref _kind, want);
+        Warm();
         _ = Task.Run(() =>
         {
             try
@@ -52,23 +75,26 @@ static class EdgeChime
         });
     }
 
-    private static byte[] Build(bool rise)
+    /// <summary>
+    /// Мягкий короткий «капель»: тише, короче, одна частота.
+    /// Уход чуть выше, возврат чуть ниже.
+    /// </summary>
+    private static byte[] Build(bool leave)
     {
-        int n = (int)(Rate * 0.36);
+        const double seconds = 0.11;
+        int n = (int)(Rate * seconds);
         var pcm = new byte[n * 2];
-        double from = rise ? 392.00 : 523.25;
-        double to = rise ? 523.25 : 392.00;
+        double f = leave ? 612.0 : 488.0;
         for (int i = 0; i < n; i++)
         {
             double t = i / (double)Rate;
-            double attack = Math.Sin(Math.Min(1, t / 0.03) * Math.PI / 2);
-            double env = attack * Math.Exp(-t * 5.6);
-            double glide = t / 0.36;
-            double f = from + (to - from) * glide * glide;
+            double attack = 1.0 - Math.Exp(-t / 0.012);
+            double release = Math.Exp(-t * 16.5);
+            double env = attack * release;
+            // Чистый тон плюс едва слышный мягкий верх, без резких гармоник.
             double s = Math.Sin(2 * Math.PI * f * t);
-            s += 0.14 * Math.Sin(2 * Math.PI * f * 2 * t + 0.35);
-            s += 0.06 * Math.Sin(2 * Math.PI * f * 1.498 * t);
-            double v = s * env * 0.15;
+            s += 0.045 * Math.Sin(2 * Math.PI * f * 2 * t);
+            double v = s * env * 0.032;
             short sample = (short)Math.Clamp(v * short.MaxValue, short.MinValue, short.MaxValue);
             pcm[i * 2] = (byte)sample;
             pcm[i * 2 + 1] = (byte)(sample >> 8);
@@ -87,7 +113,7 @@ static class EdgeChime
         {
             _stream = new MemoryStream(pcm, writable: false);
             _raw = new RawSourceWaveStream(_stream, new WaveFormat(Rate, 16, 1));
-            _out = new WaveOutEvent { DesiredLatency = 90, NumberOfBuffers = 3 };
+            _out = new WaveOutEvent { DesiredLatency = 60, NumberOfBuffers = 2 };
             _out.Init(_raw);
         }
 
