@@ -159,8 +159,6 @@ public partial class App: Application
         _tray.SettingsRequested += (_, _) => ShowSettings();
         _tray.ExitRequested += (_, _) => ExitApp();
         _tray.Show();
-        try { PhotoOpen.Install(); } catch { /* эскизы WebP подтянутся со ступени серверов */ }
-        try { PresenceService.Start(); } catch { /* счётчик необязателен */ }
 
         EdgeShareService.Shared.Changed += () =>
         {
@@ -206,6 +204,11 @@ public partial class App: Application
                 _launcher?.WarmGameFocus();
                 StayAwake.Start();
             }),
+            (4.5, 14.0, () =>
+            {
+                // Реестр ассоциаций фото: не на первом кадре, иначе трей и мышь подтормаживают.
+                try { PhotoOpen.Install(); } catch { /* эскизы WebP подтянутся со ступени серверов */ }
+            }),
             (5.0, 16.0, () =>
             {
                 try { ShelfWindow.Restore(); } catch { /* полка поднимется из настроек */ }
@@ -215,6 +218,10 @@ public partial class App: Application
                 try { DeskPetWindow.Restore(); } catch { /* зверёк необязателен */ }
             }),
             (8.0, 24.0, () => _launcher?.BeginWarmup()),
+            (9.0, 26.0, () =>
+            {
+                try { PresenceService.Start(); } catch { /* счётчик необязателен */ }
+            }),
             (10.0, 28.0, () =>
             {
                 if (!openMedia)

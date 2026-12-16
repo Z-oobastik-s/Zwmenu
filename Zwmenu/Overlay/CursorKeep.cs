@@ -11,7 +11,7 @@ namespace Zwmenu.Overlay;
 static class CursorKeep
 {
     const int IdcArrow = 32512;
-    static readonly DispatcherTimer Timer = new() { Interval = TimeSpan.FromMilliseconds(280) };
+    static readonly DispatcherTimer Timer = new() { Interval = TimeSpan.FromMilliseconds(420) };
     static readonly HashSet<Window> Open = new();
     static readonly HashSet<Window> Watched = new();
     static IntPtr _arrow;

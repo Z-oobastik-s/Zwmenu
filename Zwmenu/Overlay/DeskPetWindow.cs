@@ -15,8 +15,8 @@ public sealed class DeskPetWindow : Window
 {
     const double BoxW = 160;
     const double BoxH = 146;
-    const int PaceHot = 42;
-    const int PaceSleep = 240;
+    const int PaceHot = 50;
+    const int PaceSleep = 360;
 
     static DeskPetWindow? _live;
 
@@ -38,6 +38,7 @@ public sealed class DeskPetWindow : Window
     readonly DispatcherTimer _tick;
     readonly DispatcherTimer _watch;
     readonly System.Diagnostics.Stopwatch _clock = new();
+    long _sinkAt;
     int _sparkCount;
     int _paceMs;
     bool _want = true;
@@ -147,7 +148,7 @@ public sealed class DeskPetWindow : Window
         Content = _ink;
         _tick = new DispatcherTimer(DispatcherPriority.Background);
         _tick.Tick += (_, _) => OnTick();
-        _watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        _watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
         _watch.Tick += (_, _) => WatchGame();
         MouseLeftButtonDown += OnDown;
         MouseMove += OnMove;
@@ -292,6 +293,12 @@ public sealed class DeskPetWindow : Window
             Arm(PaceHot);
         }
 
+        long now = Environment.TickCount64;
+        // Restack каждый тик тяжелее, чем сам рисунок. В покое реже.
+        int gap = _paceMs >= PaceSleep ? 2200 : 900;
+        if (now - _sinkAt < gap)
+            return;
+        _sinkAt = now;
         SinkBehindFront();
     }
 
@@ -337,7 +344,7 @@ public sealed class DeskPetWindow : Window
             || _roamOn || _step > 0.06 || _bliss > 0.04 || _gait > 0.08
             || _kick > 0.04 || _born < 0.98 || _squash > 0.05 || _stroke > 0.05 || _happy > 0.08
             || _startle > 0.05 || _yawn > 0.05 || _dizzy > 0.05 || _shake > 0.05
-            || _curious > 0.08 || _greet > 0.05 || speed > 36 || _sleep < 0.86 || _kind == 2)
+            || _curious > 0.08 || _greet > 0.05 || speed > 36 || _sleep < 0.86)
             return PaceHot;
         return PaceSleep;
     }

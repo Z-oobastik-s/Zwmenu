@@ -19,7 +19,7 @@ public static class UiSounds
     private static readonly object Gate = new();
     private static readonly SemaphoreSlim PlayLock = new(1, 1);
     private static DateTime _lastPlay = DateTime.MinValue;
-    private static float _volume = 0.55f;
+    private static float _volume = 0.38f;
     private static bool _enabled = true;
     private static bool _hooked;
     private static readonly Dictionary<UiSoundKind, Ready> _ready = new();

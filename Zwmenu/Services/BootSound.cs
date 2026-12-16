@@ -9,8 +9,8 @@ public sealed class BootSoundSettings
 {
     public bool Enabled { get; set; } = true;
 
-    /// <summary>0..100. 50 это половина громкости устройства.</summary>
-    public int Volume { get; set; } = 50;
+    /// <summary>0..100. Ползунок в настройках. Сами треки громкие, при воспроизведении ещё тише.</summary>
+    public int Volume { get; set; } = 35;
 }
 
 /// <summary>Сопровождение запуска: %LOCALAPPDATA%\Zwmenu\boot-sound.json.</summary>
@@ -55,6 +55,9 @@ public static class BootSoundStore
             string json = File.ReadAllText(FilePath);
             _cache = JsonSerializer.Deserialize<BootSoundSettings>(json, Options) ?? new BootSoundSettings();
             _cache.Volume = Math.Clamp(_cache.Volume, 0, 100);
+            // Старый дефолт 50 орал. Один раз опускаем до нового спокойного.
+            if (_cache.Volume == 50)
+                _cache.Volume = 35;
             return _cache;
         }
         catch
@@ -77,9 +80,15 @@ public static class BootSoundStore
     }
 }
 
-/// <summary>Один случайный трек целиком при запуске. Громкость из настроек, по умолчанию половина.</summary>
+/// <summary>
+/// Один случайный трек при запуске.
+/// К ползунку применяется тихий множитель: mp3 сами записаны громко.
+/// </summary>
 public static class BootSound
 {
+    /// <summary>Треки в Assets громкие. 0.32 при ползунке 100 не орёт в наушниках.</summary>
+    const float SoftGain = 0.32f;
+
     private static readonly string[] TrackFiles =
     [
         "Zoobastiks один.mp3",
@@ -157,7 +166,7 @@ public static class BootSound
             return null;
 
         string pick = ready[Random.Shared.Next(ready.Count)];
-        PlayFile(pick, BootSoundStore.Current.Volume / 100f);
+        PlayFile(pick, SoftLevel(BootSoundStore.Current.Volume));
         return Path.GetFileNameWithoutExtension(pick);
     }
 
@@ -201,13 +210,16 @@ public static class BootSound
 
     public static void SetVolume(int percent)
     {
-        float volume = Math.Clamp(percent, 0, 100) / 100f;
+        float volume = SoftLevel(percent);
         lock (Gate)
         {
             if (_reader != null)
                 _reader.Volume = volume;
         }
     }
+
+    static float SoftLevel(int percent) =>
+        Math.Clamp(percent, 0, 100) / 100f * SoftGain;
 
     public static void Stop()
     {

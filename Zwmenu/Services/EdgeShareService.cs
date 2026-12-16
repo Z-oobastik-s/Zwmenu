@@ -1272,7 +1272,7 @@ public sealed class EdgeShareService : IDisposable
         StopLayoutWatch();
         _layoutTimer = new System.Windows.Threading.DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(200)
+            Interval = TimeSpan.FromMilliseconds(450)
         };
         _layoutTimer.Tick += (_, _) => SendLayout();
         _layoutTimer.Start();
