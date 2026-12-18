@@ -24,7 +24,7 @@ sealed class SeatDenyWindow : Window
     {
         Title = "Zwmenu";
         Width = 520;
-        Height = 420;
+        Height = 470;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ResizeMode = ResizeMode.NoResize;
         TemplateTheme.StyleWindow(this);
@@ -80,10 +80,12 @@ sealed class SeatDenyWindow : Window
         root.Children.Add(_ticket);
         var row = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
         row.Children.Add(TemplateTheme.Pill("Открыть", TryUnlock, accent: true));
+        row.Children.Add(TemplateTheme.Pill("Проверить обновление", () => AppUpdate.CheckSoon(manual: true)));
         row.Children.Add(TemplateTheme.Pill("Закрыть", Close));
         root.Children.Add(row);
         root.Children.Add(_note);
         Content = root;
+        Loaded += (_, _) => AppUpdate.CheckSoon(manual: false);
     }
 
     void TryUnlock()

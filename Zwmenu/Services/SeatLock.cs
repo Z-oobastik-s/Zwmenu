@@ -56,6 +56,15 @@ static class SeatLock
         return _seat;
     }
 
+    public static string LegacySeat()
+    {
+        string guid = ReadMachineGuid();
+        if (guid.Length == 0)
+            return "";
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes("zwmenu.seat.v2|" + guid + "|"));
+        return Convert.ToHexString(hash.AsSpan(0, 16)).ToLowerInvariant();
+    }
+
     public static string SeatShown()
     {
         string id = Seat();
@@ -86,11 +95,11 @@ static class SeatLock
                 return false;
             if (IsOwner)
                 return true;
-            if (_policy.Deny.Contains(seat))
+            if (DeniedHere())
                 return false;
-            if (!TicketOk(seat, _ticket, 0))
+            if (!TicketFits(_ticket))
                 return false;
-            if (_policy.Epoch > 0 && !_policy.Allow.Contains(seat))
+            if (_policy.Epoch > 0 && !ListedHere())
                 return false;
             return true;
         }
@@ -115,14 +124,14 @@ static class SeatLock
             return false;
         }
 
-        if (_policy.Deny.Contains(seat) || (_policy.Epoch > 0 && !_policy.Allow.Contains(seat)))
+        if (DeniedHere() || (_policy.Epoch > 0 && !ListedHere()))
         {
             error = "Этот компьютер снят с доступа.";
             return false;
         }
 
         string ticket = Squeeze(raw);
-        if (ticket.Length is < 40 or > 220 || !TicketOk(seat, ticket, 0))
+        if (ticket.Length is < 40 or > 220 || !TicketFits(ticket))
         {
             FailTry(now);
             error = "Ключ не подходит к этому компьютеру.";
@@ -279,6 +288,30 @@ static class SeatLock
             throw new InvalidOperationException("uuid mismatch");
         if (Seat().Length != 32)
             throw new InvalidOperationException("seat empty");
+        if (LegacySeat().Length != 32)
+            throw new InvalidOperationException("legacy seat");
+    }
+
+    static bool DeniedHere()
+    {
+        string seat = Seat();
+        string legacy = LegacySeat();
+        return _policy.Deny.Contains(seat) || (legacy.Length == 32 && _policy.Deny.Contains(legacy));
+    }
+
+    static bool ListedHere()
+    {
+        string seat = Seat();
+        string legacy = LegacySeat();
+        return _policy.Allow.Contains(seat) || (legacy.Length == 32 && _policy.Allow.Contains(legacy));
+    }
+
+    static bool TicketFits(string? ticket)
+    {
+        if (TicketOk(Seat(), ticket, 0))
+            return true;
+        string legacy = LegacySeat();
+        return legacy.Length == 32 && TicketOk(legacy, ticket, 0);
     }
 
     static void FailTry(long now)

@@ -64,6 +64,11 @@ public partial class App: Application
         }
 
         try { SeatLock.Boot(); } catch { /* без политики проверка всё равно fail closed для чужого ПК */ }
+        UpdateWindow.ExitForUpdate = () =>
+        {
+            try { _settings?.CloseForExit(); } catch { /* окно настроек уже закрыто */ }
+            ExitApp(fromWindows: true);
+        };
         if (!SeatLock.Allowed())
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -231,11 +236,6 @@ public partial class App: Application
             MusicOpen.OpenFromArgs(e.Args);
         }
 
-        UpdateWindow.ExitForUpdate = () =>
-        {
-            try { _settings?.CloseForExit(); } catch { /* окно настроек уже закрыто */ }
-            ExitApp(fromWindows: true);
-        };
         if (e.Args.Any(a => string.Equals(a, "--updated", StringComparison.OrdinalIgnoreCase)))
             UpdateDoneWindow.ShowNow();
         if (e.Args.Any(a => string.Equals(a, "--update-failed", StringComparison.OrdinalIgnoreCase)))
