@@ -54,6 +54,7 @@ public partial class SettingsWindow: Window
         FillBootSound();
         FillPet();
         HookWorld();
+        FillSeat();
         _suspend = false;
         ShowPage("wheel");
         SourceInitialized += (_, _) => OpenMaximized();
@@ -110,6 +111,8 @@ public partial class SettingsWindow: Window
 
     private void OnNavWorld(object sender, RoutedEventArgs e) => ShowPage("world");
 
+    private void OnNavSeat(object sender, RoutedEventArgs e) => ShowPage("seat");
+
     private void ShowPage(string page)
     {
         if (_assignWhich is "shot" or "clip" && page != "shot")
@@ -124,6 +127,7 @@ public partial class SettingsWindow: Window
         PageSound.Visibility = page == "sound" ? Visibility.Visible : Visibility.Collapsed;
         PagePet.Visibility = page == "pet" ? Visibility.Visible : Visibility.Collapsed;
         PageWorld.Visibility = page == "world" ? Visibility.Visible : Visibility.Collapsed;
+        PageSeat.Visibility = page == "seat" ? Visibility.Visible : Visibility.Collapsed;
         _page = page;
         ConfigPathText.Visibility = page == "wheel" ? Visibility.Visible : Visibility.Collapsed;
         RevealFileButton.Visibility = page == "wheel" ? Visibility.Visible : Visibility.Collapsed;
@@ -136,7 +140,8 @@ public partial class SettingsWindow: Window
             "sound" => "Сопровождение при запуске: один случайный трек, громкость и выключатель.",
             "pet" => "Зверёк на столе: облик и выключатель.",
             "world" => "Компьютеры, где программа запущена. Сеть не важна.",
-            _ => "Пункты колеса. Первый — в центре, остальные сверху по часовой."
+            "seat" => "Какие компьютеры могут запускать программу.",
+            _ => "Пункты колеса. Первый в центре, остальные сверху по часовой."
         };
         if (page == "behavior")
             ShowBeh(_behSection);
@@ -148,6 +153,9 @@ public partial class SettingsWindow: Window
         PaintNav(NavSound, page == "sound");
         PaintNav(NavPet, page == "pet");
         PaintNav(NavWorld, page == "world");
+        PaintNav(NavSeat, page == "seat");
+        if (page == "seat")
+            FillSeat();
         SyncWorld();
     }
 

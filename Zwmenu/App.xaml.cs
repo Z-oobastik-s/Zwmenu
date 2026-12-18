@@ -88,6 +88,7 @@ public partial class App: Application
                 VoiceShiftLive.SelfCheckPolicy();
                 WorkshopWindow.Smoke();
                 DiskSweep.SelfCheck();
+                SeatLock.SelfCheck();
                 File.WriteAllText(report, "ok");
                 Environment.Exit(0);
             }
@@ -95,6 +96,18 @@ public partial class App: Application
             {
                 File.WriteAllText(report, ex.ToString());
                 Environment.Exit(1);
+            }
+        }
+
+        if (!SeatLock.Allowed())
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var deny = new SeatDenyWindow();
+            deny.ShowDialog();
+            if (!deny.Unlocked || !SeatLock.Allowed())
+            {
+                Environment.Exit(0);
+                return;
             }
         }
 
