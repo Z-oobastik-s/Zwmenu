@@ -208,9 +208,22 @@ public sealed class EdgeShareService : IDisposable
         }
     }
 
+    public void PushSeatPolicy(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || raw.Length > 60_000)
+            return;
+        byte[] text = Encoding.UTF8.GetBytes(raw);
+        var body = new byte[1 + text.Length];
+        body[0] = EdgeWire.SeatPolicyCode;
+        Buffer.BlockCopy(text, 0, body, 1, text.Length);
+        Enqueue(body);
+    }
+
     public void Start()
     {
         if (_disposed || _running)
+            return;
+        if (!SeatLock.Allowed())
             return;
         _session++;
         _settings.Armed = true;
@@ -632,6 +645,12 @@ public sealed class EdgeShareService : IDisposable
                 catch (Exception ex) { Status = ex.Message; }
                 StartLayoutWatch();
                 SyncEdgeHook();
+                if (SeatLock.CanManage)
+                {
+                    string policy = SeatLock.ExportPolicy();
+                    if (policy.Length > 0)
+                        PushSeatPolicy(policy);
+                }
             });
             Raise();
 
@@ -838,6 +857,14 @@ public sealed class EdgeShareService : IDisposable
                     case EdgeWire.LayoutCode when body.Length == 5:
                         uint layout = BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(1));
                         Ui(() => ApplyRemoteLayout(layout));
+                        break;
+                    case EdgeWire.SeatPolicyCode when body.Length > 1:
+                        try
+                        {
+                            string raw = Encoding.UTF8.GetString(body, 1, body.Length - 1);
+                            SeatLock.AcceptPolicy(raw);
+                        }
+                        catch { /* чужая политика не рвёт связь */ }
                         break;
                     default:
                         if (_files.IsFileFrame(body))
