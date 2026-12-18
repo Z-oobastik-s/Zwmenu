@@ -199,11 +199,12 @@ sealed class EdgeCapture : IDisposable
     /// <summary>Второй ноутбук вернул курсор. Ставим его у своего края и снова даём мышь системе.</summary>
     public void ReturnHere(int yRatio)
     {
-        var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
-        int y = bounds.Top;
-        if (bounds.Height > 1)
-            y = bounds.Top + (int)((bounds.Height - 1L) * Math.Clamp(yRatio, 0, 10000) / 10000);
-        int x = _peerOnRight ? bounds.Right - 12 : bounds.Left + 12;
+        EnsureScreen();
+        int height = _scrB - _scrT;
+        int y = _scrT;
+        if (height > 1)
+            y = _scrT + (int)((height - 1L) * Math.Clamp(yRatio, 0, 10000) / 10000);
+        int x = _peerOnRight ? _scrR - 12 : _scrL + 12;
         _mustLeave = true;
         _pinned = false;
         _blockUntil = Environment.TickCount64 + 250;
@@ -362,10 +363,11 @@ sealed class EdgeCapture : IDisposable
     {
         if (!GetCursorPos(out var pt))
             return 0;
-        var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
-        if (bounds.Height <= 1)
+        EnsureScreen();
+        int height = _scrB - _scrT;
+        if (height <= 1)
             return 0;
-        long ratio = (pt.Y - bounds.Top) * 10000L / bounds.Height;
+        long ratio = (pt.Y - _scrT) * 10000L / height;
         return (int)Math.Clamp(ratio, 0, 10000);
     }
 
@@ -375,11 +377,12 @@ sealed class EdgeCapture : IDisposable
         // иначе чужой курсор рисуется только посередине первого экрана.
         if (_captured)
             ReleaseCapture(null, null);
-        var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
-        int y = bounds.Top;
-        if (bounds.Height > 1)
-            y = bounds.Top + (int)((bounds.Height - 1L) * Math.Clamp(yRatio, 0, 10000) / 10000);
-        int x = _peerOnRight ? bounds.Right - 9 : bounds.Left + 8;
+        EnsureScreen();
+        int height = _scrB - _scrT;
+        int y = _scrT;
+        if (height > 1)
+            y = _scrT + (int)((height - 1L) * Math.Clamp(yRatio, 0, 10000) / 10000);
+        int x = _peerOnRight ? _scrR - 9 : _scrL + 8;
         _hosting = true;
         BoostTimer();
         _blockUntil = Environment.TickCount64 + 350;
@@ -522,12 +525,13 @@ sealed class EdgeCapture : IDisposable
             ShowCursor(true);
     }
 
-    private IntPtr OnMouse(int nCode, IntPtr wParam, IntPtr lParam)
+    private unsafe IntPtr OnMouse(int nCode, IntPtr wParam, IntPtr lParam)
     {
         if (nCode < 0 || _inHook)
             return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
 
-        var data = Marshal.PtrToStructure<Msll>(lParam);
+        Msll data;
+        unsafe { data = *(Msll*)lParam; }
         if ((data.Flags & LlmhfInjected) != 0
             || data.ExtraInfo == MouseHook.InjectExtra
             || data.ExtraInfo == EdgeExtra)
@@ -612,10 +616,10 @@ sealed class EdgeCapture : IDisposable
         if (Environment.TickCount64 < _blockUntil)
             return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
 
-        var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
+        EnsureScreen();
         bool onEdge = _peerOnRight
-            ? data.Point.X >= bounds.Right - 1
-            : data.Point.X <= bounds.Left;
+            ? data.Point.X >= _scrR - 1
+            : data.Point.X <= _scrL;
         if (_mustLeave)
         {
             if (!onEdge)
@@ -662,12 +666,13 @@ sealed class EdgeCapture : IDisposable
         return (IntPtr)1;
     }
 
-    private IntPtr OnKey(int nCode, IntPtr wParam, IntPtr lParam)
+    private unsafe IntPtr OnKey(int nCode, IntPtr wParam, IntPtr lParam)
     {
         if (nCode < 0 || (!_captured && !_hosting))
             return CallNextHookEx(_keyHook, nCode, wParam, lParam);
 
-        var data = Marshal.PtrToStructure<KbdLl>(lParam);
+        KbdLl data;
+        unsafe { data = *(KbdLl*)lParam; }
         if ((data.Flags & LlkfInjected) != 0)
             return CallNextHookEx(_keyHook, nCode, wParam, lParam);
 
@@ -1041,12 +1046,13 @@ sealed class EdgeCapture : IDisposable
         return pid != 0 && pid == (uint)Environment.ProcessId;
     }
 
-    private static int _yRatio(int _, int y)
+    private int _yRatio(int _, int y)
     {
-        var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
-        if (bounds.Height <= 1)
+        EnsureScreen();
+        int height = _scrB - _scrT;
+        if (height <= 1)
             return 0;
-        long ratio = (y - bounds.Top) * 10000L / bounds.Height;
+        long ratio = (y - _scrT) * 10000L / height;
         return (int)Math.Clamp(ratio, 0, 10000);
     }
 

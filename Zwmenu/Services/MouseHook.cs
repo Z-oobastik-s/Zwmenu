@@ -170,7 +170,7 @@ public sealed class MouseHook : IDisposable
         SendInput(2, inputs, Marshal.SizeOf<INPUT>());
     }
 
-    private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    private unsafe IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
         LastCallbackTick = Environment.TickCount64;
         if (nCode < 0)
@@ -184,7 +184,8 @@ public sealed class MouseHook : IDisposable
         if ((msg == WmLButtonDown || msg == WmRButtonDown) && !ReportOtherButtons)
             return CallNextHookEx(_hookId, nCode, wParam, lParam);
 
-        var data = Marshal.PtrToStructure<MsllHookStruct>(lParam);
+        MsllHookStruct data;
+        data = *(MsllHookStruct*)lParam;
 
         // Свой SendInput — всегда пропускаем (иначе петля).
         if (data.ExtraInfo == InjectExtra)
@@ -272,11 +273,12 @@ public sealed class MouseHook : IDisposable
     }
 
     /// <summary>Живой клик гасит трек запуска. Свой SendInput не трогаем.</summary>
-    private static void NoteUserClick(IntPtr lParam)
+    private static unsafe void NoteUserClick(IntPtr lParam)
     {
         try
         {
-            var data = Marshal.PtrToStructure<MsllHookStruct>(lParam);
+            MsllHookStruct data;
+            unsafe { data = *(MsllHookStruct*)lParam; }
             if (data.ExtraInfo == InjectExtra)
                 return;
             BootSound.StopStartup();

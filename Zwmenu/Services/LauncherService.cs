@@ -705,7 +705,7 @@ public sealed class LauncherService: IDisposable
                 return true;
             }
 
-            if (!SnippetStore.SuspendHotkeys && !GameFocus.IsPlaying() && SnippetStore.TryHit(vk, out var snippetHit))
+            if (!SnippetStore.SuspendHotkeys && SnippetStore.TryHit(vk, out var snippetHit) && !GameFocus.IsPlaying())
             {
                 if (_hotkeyHeld == vk)
                     return true;

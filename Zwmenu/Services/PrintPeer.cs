@@ -42,7 +42,7 @@ public static class PrintPeer
     {
         InstallMenu();
         _cts = new CancellationTokenSource();
-        _ = Task.Run(() => Listen(_cts.Token));
+        _ = Listen(_cts.Token);
     }
 
     public static void StopServer()
@@ -89,16 +89,15 @@ public static class PrintPeer
         }
     }
 
-    static void Listen(CancellationToken token)
+    static async Task Listen(CancellationToken token)
     {
         while (!token.IsCancellationRequested)
         {
             NamedPipeServerStream? pipe = null;
             try
             {
-                pipe = new NamedPipeServerStream(PipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.None);
-                var wait = Task.Run(pipe.WaitForConnection);
-                wait.Wait(token);
+                pipe = new NamedPipeServerStream(PipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                await pipe.WaitForConnectionAsync(token).ConfigureAwait(false);
                 if (!pipe.IsConnected)
                     continue;
                 string path = ReadPacket(pipe);

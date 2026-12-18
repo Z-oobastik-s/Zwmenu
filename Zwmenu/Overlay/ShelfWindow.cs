@@ -88,7 +88,10 @@ public sealed class ShelfWindow : Window
     private int _lookStamp = int.MinValue;
     private readonly TextBlock _empty;
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(120) };
-    private readonly DispatcherTimer _game = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private readonly DispatcherTimer _game = new() { Interval = TimeSpan.FromMilliseconds(900) };
+    private IntPtr _front;
+    private IntPtr _top;
+    private long _frontAt;
     private readonly Queue<ShelfTile> _thumbs = new();
     private FileSystemWatcher? _watcher;
     private bool _wantOpen;
@@ -336,6 +339,14 @@ public sealed class ShelfWindow : Window
         var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero)
             return;
+        IntPtr front = GetForegroundWindow();
+        IntPtr top = GetTopWindow(IntPtr.Zero);
+        long now = Environment.TickCount64;
+        if (front == _front && top == _top && now - _frontAt < 4000)
+            return;
+        _front = front;
+        _top = top;
+        _frontAt = now;
         DeskLayer.Restack(hwnd, Topmost);
     }
 
@@ -2609,6 +2620,7 @@ public sealed class ShelfWindow : Window
     private sealed class IslandPanel : Panel
     {
         private readonly List<Rect> _mats = new();
+        private readonly List<Rect> _drawn = new();
         private static readonly SolidColorBrush Mat = CreateMat();
         private static readonly System.Windows.Media.Pen Rim = CreateRim();
 
@@ -2671,6 +2683,9 @@ public sealed class ShelfWindow : Window
 
         protected override System.Windows.Size ArrangeOverride(System.Windows.Size final)
         {
+            _drawn.Clear();
+            for (int i = 0; i < _mats.Count; i++)
+                _drawn.Add(_mats[i]);
             _mats.Clear();
             double y = 4;
             double rowH = 0;
@@ -2725,8 +2740,22 @@ public sealed class ShelfWindow : Window
 
             if (mat)
                 AddMat(matLeft, matTop, x, rowY + rowH);
-            InvalidateVisual();
+            if (MatsMoved())
+                InvalidateVisual();
             return final;
+        }
+
+        private bool MatsMoved()
+        {
+            if (_drawn.Count != _mats.Count)
+                return true;
+            for (int i = 0; i < _mats.Count; i++)
+            {
+                if (_drawn[i] != _mats[i])
+                    return true;
+            }
+
+            return false;
         }
 
         private void AddMat(double left, double top, double right, double bottom)
@@ -3259,6 +3288,12 @@ public sealed class ShelfWindow : Window
 
     [DllImport("user32.dll")]
     private static extern bool DestroyIcon(IntPtr icon);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetTopWindow(IntPtr hwnd);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct ShFileInfo

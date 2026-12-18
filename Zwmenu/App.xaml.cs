@@ -24,6 +24,8 @@ public partial class App: Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        try { System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency; }
+        catch { /* без этой настройки паузы сборщика длиннее, программа и так работает */ }
         if (e.Args.Any(a => string.Equals(a, "--selfcheck", StringComparison.OrdinalIgnoreCase)))
         {
             string report = Path.Combine(Path.GetTempPath(), "zwmenu-selfcheck.txt");

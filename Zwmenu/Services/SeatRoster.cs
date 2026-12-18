@@ -46,6 +46,15 @@ static class SeatRoster
     static Dictionary<string, SeatCard> _cards = new(StringComparer.Ordinal);
     static bool _loaded;
     static long _sent;
+    static bool _hwReady;
+    static string _hwDomain = "";
+    static string _hwModel = "";
+    static string _hwCpu = "";
+    static string _hwRam = "";
+    static string _hwOs = "";
+    static string _hwLang = "";
+    static string _hwFormat = "";
+    static string _hwRegion = "";
 
     public static void RememberMine()
     {
@@ -55,7 +64,7 @@ static class SeatRoster
     public static void ReportSoon()
     {
         long now = Environment.TickCount64;
-        if (_sent != 0 && now - _sent < 15000)
+        if (_sent != 0 && now - _sent < 300000)
             return;
         _sent = now;
         _ = Task.Run(() =>
@@ -130,6 +139,7 @@ static class SeatRoster
 
     public static SeatCard Collect()
     {
+        WarmHardware();
         DateTime now = DateTime.Now;
         string date = now.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
         string time = now.ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -139,15 +149,15 @@ static class SeatRoster
             Seat = SeatLock.Seat(),
             Name = Clean(Environment.MachineName, 32, "Компьютер"),
             User = Clean(Environment.UserName, 32, "Пользователь"),
-            Domain = Clean(ReadDomain(), 48, ""),
-            Model = Clean(ReadModel(), 80, ""),
-            Cpu = Clean(ReadCpu(), 80, ""),
-            Ram = Clean(ReadRam(), 24, ""),
+            Domain = _hwDomain,
+            Model = _hwModel,
+            Cpu = _hwCpu,
+            Ram = _hwRam,
             Screen = Clean(ReadScreen(), 32, ""),
-            Os = Clean(ReadOs(), 96, "Windows"),
-            Lang = Clean(ReadLang(), 48, "язык неизвестен"),
-            Format = Clean(ReadFormat(), 48, ""),
-            Region = Clean(ReadRegion(), 48, ""),
+            Os = _hwOs,
+            Lang = _hwLang,
+            Format = _hwFormat,
+            Region = _hwRegion,
             Date = date,
             Time = time,
             Zone = zone,
@@ -371,6 +381,21 @@ static class SeatRoster
         Local = card.Local,
         Seen = card.Seen
     };
+
+    static void WarmHardware()
+    {
+        if (_hwReady)
+            return;
+        _hwDomain = Clean(ReadDomain(), 48, "");
+        _hwModel = Clean(ReadModel(), 80, "");
+        _hwCpu = Clean(ReadCpu(), 80, "");
+        _hwRam = Clean(ReadRam(), 24, "");
+        _hwOs = Clean(ReadOs(), 96, "Windows");
+        _hwLang = Clean(ReadLang(), 48, "язык неизвестен");
+        _hwFormat = Clean(ReadFormat(), 48, "");
+        _hwRegion = Clean(ReadRegion(), 48, "");
+        _hwReady = true;
+    }
 
     static string ReadOs()
     {

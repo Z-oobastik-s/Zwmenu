@@ -85,7 +85,7 @@ public sealed class DictationService : IDisposable
             bool dropped = false;
             RunMicExclusive(() => dropped = ReleaseIdleUnlocked(gen));
             if (dropped)
-                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
         });
     }
 

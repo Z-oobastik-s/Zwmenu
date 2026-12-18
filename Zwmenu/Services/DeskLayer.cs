@@ -13,10 +13,12 @@ static class DeskLayer
     const int WsExTopmost = 0x00000008;
     const int WsExNoactivate = 0x08000000;
     const uint GwHwndNext = 2;
+    const uint GwHwndPrev = 3;
     const uint GwOwner = 4;
     const uint Swp = 0x0001 | 0x0002 | 0x0010;
 
     static readonly IntPtr[] Owned = new IntPtr[8];
+    [ThreadStatic] static StringBuilder? ClassBuf;
 
     /// <summary>Полка и зверёк. Их самих в расчёт не берём, иначе прячемся сами под себя.</summary>
     public static void Own(IntPtr hwnd)
@@ -68,6 +70,8 @@ static class DeskLayer
 
         if (under != IntPtr.Zero)
         {
+            if (!TopBand(hwnd) && GetWindow(hwnd, GwHwndPrev) == under)
+                return;
             if (TopBand(hwnd))
                 SetWindowPos(hwnd, new IntPtr(-2), 0, 0, 0, 0, Swp);
             SetWindowPos(hwnd, under, 0, 0, 0, 0, Swp);
@@ -76,12 +80,21 @@ static class DeskLayer
 
         if (quiet || truncated)
         {
-            if (TopBand(hwnd))
-                SetWindowPos(hwnd, new IntPtr(-2), 0, 0, 0, 0, Swp);
+            if (!TopBand(hwnd))
+                return;
+            SetWindowPos(hwnd, new IntPtr(-2), 0, 0, 0, 0, Swp);
             return;
         }
 
-        SetWindowPos(hwnd, aboveDesktop ? new IntPtr(-1) : IntPtr.Zero, 0, 0, 0, 0, Swp);
+        if (aboveDesktop)
+        {
+            if (TopBand(hwnd))
+                return;
+            SetWindowPos(hwnd, new IntPtr(-1), 0, 0, 0, 0, Swp);
+            return;
+        }
+
+        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, Swp);
     }
 
     enum Layer
@@ -181,7 +194,8 @@ static class DeskLayer
 
     static string ClassOf(IntPtr hwnd)
     {
-        var name = new StringBuilder(64);
+        var name = ClassBuf ??= new StringBuilder(64);
+        name.Clear();
         if (GetClassName(hwnd, name, name.Capacity) == 0)
             return "";
         return name.ToString();

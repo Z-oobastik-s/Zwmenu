@@ -16,6 +16,7 @@ public sealed class DeskPetWindow : Window
     const double BoxW = 160;
     const double BoxH = 146;
     const int PaceHot = 50;
+    const int PaceIdle = 90;
     const int PaceSleep = 360;
 
     static DeskPetWindow? _live;
@@ -295,7 +296,7 @@ public sealed class DeskPetWindow : Window
 
         long now = Environment.TickCount64;
         // Restack каждый тик тяжелее, чем сам рисунок. В покое реже.
-        int gap = _paceMs >= PaceSleep ? 2200 : 900;
+        int gap = _paceMs >= PaceSleep ? 2200 : _paceMs >= PaceIdle ? 1600 : 900;
         if (now - _sinkAt < gap)
             return;
         _sinkAt = now;
@@ -340,19 +341,21 @@ public sealed class DeskPetWindow : Window
     int PickPace()
     {
         double speed = _vx * _vx + _vy * _vy;
-        if (_board > 0.04 || Math.Abs(_sitX) > 0.5 || Math.Abs(_sitY) > 0.5 || _bubbleCount > 0 || _press > 0.02 || _mouseHold > 0 || _dragged || _down || _sparkCount > 0 || _blinkLeft > 0
-            || _roamOn || _step > 0.06 || _bliss > 0.04 || _gait > 0.08
-            || _kick > 0.04 || _born < 0.98 || _squash > 0.05 || _stroke > 0.05 || _happy > 0.08
-            || _startle > 0.05 || _yawn > 0.05 || _dizzy > 0.05 || _shake > 0.05
-            || _curious > 0.08 || _greet > 0.05 || speed > 36 || _sleep < 0.86)
+        if (_board > 0.04 || Math.Abs(_sitX) > 0.5 || Math.Abs(_sitY) > 0.5 || _bubbleCount > 0 || _press > 0.02 || _mouseHold > 0 || _dragged || _down || _sparkCount > 0
+            || _roamOn || _step > 0.06 || _gait > 0.08
+            || _kick > 0.04 || _born < 0.98 || _squash > 0.05 || _stroke > 0.05
+            || _startle > 0.05 || _dizzy > 0.05 || _shake > 0.05
+            || speed > 36)
             return PaceHot;
+        if (_blinkLeft > 0 || _bliss > 0.04 || _happy > 0.08 || _yawn > 0.05 || _curious > 0.08 || _greet > 0.05 || _sleep < 0.86)
+            return PaceIdle;
         return PaceSleep;
     }
 
     bool Step(double dt)
     {
         _time += dt;
-        var cursor = System.Windows.Forms.Cursor.Position;
+        var cursor = ReadCursor();
         double wPx = BoxW * _toPx;
         double hPx = BoxH * _toPx;
         double cx = _x + (BodyOx() + BoxW * 0.52) * _toPx;
@@ -1193,6 +1196,23 @@ public sealed class DeskPetWindow : Window
         }
 
         return IntPtr.Zero;
+    }
+
+    static System.Drawing.Point ReadCursor()
+    {
+        if (GetCursorPos(out var pt))
+            return new System.Drawing.Point(pt.X, pt.Y);
+        return System.Windows.Forms.Cursor.Position;
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool GetCursorPos(out CursorPoint pt);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct CursorPoint
+    {
+        public int X;
+        public int Y;
     }
 
     [DllImport("user32.dll")]

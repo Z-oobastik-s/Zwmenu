@@ -96,12 +96,13 @@ public sealed class KeyboardHook : IDisposable
         _swallowed.Clear();
     }
 
-    private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    private unsafe IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
         if (nCode >= 0)
         {
             int msg = wParam.ToInt32();
-            var data = Marshal.PtrToStructure<KbdLlHookStruct>(lParam);
+            KbdLlHookStruct data;
+            unsafe { data = *(KbdLlHookStruct*)lParam; }
             int vk = data.VkCode;
             bool isDown = msg is WmKeyDown or WmSysKeyDown;
             bool isUp = msg is WmKeyUp or WmSysKeyUp;

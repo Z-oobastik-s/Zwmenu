@@ -58,6 +58,8 @@ public sealed class EdgeShareService : IDisposable
     private uint _layoutSent;
     private long _layoutQuietUntil;
     private long _layoutHoldOwnUntil;
+    private IPAddress[]? _broadcasts;
+    private long _broadcastsAt;
 
     public static EdgeShareService Shared { get; } = new();
 
@@ -980,7 +982,7 @@ public sealed class EdgeShareService : IDisposable
             {
                 if (_udp != null)
                 {
-                    foreach (var address in Broadcasts())
+                    foreach (var address in CachedBroadcasts())
                         _udp.Send(text, text.Length, new IPEndPoint(address, UdpPort));
                 }
             }
@@ -1635,6 +1637,33 @@ public sealed class EdgeShareService : IDisposable
             _chunkPool.Enqueue(body);
         if (_framePool.Count < 32)
             _framePool.Enqueue(packet);
+    }
+
+    private IPAddress[] CachedBroadcasts()
+    {
+        long now = Environment.TickCount64;
+        if (_broadcasts != null && now - _broadcastsAt < 8000)
+            return _broadcasts;
+        var list = new List<IPAddress>(8);
+        foreach (var address in Broadcasts())
+        {
+            bool seen = false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Equals(address))
+                {
+                    seen = true;
+                    break;
+                }
+            }
+
+            if (!seen)
+                list.Add(address);
+        }
+
+        _broadcasts = list.ToArray();
+        _broadcastsAt = now;
+        return _broadcasts;
     }
 
     private static IEnumerable<IPAddress> Broadcasts()
