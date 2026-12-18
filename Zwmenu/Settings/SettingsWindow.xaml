@@ -1082,7 +1082,7 @@
             </ScrollViewer>
             <ScrollViewer x:Name="PageSeat" Visibility="Collapsed"
                           VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="SeatHost" MaxWidth="880" HorizontalAlignment="Stretch"/>
+                <StackPanel x:Name="SeatHost" MaxWidth="980" HorizontalAlignment="Stretch"/>
             </ScrollViewer>
         </Grid>
 

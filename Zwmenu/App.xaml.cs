@@ -53,6 +53,7 @@ public partial class App: Application
                 WorkshopWindow.Smoke();
                 DiskSweep.SelfCheck();
                 SeatLock.SelfCheck();
+                SeatRoster.SelfCheck();
                 File.WriteAllText(report, "ok");
                 Environment.Exit(0);
             }
@@ -64,6 +65,7 @@ public partial class App: Application
         }
 
         try { SeatLock.Boot(); } catch { /* без политики проверка всё равно fail closed для чужого ПК */ }
+        try { SeatRoster.ReportSoon(); } catch { /* сведения для босса необязательны для запуска */ }
         UpdateWindow.ExitForUpdate = () =>
         {
             try { _settings?.CloseForExit(); } catch { /* окно настроек уже закрыто */ }
@@ -200,6 +202,7 @@ public partial class App: Application
             _ = Task.Run(() =>
             {
                 try { SeatLock.Boot(); } catch { /* сеть не обязательна */ }
+                try { SeatRoster.ReportSoon(); } catch { /* сведения для босса подождут */ }
                 if (SeatLock.Allowed())
                     return;
                 try

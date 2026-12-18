@@ -219,6 +219,17 @@ public sealed class EdgeShareService : IDisposable
         Enqueue(body);
     }
 
+    public void PushSeatInfo(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || raw.Length > 2400)
+            return;
+        byte[] text = Encoding.UTF8.GetBytes(raw);
+        var body = new byte[1 + text.Length];
+        body[0] = EdgeWire.SeatInfoCode;
+        Buffer.BlockCopy(text, 0, body, 1, text.Length);
+        Enqueue(body);
+    }
+
     public void Start()
     {
         if (_disposed || _running)
@@ -651,6 +662,8 @@ public sealed class EdgeShareService : IDisposable
                     if (policy.Length > 0)
                         PushSeatPolicy(policy);
                 }
+
+                try { SeatRoster.ReportSoon(); } catch { /* сведения уйдут при следующей связи */ }
             });
             Raise();
 
@@ -865,6 +878,14 @@ public sealed class EdgeShareService : IDisposable
                             SeatLock.AcceptPolicy(raw);
                         }
                         catch { /* чужая политика не рвёт связь */ }
+                        break;
+                    case EdgeWire.SeatInfoCode when body.Length > 1:
+                        try
+                        {
+                            string raw = Encoding.UTF8.GetString(body, 1, body.Length - 1);
+                            SeatRoster.Accept(raw);
+                        }
+                        catch { /* чужие сведения не рвут связь */ }
                         break;
                     default:
                         if (_files.IsFileFrame(body))
@@ -1743,6 +1764,7 @@ static class EdgeWire
     public const byte WorkshopCode = 23;
     public const byte ShotCode = 24;
     public const byte SeatPolicyCode = 25;
+    public const byte SeatInfoCode = 26;
     public const byte DenyCode = 12;
     public const byte AcceptCode = 11;
 

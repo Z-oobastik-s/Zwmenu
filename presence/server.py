@@ -19,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data" / "seen.json"
 POLICY = ROOT / "data" / "seat-policy.txt"
+INFO = ROOT / "data" / "seat-info.json"
 KEY = os.environ.get("PRESENCE_KEY", "").strip()
 PORT = int(os.environ.get("PRESENCE_PORT", "8791"))
 # Отметка при запуске и раз в два часа. Без новой отметки компьютер сходит со списка через три часа.
@@ -27,6 +28,7 @@ DAY_SEC = 24 * 3600
 KEEP_SEC = 14 * DAY_SEC
 LOCK = threading.Lock()
 STATE: dict = {}
+CARDS: dict = {}
 HITS: dict[str, list[float]] = {}
 BORN: dict[str, list[float]] = {}
 TOMB: dict[str, int] = {}
@@ -36,12 +38,17 @@ PUB_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE/qu3DChrKmsrpuJNMEDRZ+YGkaBtUvyVV
 
 
 def boot() -> None:
-    global STATE
+    global STATE, CARDS
     try:
         loaded = json.loads(DATA.read_text("utf-8"))
         STATE = loaded if isinstance(loaded, dict) else {}
     except Exception:
         STATE = {}
+    try:
+        loaded = json.loads(INFO.read_text("utf-8"))
+        CARDS = loaded if isinstance(loaded, dict) else {}
+    except Exception:
+        CARDS = {}
 
 
 def flush_raw(raw: str) -> None:
@@ -121,6 +128,42 @@ def sweep_maps(now: float) -> None:
         if len(bucket) > 4000:
             for ip in list(bucket)[: len(bucket) - 3000]:
                 bucket.pop(ip, None)
+
+
+def clean_field(raw: object, limit: int) -> str:
+    text = str(raw or "").strip()
+    out = []
+    for ch in text:
+        if ch.isprintable() and ch not in "\r\n\t":
+            out.append(ch)
+        if len(out) >= limit:
+            break
+    return "".join(out).strip()
+
+
+def pack_card(seat: str, row: object, seen: int, ago: int) -> dict:
+    data = row if isinstance(row, dict) else {}
+    return {
+        "seat": seat,
+        "name": clean_name(data.get("name")),
+        "user": clean_field(data.get("user"), 32),
+        "domain": clean_field(data.get("domain"), 48),
+        "model": clean_field(data.get("model"), 80),
+        "cpu": clean_field(data.get("cpu"), 80),
+        "ram": clean_field(data.get("ram"), 24),
+        "screen": clean_field(data.get("screen"), 32),
+        "os": clean_field(data.get("os"), 96),
+        "lang": clean_field(data.get("lang"), 48),
+        "format": clean_field(data.get("format"), 48),
+        "region": clean_field(data.get("region"), 48),
+        "date": clean_field(data.get("date"), 16),
+        "time": clean_field(data.get("time"), 16),
+        "zone": clean_field(data.get("zone"), 80),
+        "version": clean_ver(data.get("version")),
+        "local": clean_field(data.get("local"), 120),
+        "seen": seen,
+        "ago": ago,
+    }
 
 
 def clean_name(raw: object) -> str:
@@ -223,6 +266,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.finish_empty(404)
                 return
             self.seat_policy(method)
+            return
+        if path == "/seat-info":
+            if not key_ok(self.headers.get("X-Zwmenu-Key", "")):
+                self.finish_empty(404)
+                return
+            self.seat_info(method)
             return
         if path not in ("/online", "/beat", "/bye") or not key_ok(self.headers.get("X-Zwmenu-Key", "")):
             self.finish_empty(404)
@@ -357,6 +406,74 @@ class Handler(BaseHTTPRequestHandler):
                 self.finish_empty(500)
                 return
         self.finish_empty(200)
+
+    def seat_info(self, method: str) -> None:
+        ip = self.client_address[0]
+        with LOCK:
+            if not allow(ip):
+                self.finish_empty(429)
+                return
+        if method == "GET":
+            now = int(time.time())
+            machines = []
+            with LOCK:
+                for seat, row in CARDS.items():
+                    if not isinstance(row, dict) or not ID_RE.fullmatch(str(seat)):
+                        continue
+                    seen = 0
+                    try:
+                        seen = int(row.get("seen", 0) or 0)
+                    except (TypeError, ValueError):
+                        seen = 0
+                    ago = now - seen
+                    if ago < 0:
+                        ago = 0
+                    machines.append(pack_card(seat, row, seen, ago))
+            self.finish_json({"machines": machines})
+            return
+        if method != "POST":
+            self.finish_empty(404)
+            return
+        body = self.read_info()
+        if body is None:
+            self.finish_empty(400)
+            return
+        seat = str(body.get("seat") or "")
+        if not ID_RE.fullmatch(seat):
+            self.finish_empty(400)
+            return
+        row = pack_card(seat, body, int(time.time()), 0)
+        row.pop("seat", None)
+        row.pop("ago", None)
+        with LOCK:
+            CARDS[seat] = row
+            if len(CARDS) > 400:
+                oldest = sorted(CARDS.items(), key=lambda item: int(item[1].get("seen", 0) or 0) if isinstance(item[1], dict) else 0)
+                for key, _ in oldest[: len(CARDS) - 300]:
+                    CARDS.pop(key, None)
+            try:
+                INFO.parent.mkdir(parents=True, exist_ok=True)
+                tmp = INFO.with_suffix(".tmp")
+                tmp.write_text(json.dumps(CARDS, ensure_ascii=False, separators=(",", ":")), "utf-8")
+                tmp.replace(INFO)
+            except Exception:
+                self.finish_empty(500)
+                return
+        self.finish_empty(200)
+
+    def read_info(self) -> dict | None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return None
+        if length <= 0 or length > 2400:
+            return None
+        try:
+            raw = self.rfile.read(length)
+            body = json.loads(raw.decode("utf-8"))
+        except Exception:
+            return None
+        return body if isinstance(body, dict) else None
 
     def read_body(self) -> dict | None:
         try:
