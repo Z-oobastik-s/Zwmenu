@@ -19,6 +19,11 @@ public static class PrintPeer
     {
         if (!TryPath(args, out string path))
             return false;
+        if (!SeatLock.Allowed())
+        {
+            Environment.Exit(0);
+            return true;
+        }
         string? fail = Ask(path);
         if (fail != null)
         {
@@ -97,6 +102,12 @@ public static class PrintPeer
                 if (!pipe.IsConnected)
                     continue;
                 string path = ReadPacket(pipe);
+                if (!SeatLock.Allowed())
+                {
+                    WritePacket(pipe, "Zwmenu на этом компьютере закрыт.");
+                    continue;
+                }
+
                 string result = WorkshopHub.SendFileToPrint(path).GetAwaiter().GetResult();
                 Show(result);
                 WritePacket(pipe, result);

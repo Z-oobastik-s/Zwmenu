@@ -165,6 +165,8 @@ public sealed class LauncherService: IDisposable
 
     public void Start()
     {
+        if (!SeatLock.Allowed())
+            return;
         StatusError = "";
         MouseHookOk = TryStart(_mouse.Start, "мышь");
         KeyboardHookOk = TryStart(_keyboard.Start, "клавиатура");

@@ -1715,6 +1715,7 @@ static class EdgeWire
     public const byte CarryCommitCode = 22;
     public const byte WorkshopCode = 23;
     public const byte ShotCode = 24;
+    public const byte SeatPolicyCode = 25;
     public const byte DenyCode = 12;
     public const byte AcceptCode = 11;
 

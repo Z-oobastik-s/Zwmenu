@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import base64
 import hmac
 import json
 import os
@@ -17,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data" / "seen.json"
+POLICY = ROOT / "data" / "seat-policy.txt"
 KEY = os.environ.get("PRESENCE_KEY", "").strip()
 PORT = int(os.environ.get("PRESENCE_PORT", "8791"))
 # Отметка при запуске и раз в два часа. Без новой отметки компьютер сходит со списка через три часа.
@@ -30,6 +32,7 @@ BORN: dict[str, list[float]] = {}
 TOMB: dict[str, int] = {}
 ID_RE = re.compile(r"^[0-9a-f]{32}$")
 VER_RE = re.compile(r"^[0-9]+(\.[0-9]+){0,3}$")
+PUB_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE/qu3DChrKmsrpuJNMEDRZ+YGkaBtUvyVV+1SDVyvmp9asxKvvuh/rO40jN0mG4MRPz+4cq72MT1uAY2rZKTumQ=="
 
 
 def boot() -> None:
@@ -55,6 +58,48 @@ def seen_at(row: object) -> int:
         return int(row.get("seen", 0) or 0)
     except (TypeError, ValueError):
         return 0
+
+
+def b64url(text: str) -> bytes:
+    raw = (text or "").strip().replace("-", "+").replace("_", "/")
+    pad = len(raw) % 4
+    if pad:
+        raw += "=" * (4 - pad)
+    return base64.b64decode(raw)
+
+
+def policy_ok(raw: str) -> bool:
+    text = (raw or "").replace("\r\n", "\n").strip()
+    lines = text.split("\n")
+    if len(lines) != 5 or lines[0] != "zwmenu.policy.v1":
+        return False
+    try:
+        epoch = int(lines[1])
+    except ValueError:
+        return False
+    if epoch < 1:
+        return False
+    try:
+        sig = b64url(lines[4])
+    except Exception:
+        return False
+    if len(sig) != 64:
+        return False
+    body = "\n".join(lines[:4]).encode("utf-8")
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+        key = serialization.load_der_public_key(base64.b64decode(PUB_B64))
+        der = encode_dss_signature(int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big"))
+        key.verify(der, body, ec.ECDSA(hashes.SHA256()))
+        return True
+    except InvalidSignature:
+        return False
+    except Exception:
+        return False
 
 
 def key_ok(got: str) -> bool:
@@ -173,6 +218,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def route(self, method: str) -> None:
         path = self.path.split("?", 1)[0]
+        if path == "/seat-policy":
+            if not key_ok(self.headers.get("X-Zwmenu-Key", "")):
+                self.finish_empty(404)
+                return
+            self.seat_policy(method)
+            return
         if path not in ("/online", "/beat", "/bye") or not key_ok(self.headers.get("X-Zwmenu-Key", "")):
             self.finish_empty(404)
             return
@@ -237,6 +288,75 @@ class Handler(BaseHTTPRequestHandler):
             self.finish_json(payload)
         else:
             self.finish_empty(empty or 400)
+
+    def seat_policy(self, method: str) -> None:
+        ip = self.client_address[0]
+        with LOCK:
+            if not allow(ip):
+                self.finish_empty(429)
+                return
+        if method == "GET":
+            try:
+                raw = POLICY.read_text("utf-8") if POLICY.exists() else ""
+            except Exception:
+                raw = ""
+            if raw and not policy_ok(raw):
+                raw = ""
+            data = raw.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if method != "POST":
+            self.finish_empty(404)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.finish_empty(400)
+            return
+        if length <= 0 or length > 60000:
+            self.finish_empty(400)
+            return
+        try:
+            raw = self.rfile.read(length).decode("utf-8")
+        except Exception:
+            self.finish_empty(400)
+            return
+        text = raw.replace("\r\n", "\n").strip()
+        if not policy_ok(text):
+            self.finish_empty(400)
+            return
+        lines = text.split("\n")
+        epoch = int(lines[1])
+        with LOCK:
+            old = 0
+            prev_text = ""
+            try:
+                if POLICY.exists():
+                    prev_text = POLICY.read_text("utf-8").replace("\r\n", "\n").strip()
+                    if policy_ok(prev_text):
+                        old = int(prev_text.split("\n")[1])
+                    else:
+                        prev_text = ""
+            except Exception:
+                old = 0
+                prev_text = ""
+            if epoch < old or (epoch == old and prev_text and text != prev_text):
+                self.finish_empty(409)
+                return
+            try:
+                POLICY.parent.mkdir(parents=True, exist_ok=True)
+                tmp = POLICY.with_suffix(".tmp")
+                tmp.write_text(text + "\n", "utf-8")
+                tmp.replace(POLICY)
+            except Exception:
+                self.finish_empty(500)
+                return
+        self.finish_empty(200)
 
     def read_body(self) -> dict | None:
         try:

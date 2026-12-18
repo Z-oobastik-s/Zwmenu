@@ -27,6 +27,8 @@ public static class PresenceService
 {
     const string Endpoint = "http://195.181.247.48:8791";
     const string Key = "9112c862342e5a7bc8c35c8ed47c596ab76e68a53e094de6";
+    internal static string Root => Endpoint;
+    internal static string Gate => Key;
 
     static readonly HttpClient Http = new(new SocketsHttpHandler
     {

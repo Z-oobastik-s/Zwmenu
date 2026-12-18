@@ -79,7 +79,7 @@ public partial class SettingsWindow
                     }
 
                     FillSeat();
-                    Note("Доступ снят. На том ПК программа закроется после следующего запуска, если туда попадёт список отзыва.");
+                    Note("Доступ снят. Когда тот компьютер получит новую политику, программа на нём закроется и старый ключ больше не откроет её.");
                 }, danger: true);
                 DockPanel.SetDock(drop, Dock.Right);
                 row.Children.Add(drop);

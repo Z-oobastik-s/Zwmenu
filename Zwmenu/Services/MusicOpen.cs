@@ -50,6 +50,11 @@ public static class MusicOpen
     {
         if (!TryMusicArg(args, out string path))
             return false;
+        if (!SeatLock.Allowed())
+        {
+            Environment.Exit(0);
+            return true;
+        }
         WindowFront.AllowOthers();
         if (!TrySend(path))
             return false;
@@ -72,6 +77,8 @@ public static class MusicOpen
 
     public static void OpenFromArgs(string[] args)
     {
+        if (!SeatLock.Allowed())
+            return;
         if (!TryMusicArg(args, out string path))
             return;
         Zwmenu.Overlay.MusicWindow.ShowFile(path);
@@ -166,7 +173,7 @@ public static class MusicOpen
                 if (!pipe.IsConnected)
                     continue;
                 string path = ReadPacket(pipe);
-                if (IsMusicPath(path))
+                if (SeatLock.Allowed() && IsMusicPath(path))
                     Zwmenu.Overlay.MusicWindow.ShowFile(path);
             }
             catch (OperationCanceledException)

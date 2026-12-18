@@ -24,42 +24,6 @@ public partial class App: Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (PrintPeer.TakeRequest(e.Args))
-            return;
-        if (PhotoOpen.TakeRequest(e.Args))
-            return;
-        if (VideoOpen.TakeRequest(e.Args))
-            return;
-        if (MusicOpen.TakeRequest(e.Args))
-            return;
-        if (e.Args.Any(a => string.Equals(a, "--looksheet", StringComparison.OrdinalIgnoreCase)))
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            LookSheet.Run();
-            return;
-        }
-
-        if (e.Args.Any(a => string.Equals(a, "--desk-preview", StringComparison.OrdinalIgnoreCase)))
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            DeskFlyoutPreview.Run();
-            return;
-        }
-
-        if (e.Args.Any(a => string.Equals(a, "--ui-preview", StringComparison.OrdinalIgnoreCase)))
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            UiSurfacePreview.Run();
-            return;
-        }
-
-        if (e.Args.Any(a => string.Equals(a, "--flyout-preview", StringComparison.OrdinalIgnoreCase)))
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            FlyoutPreview.Run();
-            return;
-        }
-
         if (e.Args.Any(a => string.Equals(a, "--selfcheck", StringComparison.OrdinalIgnoreCase)))
         {
             string report = Path.Combine(Path.GetTempPath(), "zwmenu-selfcheck.txt");
@@ -99,6 +63,7 @@ public partial class App: Application
             }
         }
 
+        try { SeatLock.Boot(); } catch { /* без политики проверка всё равно fail closed для чужого ПК */ }
         if (!SeatLock.Allowed())
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -109,6 +74,58 @@ public partial class App: Application
                 Environment.Exit(0);
                 return;
             }
+        }
+
+        SeatLock.AccessLost += () =>
+        {
+            try
+            {
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (!SeatLock.Allowed())
+                        ExitApp(fromWindows: true);
+                });
+            }
+            catch
+            {
+                Environment.Exit(0);
+            }
+        };
+
+        if (PrintPeer.TakeRequest(e.Args))
+            return;
+        if (PhotoOpen.TakeRequest(e.Args))
+            return;
+        if (VideoOpen.TakeRequest(e.Args))
+            return;
+        if (MusicOpen.TakeRequest(e.Args))
+            return;
+        if (e.Args.Any(a => string.Equals(a, "--looksheet", StringComparison.OrdinalIgnoreCase)))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            LookSheet.Run();
+            return;
+        }
+
+        if (e.Args.Any(a => string.Equals(a, "--desk-preview", StringComparison.OrdinalIgnoreCase)))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            DeskFlyoutPreview.Run();
+            return;
+        }
+
+        if (e.Args.Any(a => string.Equals(a, "--ui-preview", StringComparison.OrdinalIgnoreCase)))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            UiSurfacePreview.Run();
+            return;
+        }
+
+        if (e.Args.Any(a => string.Equals(a, "--flyout-preview", StringComparison.OrdinalIgnoreCase)))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            FlyoutPreview.Run();
+            return;
         }
 
         if (!TryOwnInstance())
@@ -172,6 +189,25 @@ public partial class App: Application
         _tray.SettingsRequested += (_, _) => ShowSettings();
         _tray.ExitRequested += (_, _) => ExitApp();
         _tray.Show();
+        var seatWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+        seatWatch.Tick += (_, _) =>
+        {
+            _ = Task.Run(() =>
+            {
+                try { SeatLock.Boot(); } catch { /* сеть не обязательна */ }
+                if (SeatLock.Allowed())
+                    return;
+                try
+                {
+                    Dispatcher.BeginInvoke(() => ExitApp(fromWindows: true));
+                }
+                catch
+                {
+                    Environment.Exit(0);
+                }
+            });
+        };
+        seatWatch.Start();
 
         EdgeShareService.Shared.Changed += () =>
         {

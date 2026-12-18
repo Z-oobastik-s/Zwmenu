@@ -23,6 +23,11 @@ public static class PhotoOpen
     {
         if (!TryImageArg(args, out string path))
             return false;
+        if (!SeatLock.Allowed())
+        {
+            Environment.Exit(0);
+            return true;
+        }
         WindowFront.AllowOthers();
         if (!TrySend(path))
             return false;
@@ -45,6 +50,8 @@ public static class PhotoOpen
 
     public static void OpenFromArgs(string[] args)
     {
+        if (!SeatLock.Allowed())
+            return;
         if (!TryImageArg(args, out string path))
             return;
         Zwmenu.Overlay.PhotoWindow.ShowFile(path);
