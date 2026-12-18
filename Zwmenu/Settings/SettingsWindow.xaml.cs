@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using NAudio.CoreAudioApi;
 using Zwmenu.Models;
 using Zwmenu.Overlay;
 using Zwmenu.Services;
@@ -62,6 +63,12 @@ public partial class SettingsWindow: Window
         PreviewKeyDown += OnSettingsPreviewKeyDown;
         PreviewMouseDown += OnSettingsPreviewMouseDown;
         PreviewMouseWheel += OnSettingsPreviewMouseWheel;
+        SizeChanged += (_, _) => FitDensePages();
+        Loaded += (_, _) =>
+        {
+            HookComboWrap(this);
+            FitDensePages();
+        };
     }
 
     private void OpenMaximized()
@@ -1020,7 +1027,6 @@ public partial class SettingsWindow: Window
             new("instant", "Сразу открывать колесо"),
             new("alt", "Колесо только вместе с Alt")
         };
-        MiddleClickModeCombo.DisplayMemberPath = nameof(MiddleClickModeItem.Title);
         MiddleClickModeCombo.ItemsSource = items;
         string cur = AppearanceStore.GetMiddleClickMode() switch
         {
@@ -1058,7 +1064,6 @@ public partial class SettingsWindow: Window
             new("2", "Боковая вперёд"),
             new("0", "Не использовать мышь")
         };
-        DictationSideCombo.DisplayMemberPath = nameof(MiddleClickModeItem.Title);
         DictationSideCombo.ItemsSource = sideItems;
         string cur = s.DictationSideButton switch
         {
@@ -1088,7 +1093,6 @@ public partial class SettingsWindow: Window
                 new("1", "Только русский"),
                 new("2", "Только украинский")
             };
-            DictationLangCombo.DisplayMemberPath = nameof(MiddleClickModeItem.Title);
             DictationLangCombo.ItemsSource = langs;
             string langId = s.DictationLangMode switch
             {
@@ -1117,7 +1121,6 @@ public partial class SettingsWindow: Window
         keys.Add(new HotkeyItem(0x91, "Scroll Lock"));
         if (s.DictationHotkey != 0 && keys.All(k => k.Vk != s.DictationHotkey))
             keys.Insert(1, new HotkeyItem(s.DictationHotkey, ScreenshotStore.HotkeyTitle(s.DictationHotkey)));
-        DictationHotkeyCombo.DisplayMemberPath = nameof(HotkeyItem.Title);
         DictationHotkeyCombo.ItemsSource = keys;
         int idx = keys.FindIndex(k => k.Vk == s.DictationHotkey);
         DictationHotkeyCombo.SelectedIndex = idx >= 0 ? idx : 0;
@@ -1137,7 +1140,7 @@ public partial class SettingsWindow: Window
                 catch { name = "Микрофон " + i; }
                 if (string.IsNullOrWhiteSpace(name))
                     name = "Микрофон " + i;
-                items.Add(new MicItem(i, name.Trim()));
+                items.Add(new MicItem(i, FullMicName(name.Trim())));
             }
         }
         catch
@@ -1145,7 +1148,6 @@ public partial class SettingsWindow: Window
             // без NAudio списка — только «по умолчанию»
         }
 
-        DictationMicCombo.DisplayMemberPath = nameof(MicItem.Title);
         DictationMicCombo.ItemsSource = items;
         int want = s.DictationMicDevice;
         int idx = items.FindIndex(m => m.Index == want);
@@ -1460,6 +1462,41 @@ public partial class SettingsWindow: Window
         return "Клавиша занята.";
     }
 
+    // WaveIn отдаёт имя не длиннее 31 знака. Полное имя берём из WASAPI, если совпадение одно.
+    private static string FullMicName(string shortName)
+    {
+        if (string.IsNullOrWhiteSpace(shortName))
+            return shortName;
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            string? hit = null;
+            int hits = 0;
+            foreach (MMDevice device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+            {
+                using (device)
+                {
+                    string full = (device.FriendlyName ?? "").Trim();
+                    if (full.Length == 0)
+                        continue;
+                    if (!full.StartsWith(shortName, StringComparison.CurrentCultureIgnoreCase))
+                        continue;
+                    hit = full;
+                    hits++;
+                }
+            }
+
+            if (hits == 1 && !string.IsNullOrEmpty(hit))
+                return hit;
+        }
+        catch
+        {
+            // без полного имени остаётся короткая подпись WaveIn
+        }
+
+        return shortName;
+    }
+
     private sealed class MicItem
     {
         public MicItem(int index, string title)
@@ -1554,7 +1591,6 @@ public partial class SettingsWindow: Window
         if (keys.All(k => k.Vk != s.Hotkey))
             keys.Insert(0, new HotkeyItem(s.Hotkey, ScreenshotStore.HotkeyTitle(s.Hotkey)));
 
-        ShotHotkeyCombo.DisplayMemberPath = nameof(HotkeyItem.Title);
         ShotHotkeyCombo.ItemsSource = keys;
         int idx = keys.FindIndex(k => k.Vk == s.Hotkey);
         ShotHotkeyCombo.SelectedIndex = idx >= 0 ? idx : 0;
@@ -1564,12 +1600,10 @@ public partial class SettingsWindow: Window
             clipKeys.Add(new HotkeyItem(vk, ScreenshotStore.HotkeyTitle(vk)));
         if (clipKeys.All(k => k.Vk != s.ClipHotkey))
             clipKeys.Insert(0, new HotkeyItem(s.ClipHotkey, ScreenshotStore.HotkeyTitle(s.ClipHotkey)));
-        ClipHotkeyCombo.DisplayMemberPath = nameof(HotkeyItem.Title);
         ClipHotkeyCombo.ItemsSource = clipKeys;
         int clipIdx = clipKeys.FindIndex(k => k.Vk == s.ClipHotkey);
         ClipHotkeyCombo.SelectedIndex = clipIdx >= 0 ? clipIdx : 0;
 
-        ClipSecondsCombo.DisplayMemberPath = nameof(SecondsItem.Title);
         ClipSecondsCombo.ItemsSource = new List<SecondsItem>
         {
             new(5),
@@ -1587,7 +1621,6 @@ public partial class SettingsWindow: Window
         ShotRememberBox.IsChecked = s.RememberRegion;
         ShotCursorBox.IsChecked = s.CaptureCursor;
 
-        ShotFormatCombo.DisplayMemberPath = nameof(FormatItem.Title);
         ShotFormatCombo.ItemsSource = new List<FormatItem>
         {
             new("png", "PNG"),
@@ -1814,7 +1847,6 @@ public partial class SettingsWindow: Window
             keys.Add(new HotkeyItem(vk, ScreenshotStore.HotkeyTitle(vk)));
         if (keys.All(k => k.Vk != s.TranslateHotkey))
             keys.Insert(0, new HotkeyItem(s.TranslateHotkey, ScreenshotStore.HotkeyTitle(s.TranslateHotkey)));
-        TranslateHotkeyCombo.DisplayMemberPath = nameof(HotkeyItem.Title);
         TranslateHotkeyCombo.ItemsSource = keys;
         int idx = keys.FindIndex(k => k.Vk == s.TranslateHotkey);
         TranslateHotkeyCombo.SelectedIndex = idx >= 0 ? idx : 0;
@@ -2071,6 +2103,204 @@ public partial class SettingsWindow: Window
         if (scroll == null)
             return;
         scroll.ScrollToVerticalOffset(scroll.VerticalOffset - e.Delta);
+    }
+
+    private void FitDensePages()
+    {
+        double wide = ActualWidth;
+        if (ShelfLayoutGrid != null)
+            ShelfLayoutGrid.Columns = wide >= 1180 ? 6 : wide >= 980 ? 4 : 3;
+        if (RingLookGrid != null)
+            RingLookGrid.Columns = wide >= 1100 ? 2 : 1;
+
+        bool compact = wide < 1120;
+        FitWheelSplit(compact);
+        FitCardRow(RunCards, new FrameworkElement[] { RunSystemCard, RunMiddleCard, RunTranslateCard }, compact, new[] { 1d, 1.4d, 1d });
+        FitCardRow(DictationCards, new FrameworkElement[] { DictationEnableCard, DictationAfterCard, DictationAccuracyCard }, compact, new[] { 1d, 1d, 1d });
+    }
+
+    private void FitWheelSplit(bool compact)
+    {
+        if (WheelSplit == null || WheelListPane == null || Editor == null)
+            return;
+
+        WheelSplit.ColumnDefinitions.Clear();
+        WheelSplit.RowDefinitions.Clear();
+        Editor.ColumnDefinitions.Clear();
+        Editor.RowDefinitions.Clear();
+        FrameworkElement editorMain = (FrameworkElement)Editor.Children[0];
+        if (compact)
+        {
+            WheelSplit.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            WheelSplit.RowDefinitions.Add(new RowDefinition { Height = new GridLength(300) });
+            WheelSplit.RowDefinitions.Add(new RowDefinition { Height = new GridLength(8) });
+            WheelSplit.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetColumn(WheelListPane, 0);
+            Grid.SetRow(WheelListPane, 0);
+            Grid.SetColumn(Editor, 0);
+            Grid.SetRow(Editor, 2);
+
+            Editor.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Editor.RowDefinitions.Add(new RowDefinition { Height = new GridLength(8) });
+            Editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetColumn(editorMain, 0);
+            Grid.SetRow(editorMain, 0);
+            Grid.SetColumn(WheelSidePane, 0);
+            Grid.SetRow(WheelSidePane, 2);
+        }
+        else
+        {
+            WheelSplit.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(278), MinWidth = 240 });
+            WheelSplit.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            WheelSplit.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 280 });
+            Grid.SetColumn(WheelListPane, 0);
+            Grid.SetRow(WheelListPane, 0);
+            Grid.SetColumn(Editor, 2);
+            Grid.SetRow(Editor, 0);
+
+            Editor.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 240 });
+            Editor.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            Editor.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(292), MinWidth = 240 });
+            Grid.SetColumn(editorMain, 0);
+            Grid.SetRow(editorMain, 0);
+            Grid.SetColumn(WheelSidePane, 2);
+            Grid.SetRow(WheelSidePane, 0);
+        }
+    }
+
+    private static void FitCardRow(Grid? grid, FrameworkElement[] cards, bool stack, double[] stars)
+    {
+        if (grid == null)
+            return;
+
+        grid.ColumnDefinitions.Clear();
+        grid.RowDefinitions.Clear();
+        if (stack)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (int i = 0; i < cards.Length; i++)
+            {
+                if (cards[i] == null)
+                    continue;
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetColumn(cards[i], 0);
+                Grid.SetRow(cards[i], i);
+                cards[i].Margin = new Thickness(0, 0, 0, i == cards.Length - 1 ? 0 : 8);
+            }
+            return;
+        }
+
+        for (int i = 0; i < cards.Length; i++)
+        {
+            double star = i < stars.Length ? stars[i] : 1;
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(star, GridUnitType.Star) });
+            if (i < cards.Length - 1)
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            if (cards[i] == null)
+                continue;
+            Grid.SetRow(cards[i], 0);
+            Grid.SetColumn(cards[i], i * 2);
+            cards[i].Margin = new Thickness(0);
+        }
+    }
+
+    private void HookComboWrap(DependencyObject root)
+    {
+        int n = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < n; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is System.Windows.Controls.ComboBox box)
+            {
+                box.DropDownOpened -= OnComboDropOpened;
+                box.DropDownOpened += OnComboDropOpened;
+                box.SizeChanged -= OnComboSized;
+                box.SizeChanged += OnComboSized;
+            }
+
+            HookComboWrap(child);
+        }
+    }
+
+    private void OnComboSized(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.ComboBox box)
+            FitComboLines(box);
+    }
+
+    private void OnComboLineLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TextBlock block)
+            return;
+        FitComboLine(block);
+        block.Dispatcher.BeginInvoke(() => FitComboLine(block), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void OnComboLineSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is TextBlock block)
+            FitComboLine(block);
+    }
+
+    private void OnComboDropOpened(object? sender, EventArgs e)
+    {
+        if (sender is not System.Windows.Controls.ComboBox box)
+            return;
+        double width = Math.Max(48, box.ActualWidth);
+        if (box.Template.FindName("DropPopup", box) is System.Windows.Controls.Primitives.Popup popup
+            && popup.Child is FrameworkElement drop)
+        {
+            drop.MinWidth = width;
+            drop.MaxWidth = width;
+            drop.Width = width;
+        }
+
+        box.Dispatcher.BeginInvoke(() =>
+        {
+            double itemWidth = Math.Max(48, box.ActualWidth - 8);
+            for (int i = 0; i < box.Items.Count; i++)
+            {
+                if (box.ItemContainerGenerator.ContainerFromIndex(i) is not System.Windows.Controls.ComboBoxItem item)
+                    continue;
+                item.MaxWidth = itemWidth;
+                FitComboLines(item);
+            }
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void FitComboLines(DependencyObject root)
+    {
+        int n = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < n; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is TextBlock block && block.TextWrapping == TextWrapping.Wrap)
+                FitComboLine(block);
+            else
+                FitComboLines(child);
+        }
+    }
+
+    private void FitComboLine(TextBlock block)
+    {
+        double width = 0;
+        if (FindParent<System.Windows.Controls.ComboBoxItem>(block) is { } item)
+        {
+            width = item.ActualWidth;
+            if (!double.IsInfinity(item.MaxWidth) && item.MaxWidth > 0)
+                width = width > 1 ? Math.Min(width, item.MaxWidth) : item.MaxWidth;
+            width -= 22;
+        }
+        else if (FindParent<System.Windows.Controls.ComboBox>(block) is { } box)
+        {
+            width = box.ActualWidth - 44;
+        }
+
+        if (width < 48)
+            return;
+        if (double.IsNaN(block.MaxWidth) || Math.Abs(block.MaxWidth - width) > 0.5)
+            block.MaxWidth = width;
     }
 
     private static T? FindParent<T>(DependencyObject? node) where T : DependencyObject

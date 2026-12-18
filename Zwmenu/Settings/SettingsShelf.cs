@@ -23,7 +23,6 @@ public partial class SettingsWindow
         _shelfLayout = prefs.Layout;
         if (ShelfSortCombo.ItemsSource == null)
         {
-            ShelfSortCombo.DisplayMemberPath = nameof(SortRow.Title);
             ShelfSortCombo.ItemsSource = new List<SortRow>
             {
                 new(0, "Вручную"),

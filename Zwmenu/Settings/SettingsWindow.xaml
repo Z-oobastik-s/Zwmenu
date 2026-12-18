@@ -11,6 +11,18 @@
         FontFamily="Segoe UI Variable Text, Segoe UI">
     <Window.Resources>
         <settings:ColorStringConverter x:Key="TintBrush"/>
+        <settings:ComboTextWidthConverter x:Key="ComboTextWidth"/>
+        <DataTemplate x:Key="ComboBoxItemLine">
+            <TextBlock Text="{Binding Content}" TextWrapping="Wrap" HorizontalAlignment="Stretch"
+                       Loaded="OnComboLineLoaded" SizeChanged="OnComboLineSizeChanged"/>
+        </DataTemplate>
+        <DataTemplate x:Key="ComboDataItemLine">
+            <TextBlock Text="{Binding}" TextWrapping="Wrap" HorizontalAlignment="Stretch"
+                       Loaded="OnComboLineLoaded" SizeChanged="OnComboLineSizeChanged"/>
+        </DataTemplate>
+        <settings:ComboLineTemplateSelector x:Key="ComboLinePick"
+                                            ComboItem="{StaticResource ComboBoxItemLine}"
+                                            DataItem="{StaticResource ComboDataItemLine}"/>
         <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#FF111317"/>
         <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#FFECEFF3"/>
         <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#FF2A3A42"/>
@@ -58,6 +70,8 @@
             <Setter Property="BorderBrush" Value="#FF2A313A"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Hidden"/>
             <Setter Property="CaretBrush" Value="#FFECEFF3"/>
             <Setter Property="SelectionBrush" Value="#FF1E3A36"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -73,8 +87,8 @@
                                           Background="#FF0D0F13"
                                           Margin="{TemplateBinding Padding}"
                                           Focusable="False"
-                                          HorizontalScrollBarVisibility="Disabled"
-                                          VerticalScrollBarVisibility="Disabled"/>
+                                          HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}"
+                                          VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
@@ -92,13 +106,19 @@
         <Style TargetType="ComboBoxItem">
             <Setter Property="Foreground" Value="#FFECEFF3"/>
             <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBoxItem">
                         <Border x:Name="Bd" Background="Transparent" CornerRadius="6"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter/>
+                            <ContentPresenter Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
@@ -121,6 +141,7 @@
             <Setter Property="Padding" Value="10,6"/>
             <Setter Property="MinHeight" Value="32"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="ItemTemplateSelector" Value="{StaticResource ComboLinePick}"/>
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -160,12 +181,14 @@
                                               Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                               ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                              Margin="12,0,32,0"
+                                              Margin="12,6,32,6"
                                               VerticalAlignment="Center"
-                                              HorizontalAlignment="Left"
+                                              HorizontalAlignment="Stretch"
+                                              MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ComboTextWidth}, ConverterParameter=44}"
                                               RecognizesAccessKey="True"
                                               TextElement.Foreground="{TemplateBinding Foreground}"/>
-                            <Popup Placement="Bottom"
+                            <Popup x:Name="DropPopup"
+                                   Placement="Bottom"
                                    AllowsTransparency="True"
                                    Focusable="False"
                                    PopupAnimation="Fade"
@@ -176,7 +199,8 @@
                                         CornerRadius="10"
                                         Margin="0,4,0,0"
                                         Padding="4"
-                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                        MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
                                     <ScrollViewer Background="#FF14171C"
                                                   VerticalScrollBarVisibility="Hidden"
                                                   HorizontalScrollBarVisibility="Disabled"
@@ -206,7 +230,13 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="10" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -262,7 +292,13 @@
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       Visibility="Collapsed"/>
                             </Border>
-                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                         </DockPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
@@ -431,14 +467,15 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Grid Grid.Row="0">
-            <Grid x:Name="PageWheel">
+            <ScrollViewer x:Name="PageWheel" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+            <Grid x:Name="WheelSplit" MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="278" MinWidth="240"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*" MinWidth="280"/>
+                <ColumnDefinition x:Name="WheelListCol" Width="278" MinWidth="240"/>
+                <ColumnDefinition x:Name="WheelGapCol" Width="10"/>
+                <ColumnDefinition x:Name="WheelEditCol" Width="*" MinWidth="280"/>
             </Grid.ColumnDefinitions>
 
-            <DockPanel>
+            <DockPanel x:Name="WheelListPane">
                 <TextBlock DockPanel.Dock="Top" Text="Колесо" Style="{StaticResource PageTitle}"/>
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
@@ -506,10 +543,11 @@
                                 </Border>
                                 <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="13"
-                                               TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding Role}" Opacity="0.45" FontSize="11"/>
+                                               TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Role}" Opacity="0.45" FontSize="11"
+                                               TextWrapping="Wrap"/>
                                     <TextBlock Text="{Binding ExtraLabel}" FontSize="11" Foreground="#FF6EE0C4"
-                                               TextTrimming="CharacterEllipsis">
+                                               TextWrapping="Wrap">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Visibility" Value="Visible"/>
@@ -542,9 +580,9 @@
 
             <Grid x:Name="Editor" Grid.Column="2" IsEnabled="False">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" MinWidth="240"/>
-                    <ColumnDefinition Width="10"/>
-                    <ColumnDefinition Width="292" MinWidth="240"/>
+                    <ColumnDefinition x:Name="EditorMainCol" Width="*" MinWidth="240"/>
+                    <ColumnDefinition x:Name="EditorGapCol" Width="10"/>
+                    <ColumnDefinition x:Name="EditorSideCol" Width="292" MinWidth="240"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                     <Border x:Name="ChildEditBanner" Margin="0,0,0,8" Padding="10,8" CornerRadius="10"
@@ -569,23 +607,16 @@
                                     <TextBlock x:Name="PathState" Margin="0,2,0,0" FontSize="12" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="10"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="Название" Style="{StaticResource FieldLabel}"/>
-                                    <TextBox x:Name="LabelBox" TextChanged="OnFieldChanged"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Заметка" Style="{StaticResource FieldLabel}"
-                                               ToolTip="На колесе не показывается"/>
-                                    <TextBox x:Name="DescriptionBox" TextChanged="OnFieldChanged"
-                                             ToolTip="На колесе не показывается"/>
-                                </StackPanel>
-                            </Grid>
+                            <TextBlock Text="Название" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="LabelBox" TextChanged="OnFieldChanged"
+                                     TextWrapping="Wrap" MinHeight="32" MaxHeight="64"/>
+                            <TextBlock Text="Заметка" Style="{StaticResource FieldLabel}" Margin="0,8,0,4"
+                                       ToolTip="На колесе не показывается"/>
+                            <TextBox x:Name="DescriptionBox" TextChanged="OnFieldChanged"
+                                     AcceptsReturn="True" TextWrapping="Wrap"
+                                     MinHeight="52" MaxHeight="88"
+                                     VerticalScrollBarVisibility="Hidden"
+                                     ToolTip="На колесе не показывается"/>
                         </StackPanel>
                     </Border>
 
@@ -608,6 +639,8 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBox x:Name="PathBox" TextChanged="OnFieldChanged"
+                                             TextWrapping="Wrap" MinHeight="32" MaxHeight="64"
+                                             VerticalScrollBarVisibility="Hidden"
                                              ToolTip="Папка, программа, ярлык или адрес сайта"/>
                                     <Button x:Name="BrowseFolderBtn" Grid.Column="1" Content="Папка" Margin="6,0,0,0" Click="OnBrowseFolder"/>
                                     <Button x:Name="BrowseFileBtn" Grid.Column="2" Content="Файл" Margin="6,0,0,0" Click="OnBrowseFile"/>
@@ -618,6 +651,8 @@
                                     <TextBlock Text="Аргументы" Style="{StaticResource FieldLabel}" Margin="0,8,0,4"
                                                ToolTip="Только для программ, например /windowed"/>
                                     <TextBox x:Name="ArgsBox" TextChanged="OnFieldChanged"
+                                             TextWrapping="Wrap" MinHeight="32" MaxHeight="56"
+                                             VerticalScrollBarVisibility="Hidden"
                                              ToolTip="Только для программ, например /windowed"/>
                                     <CheckBox x:Name="RunAsAdminBox" Margin="0,8,0,0" Click="OnRunAsAdminClick"
                                               Content="Запускать от имени администратора"
@@ -664,23 +699,24 @@
                                                         </Image>
                                                     </Grid>
                                                 </Border>
-                                                <TextBlock Text="{Binding Label}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Label}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                           TextWrapping="Wrap"/>
                                             </StackPanel>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
-                                <UniformGrid Columns="4" Margin="0,6,0,0">
-                                    <Button Content="Добавить" Margin="0,0,4,0" Click="OnAddChild"/>
-                                    <Button Content="Удалить" Margin="2,0,2,0" Click="OnRemoveChild"/>
-                                    <Button Content="Выше" Margin="2,0,2,0" Click="OnChildUp"/>
-                                    <Button Content="Ниже" Margin="4,0,0,0" Click="OnChildDown"/>
-                                </UniformGrid>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <Button Content="Добавить" MinWidth="84" Margin="0,0,4,4" Click="OnAddChild"/>
+                                    <Button Content="Удалить" MinWidth="84" Margin="0,0,4,4" Click="OnRemoveChild"/>
+                                    <Button Content="Выше" MinWidth="72" Margin="0,0,4,4" Click="OnChildUp"/>
+                                    <Button Content="Ниже" MinWidth="72" Margin="0,0,4,4" Click="OnChildDown"/>
+                                </WrapPanel>
                             </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>
 
-                <DockPanel Grid.Column="2">
+                <DockPanel x:Name="WheelSidePane" Grid.Column="2">
                     <Button DockPanel.Dock="Bottom" Content="Проверить пункт" HorizontalAlignment="Stretch"
                             Margin="0,8,0,0" Click="OnTest"/>
                     <Border Style="{StaticResource Card}" Margin="0">
@@ -696,6 +732,7 @@
                 </DockPanel>
             </Grid>
             </Grid>
+            </ScrollViewer>
 
             <Grid x:Name="PageLook" Visibility="Collapsed">
                 <Grid.RowDefinitions>
@@ -749,28 +786,30 @@
                     </Grid>
             </Grid>
 
-            <Grid x:Name="PageRun" Visibility="Collapsed">
+            <ScrollViewer x:Name="PageRun" Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+            <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                     <TextBlock Text="Запуск" Style="{StaticResource PageTitle}"/>
-                    <Grid Grid.Row="1">
+                    <Grid x:Name="RunCards" Grid.Row="1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="1.4*"/>
                             <ColumnDefinition Width="10"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Style="{StaticResource Card}" Margin="0">
+                        <Border x:Name="RunSystemCard" Style="{StaticResource Card}" Margin="0">
                             <StackPanel>
                                 <TextBlock Text="Система" Style="{StaticResource CardTitle}"/>
                                 <CheckBox x:Name="AutostartBox" Click="OnAutostartClick"
                                           Content="Запускать вместе с Windows"/>
                             </StackPanel>
                         </Border>
-                        <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
+                        <Border x:Name="RunMiddleCard" Grid.Column="2" Style="{StaticResource Card}" Margin="0">
                             <StackPanel>
                                 <TextBlock Text="Средняя кнопка" Style="{StaticResource CardTitle}"/>
                                 <ComboBox x:Name="MiddleClickModeCombo" HorizontalAlignment="Stretch"
@@ -778,7 +817,7 @@
                                           ToolTip="Короткий клик, удержание или сочетание с Alt"/>
                             </StackPanel>
                         </Border>
-                        <Border Grid.Column="4" Style="{StaticResource Card}" Margin="0">
+                        <Border x:Name="RunTranslateCard" Grid.Column="4" Style="{StaticResource Card}" Margin="0">
                             <StackPanel>
                                 <TextBlock Text="Перевод буфера" Style="{StaticResource CardTitle}"/>
                                 <DockPanel LastChildFill="True">
@@ -791,14 +830,17 @@
                         </Border>
                     </Grid>
             </Grid>
+            </ScrollViewer>
 
-            <Grid x:Name="PageDictation" Visibility="Collapsed">
+            <ScrollViewer x:Name="PageDictation" Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+            <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                     <TextBlock Text="Диктовка" Style="{StaticResource PageTitle}"/>
-                    <Grid Grid.Row="1">
+                    <Grid x:Name="DictationCards" Grid.Row="1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="10"/>
@@ -806,7 +848,7 @@
                             <ColumnDefinition Width="10"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Style="{StaticResource Card}" Margin="0">
+                        <Border x:Name="DictationEnableCard" Style="{StaticResource Card}" Margin="0">
                             <StackPanel>
                                 <TextBlock Text="Включение" Style="{StaticResource CardTitle}"/>
                                 <TextBlock Text="Кнопка мыши" Style="{StaticResource FieldLabel}"/>
@@ -831,7 +873,7 @@
                                           SelectionChanged="OnDictationLangChanged"/>
                             </StackPanel>
                         </Border>
-                        <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
+                        <Border x:Name="DictationAfterCard" Grid.Column="2" Style="{StaticResource Card}" Margin="0">
                             <StackPanel>
                                 <TextBlock Text="После распознавания" Style="{StaticResource CardTitle}"/>
                                 <CheckBox x:Name="DictationHudBox" Click="OnDictationHudClick"
@@ -850,7 +892,7 @@
                                           ToolTip="Фразы вроде «открой Telegram» выполняются как команды"/>
                             </StackPanel>
                         </Border>
-                        <Border Grid.Column="4" Style="{StaticResource Card}" Margin="0">
+                        <Border x:Name="DictationAccuracyCard" Grid.Column="4" Style="{StaticResource Card}" Margin="0">
                             <StackPanel>
                                 <TextBlock Text="Точность" Style="{StaticResource CardTitle}"/>
                                 <DockPanel Margin="0,0,0,2">
@@ -903,6 +945,7 @@
                         </Border>
                     </Grid>
             </Grid>
+            </ScrollViewer>
 
             <Grid x:Name="PageShot" Visibility="Collapsed">
                 <Grid.RowDefinitions>
@@ -979,7 +1022,9 @@
                     </Grid>
             </Grid>
 
-            <Grid x:Name="PageShelf" Visibility="Collapsed">
+            <ScrollViewer x:Name="PageShelf" Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+            <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -988,7 +1033,7 @@
                 <Grid Grid.Row="1">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="*" MinHeight="240"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <Grid>
@@ -1000,7 +1045,7 @@
                     <Border Style="{StaticResource Card}" Margin="0,0,0,8">
                         <StackPanel>
                             <TextBlock Text="Вид" Style="{StaticResource CardTitle}"/>
-                            <UniformGrid Columns="6">
+                            <UniformGrid x:Name="ShelfLayoutGrid" Columns="6">
                                 <Button x:Name="ShelfLayShelf" Style="{StaticResource ChipButton}" Tag="0" Click="OnShelfLayout" Content="Полка"/>
                                 <Button x:Name="ShelfLayDock" Style="{StaticResource ChipButton}" Tag="1" Click="OnShelfLayout" Content="Док"/>
                                 <Button x:Name="ShelfLayColumn" Style="{StaticResource ChipButton}" Tag="2" Click="OnShelfLayout" Content="Колонка"/>
@@ -1128,11 +1173,11 @@
                                         IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
                             </DockPanel>
                             <TextBlock Text="Выравнивание" Style="{StaticResource FieldLabel}"/>
-                            <UniformGrid Columns="3" Margin="0,0,0,8">
-                                <Button x:Name="ShelfAlignLeft" Tag="0" Content="Слева" Margin="0,0,4,0" Click="OnShelfAlign"/>
-                                <Button x:Name="ShelfAlignCenter" Tag="1" Content="Центр" Margin="2,0,2,0" Click="OnShelfAlign"/>
-                                <Button x:Name="ShelfAlignRight" Tag="2" Content="Справа" Margin="4,0,0,0" Click="OnShelfAlign"/>
-                            </UniformGrid>
+                            <WrapPanel Margin="0,0,0,8">
+                                <Button x:Name="ShelfAlignLeft" Tag="0" Content="Слева" MinWidth="68" Margin="0,0,4,4" Click="OnShelfAlign"/>
+                                <Button x:Name="ShelfAlignCenter" Tag="1" Content="Центр" MinWidth="68" Margin="0,0,4,4" Click="OnShelfAlign"/>
+                                <Button x:Name="ShelfAlignRight" Tag="2" Content="Справа" MinWidth="68" Margin="0,0,4,4" Click="OnShelfAlign"/>
+                            </WrapPanel>
                             <CheckBox x:Name="ShelfBottomAuto" Content="Отступ снизу сам" Click="OnShelfClick"/>
                             <DockPanel Margin="0,8,0,0">
                                 <TextBlock DockPanel.Dock="Left" Width="92" VerticalAlignment="Center" FontSize="13" Text="От низа"/>
@@ -1185,6 +1230,7 @@
                 </Grid>
                 </Grid>
             </Grid>
+            </ScrollViewer>
 
             <Grid x:Name="PageSound" Visibility="Collapsed">
                 <Grid.RowDefinitions>
