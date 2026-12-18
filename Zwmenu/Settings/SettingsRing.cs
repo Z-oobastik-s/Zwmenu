@@ -22,9 +22,9 @@ public partial class SettingsWindow
             {
                 Content = title,
                 Tag = id.ToString(),
-                Margin = new Thickness(0, 0, 6, 6),
-                Padding = new Thickness(4, 8, 4, 8),
-                FontSize = 12.5
+                Margin = new Thickness(0, 0, 4, 4),
+                Padding = new Thickness(4, 5, 4, 5),
+                FontSize = 12
             };
             button.Click += OnRingLook;
             RingLookGrid.Children.Add(button);
@@ -73,8 +73,8 @@ public partial class SettingsWindow
             {
                 Content = skin.Title,
                 Tag = skin.Id,
-                Margin = new Thickness(0, 0, 6, 6),
-                Padding = new Thickness(8, 8, 8, 8),
+                Margin = new Thickness(0, 0, 4, 4),
+                Padding = new Thickness(8, 6, 8, 6),
                 FontSize = 12.5
             };
             button.Click += OnUiSkin;
@@ -168,9 +168,9 @@ public partial class SettingsWindow
             {
                 Content = style.Title,
                 Tag = style.Id,
-                Width = 132,
-                Height = 36,
-                Margin = new Thickness(0, 0, 6, 6),
+                Width = 128,
+                Height = 30,
+                Margin = new Thickness(0, 0, 4, 4),
                 Padding = new Thickness(8, 0, 8, 0),
                 FontSize = 13
             };

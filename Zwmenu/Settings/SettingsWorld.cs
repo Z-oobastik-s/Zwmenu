@@ -92,10 +92,10 @@ public partial class SettingsWindow
         _worldNumber = new TextBlock
         {
             Text = "…",
-            FontSize = 58,
+            FontSize = 40,
             FontWeight = FontWeights.SemiBold,
             Foreground = WorldInk,
-            LineHeight = 60
+            LineHeight = 42
         };
         _worldWord = new TextBlock
         {
@@ -130,9 +130,9 @@ public partial class SettingsWindow
         dayStack.Children.Add(dayWord);
         var badge = new Border
         {
-            Width = 108,
-            Height = 108,
-            CornerRadius = new CornerRadius(24),
+            Width = 88,
+            Height = 88,
+            CornerRadius = new CornerRadius(18),
             Background = WorldSoft,
             BorderBrush = WorldMintLine,
             BorderThickness = new Thickness(1),
@@ -152,8 +152,8 @@ public partial class SettingsWindow
             Background = WorldCard,
             BorderBrush = WorldLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(18),
-            Padding = new Thickness(22, 18, 18, 18),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(16, 12, 14, 12),
             Child = row
         };
         WorldHost.Children.Add(hero);
@@ -161,7 +161,7 @@ public partial class SettingsWindow
         WorldHost.Children.Add(new TextBlock
         {
             Text = "Компьютеры",
-            Margin = new Thickness(4, 22, 4, 10),
+            Margin = new Thickness(4, 12, 4, 8),
             FontSize = 13.5,
             FontWeight = FontWeights.SemiBold,
             Foreground = WorldInk

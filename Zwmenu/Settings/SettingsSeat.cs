@@ -39,7 +39,7 @@ public partial class SettingsWindow
         SeatRoster.RememberMine();
         bool boss = SeatLock.CanManage;
         SeatHost.Children.Add(SeatHero(boss));
-        var pair = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+        var pair = new Grid { Margin = new Thickness(0, 8, 0, 0) };
         pair.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         pair.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
         pair.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -65,7 +65,7 @@ public partial class SettingsWindow
         top.Children.Add(new TextBlock
         {
             Text = boss ? "Главный компьютер" : "Доступ к программе",
-            FontSize = 20,
+            FontSize = 16,
             FontWeight = FontWeights.SemiBold,
             Foreground = TemplateTheme.Brush(TemplateTheme.Fg),
             VerticalAlignment = VerticalAlignment.Center
@@ -81,7 +81,7 @@ public partial class SettingsWindow
             TextWrapping = TextWrapping.Wrap,
             Foreground = TemplateTheme.Brush(TemplateTheme.FgDim)
         });
-        return SeatCard(body, new Thickness(18, 14, 18, 14));
+        return SeatCard(body, new Thickness(14, 10, 14, 10));
     }
 
     Border SeatMineCard()
@@ -513,7 +513,7 @@ public partial class SettingsWindow
         : seat;
 
     static Border SeatCard(UIElement child, Thickness? padding = null) =>
-        TemplateTheme.Frame(child, padding ?? new Thickness(16), 16);
+        TemplateTheme.Frame(child, padding ?? new Thickness(12), 14);
 
     static TextBlock SeatCaption(string text) => new()
     {

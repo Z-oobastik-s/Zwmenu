@@ -25,8 +25,8 @@ public partial class SettingsWindow
             return;
         _petPreview = new PetInk
         {
-            Width = 160,
-            Height = 146,
+            Width = 200,
+            Height = 182,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
             VerticalAlignment = System.Windows.VerticalAlignment.Center
         };

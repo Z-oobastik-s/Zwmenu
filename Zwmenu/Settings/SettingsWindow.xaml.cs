@@ -285,9 +285,9 @@ public partial class SettingsWindow: Window
         {
             var btn = new Button
             {
-                Width = 36,
-                Height = 36,
-                Margin = new Thickness(0, 0, 6, 6),
+                Width = 32,
+                Height = 32,
+                Margin = new Thickness(0, 0, 4, 4),
                 Padding = new Thickness(0),
                 Content = new TextBlock
                 {
@@ -314,9 +314,9 @@ public partial class SettingsWindow: Window
         {
             var btn = new Button
             {
-                Width = 32,
-                Height = 32,
-                Margin = new Thickness(0, 0, 6, 6),
+                Width = 28,
+                Height = 28,
+                Margin = new Thickness(0, 0, 4, 4),
                 Padding = new Thickness(0),
                 ToolTip = tint.Name,
                 Tag = tint.Hex,
