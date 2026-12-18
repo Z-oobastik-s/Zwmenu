@@ -32,6 +32,7 @@ public partial class SettingsWindow: Window
         InitializeComponent();
         TemplateTheme.ApplyChrome(this);
         AppChrome.ApplyWindowIcon(this);
+        TrayPaint.HideBars(this);
         RootGrid.Background = ForgeChrome.PanelWash();
         var mark = ForgeChrome.Mark();
         if (mark != null)
@@ -60,6 +61,7 @@ public partial class SettingsWindow: Window
         SourceInitialized += (_, _) => OpenMaximized();
         PreviewKeyDown += OnSettingsPreviewKeyDown;
         PreviewMouseDown += OnSettingsPreviewMouseDown;
+        PreviewMouseWheel += OnSettingsPreviewMouseWheel;
     }
 
     private void OpenMaximized()
@@ -78,28 +80,13 @@ public partial class SettingsWindow: Window
         WindowState = WindowState.Maximized;
     }
 
-    private string _behSection = "voice";
-
-    private void OnBehSection(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string tag })
-            ShowBeh(tag);
-    }
-
-    private void ShowBeh(string tag)
-    {
-        _behSection = tag is "run" or "look" or "voice" ? tag : "voice";
-        BehRun.Visibility = _behSection == "run" ? Visibility.Visible : Visibility.Collapsed;
-        BehVoice.Visibility = _behSection == "voice" ? Visibility.Visible : Visibility.Collapsed;
-        BehLook.Visibility = _behSection == "look" ? Visibility.Visible : Visibility.Collapsed;
-        PaintNav(BehNavRun, _behSection == "run");
-        PaintNav(BehNavVoice, _behSection == "voice");
-        PaintNav(BehNavLook, _behSection == "look");
-    }
-
     private void OnNavWheel(object sender, RoutedEventArgs e) => ShowPage("wheel");
 
-    private void OnNavBehavior(object sender, RoutedEventArgs e) => ShowPage("behavior");
+    private void OnNavLook(object sender, RoutedEventArgs e) => ShowPage("look");
+
+    private void OnNavRun(object sender, RoutedEventArgs e) => ShowPage("run");
+
+    private void OnNavDictation(object sender, RoutedEventArgs e) => ShowPage("dictation");
 
     private void OnNavShot(object sender, RoutedEventArgs e) => ShowPage("shot");
 
@@ -117,11 +104,15 @@ public partial class SettingsWindow: Window
     {
         if (_assignWhich is "shot" or "clip" && page != "shot")
             StopHotkeyAssign();
-        else if ((_assignWhich is "translate" or "dictation") && page != "behavior")
+        else if (_assignWhich == "translate" && page != "run")
+            StopHotkeyAssign();
+        else if (_assignWhich == "dictation" && page != "dictation")
             StopHotkeyAssign();
 
         PageWheel.Visibility = page == "wheel" ? Visibility.Visible : Visibility.Collapsed;
-        PageBehavior.Visibility = page == "behavior" ? Visibility.Visible : Visibility.Collapsed;
+        PageLook.Visibility = page == "look" ? Visibility.Visible : Visibility.Collapsed;
+        PageRun.Visibility = page == "run" ? Visibility.Visible : Visibility.Collapsed;
+        PageDictation.Visibility = page == "dictation" ? Visibility.Visible : Visibility.Collapsed;
         PageShot.Visibility = page == "shot" ? Visibility.Visible : Visibility.Collapsed;
         PageShelf.Visibility = page == "shelf" ? Visibility.Visible : Visibility.Collapsed;
         PageSound.Visibility = page == "sound" ? Visibility.Visible : Visibility.Collapsed;
@@ -129,25 +120,23 @@ public partial class SettingsWindow: Window
         PageWorld.Visibility = page == "world" ? Visibility.Visible : Visibility.Collapsed;
         PageSeat.Visibility = page == "seat" ? Visibility.Visible : Visibility.Collapsed;
         _page = page;
-        ConfigPathText.Visibility = page == "wheel" ? Visibility.Visible : Visibility.Collapsed;
-        RevealFileButton.Visibility = page == "wheel" ? Visibility.Visible : Visibility.Collapsed;
-
-        PageHint.Text = page switch
-        {
-            "behavior" => "Запуск, диктовка и оформление — по отдельным разделам.",
-            "shot" => "Клавиша снимка, уведомления и файл на рабочем столе.",
-            "shelf" => "Вид полки. Всё ниже применяется сразу, кнопку «Сохранить» для неё жать не нужно.",
-            "sound" => "Сопровождение при запуске: один случайный трек, громкость и выключатель.",
-            "pet" => "Зверёк на столе: облик и выключатель.",
-            "world" => "Компьютеры, где программа запущена. Сеть не важна.",
-            "seat" => "Какие компьютеры могут запускать программу.",
-            _ => "Пункты колеса. Первый в центре, остальные сверху по часовой."
-        };
-        if (page == "behavior")
-            ShowBeh(_behSection);
+        bool wheel = page == "wheel";
+        ConfigPathText.Visibility = wheel ? Visibility.Visible : Visibility.Collapsed;
+        RevealFileButton.Visibility = wheel ? Visibility.Visible : Visibility.Collapsed;
+        SaveButton.Visibility = wheel ? Visibility.Visible : Visibility.Collapsed;
+        FooterStatus.Foreground = new SolidColorBrush(Color.FromArgb(0xD0, 0xF5, 0xF0, 0xE8));
+        if (wheel)
+            FooterStatus.Text = _dirty
+                ? "Есть несохранённые изменения."
+                : "Правки колеса записываются кнопкой «Сохранить».";
+        else
+            FooterStatus.Text = "";
+        SyncFooter();
 
         PaintNav(NavWheel, page == "wheel");
-        PaintNav(NavBehavior, page == "behavior");
+        PaintNav(NavLook, page == "look");
+        PaintNav(NavRun, page == "run");
+        PaintNav(NavDictation, page == "dictation");
         PaintNav(NavShot, page == "shot");
         PaintNav(NavShelf, page == "shelf");
         PaintNav(NavSound, page == "sound");
@@ -284,7 +273,7 @@ public partial class SettingsWindow: Window
         MenuStore.Renumber(_items);
         _dirty = false;
         ItemList.SelectedIndex = _items.Count > 0 ? 0: -1;
-        FooterStatus.Text = result.Warning ?? "Изменения записываются в файл и сразу попадают на колесо.";
+        FooterStatus.Text = result.Warning ?? "Правки колеса записываются кнопкой «Сохранить».";
         FooterStatus.Foreground = result.Warning == null
             ? new SolidColorBrush(Color.FromArgb(0xBF, 0xF5, 0xF0, 0xE8))
            : new SolidColorBrush(Color.FromRgb(0xD4, 0xA1, 0x9A));
@@ -423,7 +412,7 @@ public partial class SettingsWindow: Window
                 ChildEditBanner.Visibility = child ? Visibility.Visible: Visibility.Collapsed;
                 if (child && ChildEditText != null)
                     ChildEditText.Text =
-                        $"Пункт «{edited.Label}» внутри «{_selected?.Label}». Список группы ниже: добавляй/удаляй без прыжков.";
+                        $"Пункт «{edited.Label}» внутри «{_selected?.Label}».";
             }
             if (KindBox != null)
                 KindBox.IsEnabled = true;
@@ -573,8 +562,8 @@ public partial class SettingsWindow: Window
         if (PathHint != null)
         {
             PathHint.Text = kind == ActionKind.Keys
-                ? "Формат: Ctrl+W, Ctrl+Shift+T, Win+E, Alt+F4. Сработает в активном окне."
-                : "Папка → проводник. .exe / .lnk → запуск. https://сайт → браузер. Путь с диска D тоже ок.";
+                ? "Например Ctrl+W, Ctrl+Shift+T, Win+E, Alt+F4. Сработает в активном окне."
+                : "Папка откроется в проводнике, программа запустится, адрес сайта уйдёт в браузер.";
         }
     }
 
@@ -663,7 +652,7 @@ public partial class SettingsWindow: Window
 
         if (Edited.Kind == ActionKind.None)
         {
-            PathState.Text = "Ничего не открывает: только закрывает колесо.";
+            PathState.Text = "Только закрывает колесо.";
             PathState.Foreground = new SolidColorBrush(Color.FromArgb(0xB0, 0xF5, 0xF0, 0xE8));
             return;
         }
@@ -675,15 +664,15 @@ public partial class SettingsWindow: Window
             PathState.Text = Edited.IsProcessGroup
                 ? "Группа процессов: наведение показывает список, клик по иконке открывает диспетчер."
                : Edited.Children.Count == 0
-                    ? $"Группа ({mode}): добавь пункты ниже, они выедут при наведении."
-                   : $"Группа ({mode}): выедет {Edited.Children.Count} пунктов. Сама кнопка ничего не запускает.";
+                    ? $"Группа ({mode}): пункты ниже появятся при наведении."
+                   : $"Группа ({mode}): при наведении выедет {Edited.Children.Count} пунктов.";
             PathState.Foreground = new SolidColorBrush(Color.FromRgb(0xA8, 0xC5, 0xA0));
             return;
         }
 
         if (string.IsNullOrWhiteSpace(Edited.Value))
         {
-            PathState.Text = "Путь пустой. Укажи папку или файл, иначе кнопка ничего не откроет.";
+            PathState.Text = "Путь пустой. Укажи папку или файл.";
             PathState.Foreground = new SolidColorBrush(Color.FromRgb(0xD4, 0xA1, 0x9A));
             return;
         }
@@ -1014,7 +1003,7 @@ public partial class SettingsWindow: Window
             _suspend = true;
             AutostartBox.IsChecked = AutostartService.IsEnabled();
             _suspend = false;
-            Note("Не удалось изменить автозапуск. Проверь права Windows.");
+            Note("Не удалось изменить автозапуск. Проверьте права Windows.");
             return;
         }
 
@@ -1027,9 +1016,9 @@ public partial class SettingsWindow: Window
     {
         var items = new List<MiddleClickModeItem>
         {
-            new("hold", "Удержание: меню / короткий клик: как в Windows"),
-            new("instant", "Сразу открывать меню (перехватывать СКМ)"),
-            new("alt", "Меню только по Alt + СКМ")
+            new("hold", "Удержание открывает колесо, короткий клик как в Windows"),
+            new("instant", "Сразу открывать колесо"),
+            new("alt", "Колесо только вместе с Alt")
         };
         MiddleClickModeCombo.DisplayMemberPath = nameof(MiddleClickModeItem.Title);
         MiddleClickModeCombo.ItemsSource = items;
@@ -1054,9 +1043,9 @@ public partial class SettingsWindow: Window
         AppearanceStore.Save(s);
         Note(pick.Id switch
         {
-            "instant" => "СКМ сразу открывает колесо (как раньше).",
-            "alt" => "Колесо по Alt + СКМ. Обычный СКМ свободен для браузера.",
-            _ => "Короткий СКМ: как в Windows. Удержание: колесо Zwmenu."
+            "instant" => "Средняя кнопка сразу открывает колесо.",
+            "alt" => "Колесо открывается средней кнопкой вместе с Alt.",
+            _ => "Короткий клик средней кнопкой остаётся как в Windows."
         });
     }
 
@@ -1065,8 +1054,8 @@ public partial class SettingsWindow: Window
         var s = ScreenshotStore.Current;
         var sideItems = new List<MiddleClickModeItem>
         {
-            new("1", "Боковая «назад» (X1) — зажал и говори"),
-            new("2", "Боковая «вперёд» (X2) — зажал и говори"),
+            new("1", "Боковая назад"),
+            new("2", "Боковая вперёд"),
             new("0", "Не использовать мышь")
         };
         DictationSideCombo.DisplayMemberPath = nameof(MiddleClickModeItem.Title);
@@ -1095,7 +1084,7 @@ public partial class SettingsWindow: Window
         {
             var langs = new List<MiddleClickModeItem>
             {
-                new("0", "Суржик: русский + украинский (рекомендую)"),
+                new("0", "Русский и украинский"),
                 new("1", "Только русский"),
                 new("2", "Только украинский")
             };
@@ -1121,7 +1110,7 @@ public partial class SettingsWindow: Window
     private void FillDictationHotkeyCombo()
     {
         var s = ScreenshotStore.Current;
-        var keys = new List<HotkeyItem> { new(0, "Нет (только мышь)") };
+        var keys = new List<HotkeyItem> { new(0, "Нет") };
         for (int vk = 0x70; vk <= 0x7B; vk++)
             keys.Add(new HotkeyItem(vk, ScreenshotStore.HotkeyTitle(vk)));
         keys.Add(new HotkeyItem(0x2D, "Insert"));
@@ -1216,7 +1205,7 @@ public partial class SettingsWindow: Window
         ScreenshotStore.SuspendHotkey = true;
         ScreenshotStore.SuspendDictationCapture = true;
         DictationHotkeyAssign.Content = "Жду…";
-        Note("Нажми боковую кнопку мыши (X1/X2) или клавишу. Esc — отмена.");
+        Note("Нажмите боковую кнопку мыши или клавишу. Esc отменяет.");
     }
 
     private void SelectDictationSide(byte side)
@@ -1297,7 +1286,7 @@ public partial class SettingsWindow: Window
         var s = ScreenshotStore.Current;
         s.DictationShowHud = DictationHudBox.IsChecked == true;
         ScreenshotStore.Save(s);
-        Note(s.DictationShowHud ? "Текст по центру экрана включён." : "Оверлей диктовки выключен.");
+        Note(s.DictationShowHud ? "Текст по центру экрана включён." : "Текст по центру экрана выключен.");
     }
 
     private void OnDictationSoundsClick(object sender, RoutedEventArgs e)
@@ -1307,7 +1296,7 @@ public partial class SettingsWindow: Window
         s.DictationSounds = DictationSoundsBox.IsChecked == true;
         ScreenshotStore.Save(s);
         Note(s.DictationSounds
-            ? "Тихие звуки включены — сейчас пример старта."
+            ? "Звуки диктовки включены."
             : "Звуки диктовки выключены.");
         if (s.DictationSounds)
             DictationCue.PlayStart();
@@ -1321,7 +1310,7 @@ public partial class SettingsWindow: Window
         ScreenshotStore.Save(s);
         Note(s.DictationAutoPaste
             ? "После диктовки сразу вставка в окно."
-            : "После диктовки только буфер — вставь сам.");
+            : "После диктовки текст остаётся в буфере.");
     }
 
     private void OnDictationCapClick(object sender, RoutedEventArgs e)
@@ -1330,7 +1319,7 @@ public partial class SettingsWindow: Window
         var s = ScreenshotStore.Current;
         s.DictationCapitalize = DictationCapBox.IsChecked == true;
         ScreenshotStore.Save(s);
-        Note(s.DictationCapitalize ? "Первая буква будет заглавной." : "Регистр как распознала.");
+        Note(s.DictationCapitalize ? "Первая буква будет заглавной." : "Регистр остаётся как в распознавании.");
     }
 
     private void OnDictationSpaceClick(object sender, RoutedEventArgs e)
@@ -1340,8 +1329,8 @@ public partial class SettingsWindow: Window
         s.DictationTrailingSpace = DictationSpaceBox.IsChecked == true;
         ScreenshotStore.Save(s);
         Note(s.DictationTrailingSpace
-            ? "После фразы будет пробел — следующая не слипнется."
-            : "Без пробела в конце — фразы могут слипнуться.");
+            ? "После фразы добавляется пробел."
+            : "Пробел после фразы не добавляется.");
     }
 
     private void OnDictationVoiceCmdClick(object sender, RoutedEventArgs e)
@@ -1351,8 +1340,8 @@ public partial class SettingsWindow: Window
         s.DictationVoiceCommands = DictationVoiceCmdBox.IsChecked == true;
         ScreenshotStore.Save(s);
         Note(s.DictationVoiceCommands
-            ? "«Открой Telegram», «закрой вкладку» — выполняются командой."
-            : "Всё распознанное снова только как текст.");
+            ? "Голосовые команды включены."
+            : "Распознанная речь вставляется только текстом.");
     }
 
     private void OnDictationLangChanged(object sender, SelectionChangedEventArgs e)
@@ -1371,9 +1360,9 @@ public partial class SettingsWindow: Window
             _ = VoskModelStore.PreloadUkAsync();
         Note(s.DictationLangMode switch
         {
-            1 => "Только русская модель.",
-            2 => "Только украинская модель.",
-            _ => "Суржик: обе модели, выбирается лучший вариант."
+            1 => "Распознаётся только русский.",
+            2 => "Распознаётся только украинский.",
+            _ => "Распознаются русский и украинский."
         });
     }
 
@@ -1411,7 +1400,7 @@ public partial class SettingsWindow: Window
         s.DictationPasteDelayMs = (int)DictationPasteDelaySlider.Value;
         ScreenshotStore.Save(s);
         UpdateDictationTimingLabels();
-        Note("Тайминги диктовки сохранены.");
+        Note("Параметры диктовки сохранены.");
     }
 
     private void UpdateDictationTimingLabels()
@@ -1447,10 +1436,10 @@ public partial class SettingsWindow: Window
         };
         string k = key ? ScreenshotStore.HotkeyTitle(s.DictationHotkey) : "";
         if (mouse && key)
-            return $"Диктовка: {m} или {k}. Зажал — говори, отпустил — готово.";
+            return $"Диктовка: удерживай {m} или {k}.";
         if (mouse)
-            return $"Диктовка на {m}. Зажал — говори, отпустил — готово.";
-        return $"Диктовка на {k}. Зажал — говори, отпустил — готово.";
+            return $"Диктовка: удерживай {m}.";
+        return $"Диктовка: удерживай {k}.";
     }
 
     private static bool ConflictsWithOtherHotkey(int vk, ScreenshotSettings s, bool ignoreDictation)
@@ -1481,6 +1470,7 @@ public partial class SettingsWindow: Window
 
         public int Index { get; }
         public string Title { get; }
+        public override string ToString() => Title;
     }
 
     private sealed class MiddleClickModeItem
@@ -1551,6 +1541,7 @@ public partial class SettingsWindow: Window
         _dirty = true;
         FooterStatus.Text = "Есть несохранённые изменения.";
         FooterStatus.Foreground = new SolidColorBrush(Color.FromRgb(0xE0, 0xC0, 0x78));
+        SyncFooter();
     }
 
     private void FillScreenshot()
@@ -1691,7 +1682,7 @@ public partial class SettingsWindow: Window
             return;
         s.ClipSeconds = item.Seconds;
         ScreenshotStore.Save(s);
-        Note($"Клип до {item.Seconds} с, раньше — Esc или та же клавиша.");
+        Note($"Запись длится до {item.Seconds} с.");
     }
 
     private void OnClipHotkeyAssign(object sender, RoutedEventArgs e)
@@ -1705,7 +1696,7 @@ public partial class SettingsWindow: Window
         _assignWhich = "clip";
         ScreenshotStore.SuspendHotkey = true;
         ClipHotkeyAssign.Content = "Жду клавишу…";
-        Note("Нажми клавишу для клипа. Esc — оставить как есть.");
+        Note("Нажмите клавишу для записи. Esc оставляет прежнюю.");
     }
 
     private void OnShotHotkeyAssign(object sender, RoutedEventArgs e)
@@ -1719,7 +1710,7 @@ public partial class SettingsWindow: Window
         _assignWhich = "shot";
         ScreenshotStore.SuspendHotkey = true;
         ShotHotkeyAssign.Content = "Жду клавишу…";
-        Note("Нажми клавишу для снимка. Esc — оставить как есть.");
+        Note("Нажмите клавишу для снимка. Esc оставляет прежнюю.");
     }
 
     private void StopHotkeyAssign()
@@ -1876,7 +1867,7 @@ public partial class SettingsWindow: Window
         _assignWhich = "translate";
         ScreenshotStore.SuspendHotkey = true;
         TranslateHotkeyAssign.Content = "Жду клавишу…";
-        Note("Нажми клавишу для перевода буфера. Esc — оставить как есть.");
+        Note("Нажмите клавишу для перевода. Esc оставляет прежнюю.");
     }
 
     private void SelectTranslateHotkey(int vk)
@@ -2014,9 +2005,10 @@ public partial class SettingsWindow: Window
         bool jpeg = ShotFormatCombo.SelectedItem is FormatItem item && item.Id == "jpeg";
         ShotQualitySlider.IsEnabled = jpeg;
         ShotQualityHint.Opacity = jpeg ? 0.85 : 0.58;
+        ShotQualityHint.Visibility = jpeg ? Visibility.Visible : Visibility.Collapsed;
         ShotQualityHint.Text = jpeg
-            ? "Качество JPEG: выше — чётче и тяжелее файл."
-            : "PNG сохраняется без потерь. Качество нужно только для JPEG.";
+            ? "Чем выше качество JPEG, тем чётче и тяжелее файл."
+            : "";
     }
 
     private sealed class HotkeyItem
@@ -2037,6 +2029,7 @@ public partial class SettingsWindow: Window
         public SecondsItem(int seconds) => Seconds = seconds;
         public int Seconds { get; }
         public string Title => Seconds + " секунд";
+        public override string ToString() => Title;
     }
 
     private sealed class FormatItem
@@ -2056,6 +2049,40 @@ public partial class SettingsWindow: Window
     {
         FooterStatus.Text = text;
         FooterStatus.Foreground = new SolidColorBrush(Color.FromArgb(0xD0, 0xF5, 0xF0, 0xE8));
+        SyncFooter();
+    }
+
+    private void SyncFooter()
+    {
+        bool wheel = _page == "wheel";
+        bool note = !string.IsNullOrWhiteSpace(FooterStatus.Text);
+        FooterBar.Visibility = wheel || note ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnSettingsPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject src)
+            return;
+        Slider? slider = FindParent<Slider>(src);
+        if (slider == null)
+            return;
+        e.Handled = true;
+        ScrollViewer? scroll = FindParent<ScrollViewer>(slider);
+        if (scroll == null)
+            return;
+        scroll.ScrollToVerticalOffset(scroll.VerticalOffset - e.Delta);
+    }
+
+    private static T? FindParent<T>(DependencyObject? node) where T : DependencyObject
+    {
+        while (node != null)
+        {
+            if (node is T match)
+                return match;
+            node = VisualTreeHelper.GetParent(node);
+        }
+
+        return null;
     }
 
     private bool _allowClose;

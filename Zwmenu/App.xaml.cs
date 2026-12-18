@@ -198,6 +198,8 @@ public partial class App: Application
         _tray.SettingsRequested += (_, _) => ShowSettings();
         _tray.ExitRequested += (_, _) => ExitApp();
         _tray.Show();
+        if (e.Args.Any(a => string.Equals(a, "--settings", StringComparison.OrdinalIgnoreCase)))
+            Dispatcher.BeginInvoke(ShowSettings);
         var seatWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         seatWatch.Tick += (_, _) =>
         {

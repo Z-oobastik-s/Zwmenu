@@ -74,7 +74,7 @@ public partial class SettingsWindow
         body.Children.Add(new TextBlock
         {
             Text = boss
-                ? "С этого ПК выдаются и снимаются доступы. Сведения о машине спрятаны, их можно раскрыть."
+                ? "С этого компьютера выдаются и снимаются доступы."
                 : "Добавлять и снимать компьютеры можно только на главном ПК, где лежит ключ подписи.",
             Margin = new Thickness(0, 6, 0, 0),
             FontSize = 13,
@@ -198,7 +198,7 @@ public partial class SettingsWindow
         var body = new StackPanel();
         var seats = SeatLock.KnownSeats();
         body.Children.Add(SeatCaption("Компьютеры: " + seats.Count));
-        body.Children.Add(SeatHint("Нажми на строку, чтобы раскрыть сведения. Главный компьютер снять нельзя."));
+        body.Children.Add(SeatHint("Нажмите строку, чтобы раскрыть сведения. Главный компьютер снять нельзя."));
 
         foreach (string seat in seats)
         {
@@ -217,7 +217,7 @@ public partial class SettingsWindow
                     }
 
                     FillSeat();
-                    Note("Доступ снят. Когда тот компьютер получит новую политику, программа на нём закроется.");
+                    Note("Доступ снят. На том компьютере программа закроется после обновления списка.");
                 }, danger: true);
                 drop.Margin = new Thickness(10, 2, 0, 0);
                 drop.VerticalAlignment = VerticalAlignment.Top;

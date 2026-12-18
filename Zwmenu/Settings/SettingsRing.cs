@@ -46,7 +46,7 @@ public partial class SettingsWindow
         AppearanceStore.SetRingLook(look);
         RefreshRingLookUi();
         RefreshUiSkinUi();
-        Note($"Вид круга: «{RingLooks.Get(look).Title}». Открой колесо колёсиком.");
+        Note($"Вид колеса: «{RingLooks.Get(look).Title}».");
     }
 
     private void RefreshRingLookUi()
@@ -104,7 +104,7 @@ public partial class SettingsWindow
         if (UiSkinFollowBox != null)
             UiSkinFollowBox.IsChecked = false;
         RefreshUiSkinUi();
-        Note($"Тема окон: «{UiTheme.Get(id).Title}». Новые панели возьмут её сразу.");
+        Note($"Тема окон: «{UiTheme.Get(id).Title}».");
     }
 
     private void OnUiSkinFollow(object sender, RoutedEventArgs e)
@@ -198,7 +198,7 @@ public partial class SettingsWindow
         AppearanceStore.SetFlyoutMotion(style.MotionId);
         _flyoutMotion = style.MotionId;
         RefreshFlyoutLooksUi();
-        Note($"Форма: «{style.Title}». Открой колесо и наведи на группу.");
+        Note($"Форма группы: «{style.Title}».");
     }
 
     private void RefreshFlyoutLooksUi()
@@ -215,7 +215,7 @@ public partial class SettingsWindow
         if (FlyoutStyleHint != null)
         {
             var style = FlyoutLooks.GetStyle(_flyoutStyle);
-            FlyoutStyleHint.Text = $"Выбрано: {style.Title}. {style.Hint}";
+            FlyoutStyleHint.Text = style.Hint;
         }
     }
 

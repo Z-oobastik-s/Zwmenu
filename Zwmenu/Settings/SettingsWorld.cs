@@ -9,7 +9,7 @@ namespace Zwmenu.Settings;
 
 public partial class SettingsWindow
 {
-    private const string WorldPaceNote = "Отметка при запуске и раз в два часа. Список читается при открытии страницы.";
+    private const string WorldPaceNote = "Список обновляется при открытии страницы.";
 
     private string _page = "wheel";
     private bool _worldReady;
@@ -79,7 +79,7 @@ public partial class SettingsWindow
         };
         var live = new TextBlock
         {
-            Text = "ЖИВОЙ СИГНАЛ",
+            Text = "СЕЙЧАС",
             FontSize = 11,
             FontWeight = FontWeights.SemiBold,
             Foreground = WorldMint,
@@ -160,16 +160,7 @@ public partial class SettingsWindow
 
         WorldHost.Children.Add(new TextBlock
         {
-            Text = "Рядом или далеко: здесь каждый компьютер, где Zwmenu сейчас запущен.",
-            Margin = new Thickness(4, 14, 4, 0),
-            FontSize = 13,
-            Foreground = WorldDim,
-            TextWrapping = System.Windows.TextWrapping.Wrap
-        });
-
-        WorldHost.Children.Add(new TextBlock
-        {
-            Text = "Кто запущен",
+            Text = "Компьютеры",
             Margin = new Thickness(4, 22, 4, 10),
             FontSize = 13.5,
             FontWeight = FontWeights.SemiBold,
@@ -199,14 +190,14 @@ public partial class SettingsWindow
         if (snap == null)
         {
             _worldNumber.Text = "…";
-            _worldWord.Text = PresenceService.LinkDown ? "счётчик молчит" : "считаю компьютеры";
+            _worldWord.Text = PresenceService.LinkDown ? "нет связи" : "считаю компьютеры";
             _worldDay.Text = "…";
             _worldCards.Children.Clear();
             _worldCards.Children.Add(QuietCard(PresenceService.LinkDown
-                ? "Счётчик не ответил. Список появится, когда связь вернётся."
-                : "Секунду. Отметка этого компьютера уже уходит."));
+                ? "Список появится, когда связь вернётся."
+                : "Секунду, этот компьютер уже отмечается."));
             _worldNote.Text = PresenceService.LinkDown
-                ? "Связь со счётчиком сейчас не отвечает."
+                ? "Связь сейчас не отвечает."
                 : WorldPaceNote;
             return;
         }
@@ -232,7 +223,7 @@ public partial class SettingsWindow
         _worldCards.Children.Clear();
         if (list.Count == 0)
         {
-            _worldCards.Children.Add(QuietCard("Пока никого. Отметка этого компьютера уходит при запуске."));
+            _worldCards.Children.Add(QuietCard("Сейчас никого нет."));
             return;
         }
 

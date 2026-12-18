@@ -7,13 +7,30 @@ namespace Zwmenu.Settings;
 
 public partial class SettingsWindow
 {
+    private PetInk? _petPreview;
+
     private void FillPet()
     {
         TrayPaint.HideBars(PagePet);
         var pet = DeskPetStore.Current;
         PetBox.IsChecked = pet.Enabled;
         PetRoam.IsChecked = pet.Roam;
+        EnsurePetPreview();
         PaintPetKind(PetDraw.KindId(PetDraw.KindOf(pet.Kind)));
+    }
+
+    private void EnsurePetPreview()
+    {
+        if (_petPreview != null || PetPreviewHost == null)
+            return;
+        _petPreview = new PetInk
+        {
+            Width = 160,
+            Height = 146,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center
+        };
+        PetPreviewHost.Child = _petPreview;
     }
 
     private void PaintPetKind(string id)
@@ -21,6 +38,12 @@ public partial class SettingsWindow
         PaintPetChip(PetKindTooth, id == "tooth");
         PaintPetChip(PetKindFang, id == "fang");
         PaintPetChip(PetKindWing, id == "wing");
+        if (_petPreview != null)
+        {
+            _petPreview.Pose.Kind = PetDraw.KindOf(id);
+            _petPreview.Pose.Born = 1;
+            _petPreview.InvalidateVisual();
+        }
         PetKindHint.Text = id switch
         {
             "fang" => "Персиковый, с мягкими ушками и большими зубами.",

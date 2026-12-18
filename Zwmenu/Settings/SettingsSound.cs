@@ -17,7 +17,7 @@ public partial class SettingsWindow
         var names = BootSound.TrackNames();
         BootSoundTracks.Text = names.Count == 0
             ? "В папке программы треков нет."
-            : string.Join(", ", names);
+            : string.Join(Environment.NewLine, names);
     }
 
     private void OnBootSoundEnabled(object sender, RoutedEventArgs e)
@@ -29,7 +29,7 @@ public partial class SettingsWindow
         BootSoundStore.Save(sound);
         if (!sound.Enabled)
             BootSound.Stop();
-        Note(sound.Enabled ? "Сопровождение включено." : "Сопровождение выключено.");
+        Note(sound.Enabled ? "Звук запуска включён." : "Звук запуска выключен.");
     }
 
     private void OnBootSoundVolume(object sender, RoutedPropertyChangedEventArgs<double> e)

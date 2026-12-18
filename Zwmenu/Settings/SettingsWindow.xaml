@@ -16,6 +16,36 @@
         <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#FF2A3A42"/>
         <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#FFECEFF3"/>
 
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="#FF14171C"/>
+            <Setter Property="BorderBrush" Value="#FF2A313A"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="16,14"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="CardTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Opacity" Value="0.58"/>
+            <Setter Property="Margin" Value="0,0,0,5"/>
+        </Style>
+        <Style x:Key="PageTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+        <Style x:Key="NavGroup" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#FF6E7A86"/>
+            <Setter Property="Margin" Value="8,10,0,6"/>
+        </Style>
+
         <Style TargetType="TextBox">
             <Setter Property="Background" Value="#FF0D0F13"/>
             <Setter Property="Foreground" Value="#FFECEFF3"/>
@@ -54,7 +84,7 @@
         </Style>
 
         <Style TargetType="ComboBoxItem">
-            <Setter Property="Foreground" Value="#FFF5F0E8"/>
+            <Setter Property="Foreground" Value="#FFECEFF3"/>
             <Setter Property="Padding" Value="10,8"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
@@ -66,10 +96,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#FF2C2C32"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#FF1C2128"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#FF34343C"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#FF1E3A36"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -78,11 +108,12 @@
         </Style>
 
         <Style TargetType="ComboBox">
-            <Setter Property="Background" Value="#FF1A1A1E"/>
-            <Setter Property="Foreground" Value="#FFF5F0E8"/>
-            <Setter Property="BorderBrush" Value="#22F5F0E8"/>
+            <Setter Property="Background" Value="#FF0D0F13"/>
+            <Setter Property="Foreground" Value="#FFECEFF3"/>
+            <Setter Property="BorderBrush" Value="#FF2A313A"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="MinHeight" Value="38"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden"/>
             <Setter Property="Template">
@@ -101,19 +132,19 @@
                                                 Background="{TemplateBinding Background}"
                                                 BorderBrush="{TemplateBinding BorderBrush}"
                                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                                CornerRadius="8">
-                                            <Path Grid.Column="1" Width="8" Height="5" Stretch="Fill"
+                                                CornerRadius="10">
+                                            <Path Width="8" Height="5" Stretch="Fill"
                                                   HorizontalAlignment="Right" Margin="0,0,14,0"
                                                   Data="M 0 0 L 4 4 L 8 0"
-                                                  Stroke="#B0F5F0E8" StrokeThickness="1.3"
+                                                  Stroke="#B0ECEFF3" StrokeThickness="1.3"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="#FF222228"/>
+                                                <Setter TargetName="Bd" Property="Background" Value="#FF161A20"/>
                                             </Trigger>
                                             <Trigger Property="IsChecked" Value="True">
-                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#66A8C5A0"/>
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#666EE0C4"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -122,7 +153,7 @@
                             <ContentPresenter IsHitTestVisible="False"
                                               Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                              ContentStringFormat="{}{0}"
+                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                               Margin="12,0,32,0"
                                               VerticalAlignment="Center"
                                               HorizontalAlignment="Left"
@@ -133,15 +164,15 @@
                                    Focusable="False"
                                    PopupAnimation="Fade"
                                    IsOpen="{TemplateBinding IsDropDownOpen}">
-                                <Border Background="#FF1A1A1E"
-                                        BorderBrush="#33F5F0E8"
+                                <Border Background="#FF14171C"
+                                        BorderBrush="#FF2A313A"
                                         BorderThickness="1"
-                                        CornerRadius="8"
+                                        CornerRadius="10"
                                         Margin="0,4,0,0"
                                         Padding="4"
                                         MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-                                    <ScrollViewer Background="#FF1A1A1E"
-                                                  VerticalScrollBarVisibility="Disabled"
+                                    <ScrollViewer Background="#FF14171C"
+                                                  VerticalScrollBarVisibility="Hidden"
                                                   HorizontalScrollBarVisibility="Disabled"
                                                   MaxHeight="220">
                                         <ItemsPresenter/>
@@ -153,12 +184,14 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
         <Style TargetType="Button">
             <Setter Property="Background" Value="#FF1C2128"/>
             <Setter Property="Foreground" Value="#FFECEFF3"/>
             <Setter Property="BorderBrush" Value="#FF2A313A"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="MinHeight" Value="36"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -198,12 +231,99 @@
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
-            <Setter Property="Margin" Value="0,0,0,6"/>
-            <Setter Property="Padding" Value="14,11"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="MinHeight" Value="34"/>
             <Setter Property="FontSize" Value="13.5"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
         </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#FFECEFF3"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <DockPanel Background="Transparent">
+                            <Border x:Name="Box" DockPanel.Dock="Left" Width="18" Height="18"
+                                    CornerRadius="5" BorderBrush="#FF2A313A" BorderThickness="1"
+                                    Background="#FF0D0F13" Margin="0,1,10,0" VerticalAlignment="Top">
+                                <Path x:Name="Mark" Data="M 3.2 9.2 L 7.1 13 L 14.6 4.4"
+                                      Stroke="#FF6EE0C4" StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </DockPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Box" Property="Background" Value="#FF1E3A36"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#666EE0C4"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#886EE0C4"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="Slider">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid>
+                            <Border Height="4" CornerRadius="2" Background="#FF2A313A" VerticalAlignment="Center"/>
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="4" CornerRadius="2" Background="#FF6EE0C4" VerticalAlignment="Center"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Background="Transparent"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="16" Height="16" Focusable="False">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Ellipse Fill="#FF6EE0C4" Stroke="#FF1E3A36" StrokeThickness="2"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style TargetType="ListBox">
             <Setter Property="Background" Value="#FF0D0F13"/>
             <Setter Property="Foreground" Value="#FFECEFF3"/>
@@ -259,37 +379,41 @@
     <Grid x:Name="RootGrid">
         <Grid Margin="14">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="212"/>
+                <ColumnDefinition Width="208"/>
                 <ColumnDefinition Width="14"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <Border Background="#E6111317" CornerRadius="16" BorderBrush="#FF2A313A" BorderThickness="1" Padding="14,16">
+            <Border Background="#E6111317" CornerRadius="16" BorderBrush="#FF2A313A" BorderThickness="1" Padding="12,14">
                 <DockPanel LastChildFill="True">
-                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,18">
-                        <DockPanel LastChildFill="True" Margin="0,0,0,14">
-                            <Border x:Name="MarkHost" DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="18"
-                                    ClipToBounds="True" Margin="0,0,10,0"
-                                    BorderBrush="#666EE0C4" BorderThickness="1"
-                                    Background="#FF1E3A36"/>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="SIGNAL FORGE" FontSize="10" FontWeight="SemiBold" Foreground="#FF6EE0C4"/>
-                                <TextBlock Text="Настройки" FontSize="18" FontWeight="SemiBold"/>
-                            </StackPanel>
-                        </DockPanel>
-                        <TextBlock x:Name="PageHint" Opacity="0.55" FontSize="12" TextWrapping="Wrap"
-                                   Text="Пункты колеса. Первый в центре, остальные сверху по часовой."/>
-                    </StackPanel>
-                    <StackPanel>
-                        <Button x:Name="NavWheel" Style="{StaticResource NavButton}" Content="Колесо" Click="OnNavWheel"/>
-                        <Button x:Name="NavBehavior" Style="{StaticResource NavButton}" Content="Поведение" Click="OnNavBehavior"/>
-                        <Button x:Name="NavShot" Style="{StaticResource NavButton}" Content="Скриншот" Click="OnNavShot"/>
-                        <Button x:Name="NavShelf" Style="{StaticResource NavButton}" Content="Полка" Click="OnNavShelf"/>
-                        <Button x:Name="NavSound" Style="{StaticResource NavButton}" Content="Звук" Click="OnNavSound"/>
-                        <Button x:Name="NavPet" Style="{StaticResource NavButton}" Content="Зверёк" Click="OnNavPet"/>
-                        <Button x:Name="NavWorld" Style="{StaticResource NavButton}" Content="Онлайн" Click="OnNavWorld"/>
-                        <Button x:Name="NavSeat" Style="{StaticResource NavButton}" Content="Доступ" Click="OnNavSeat"/>
-                    </StackPanel>
+                    <DockPanel DockPanel.Dock="Top" LastChildFill="True" Margin="2,0,2,8">
+                        <Border x:Name="MarkHost" DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="18"
+                                ClipToBounds="True" Margin="0,0,10,0"
+                                BorderBrush="#666EE0C4" BorderThickness="1"
+                                Background="#FF1E3A36"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="SIGNAL FORGE" FontSize="10" FontWeight="SemiBold" Foreground="#FF6EE0C4"/>
+                            <TextBlock Text="Настройки" FontSize="18" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <TextBlock Text="МЕНЮ" Style="{StaticResource NavGroup}" Margin="8,2,0,6"/>
+                            <Button x:Name="NavWheel" Style="{StaticResource NavButton}" Content="Колесо" Click="OnNavWheel"/>
+                            <Button x:Name="NavLook" Style="{StaticResource NavButton}" Content="Вид" Click="OnNavLook"/>
+                            <TextBlock Text="УПРАВЛЕНИЕ" Style="{StaticResource NavGroup}"/>
+                            <Button x:Name="NavRun" Style="{StaticResource NavButton}" Content="Запуск" Click="OnNavRun"/>
+                            <Button x:Name="NavDictation" Style="{StaticResource NavButton}" Content="Диктовка" Click="OnNavDictation"/>
+                            <Button x:Name="NavShot" Style="{StaticResource NavButton}" Content="Снимок" Click="OnNavShot"/>
+                            <TextBlock Text="СТОЛ" Style="{StaticResource NavGroup}"/>
+                            <Button x:Name="NavShelf" Style="{StaticResource NavButton}" Content="Полка" Click="OnNavShelf"/>
+                            <Button x:Name="NavPet" Style="{StaticResource NavButton}" Content="Зверёк" Click="OnNavPet"/>
+                            <Button x:Name="NavSound" Style="{StaticResource NavButton}" Content="Звук" Click="OnNavSound"/>
+                            <TextBlock Text="СЕТЬ" Style="{StaticResource NavGroup}"/>
+                            <Button x:Name="NavWorld" Style="{StaticResource NavButton}" Content="Онлайн" Click="OnNavWorld"/>
+                            <Button x:Name="NavSeat" Style="{StaticResource NavButton}" Content="Доступ" Click="OnNavSeat"/>
+                        </StackPanel>
+                    </ScrollViewer>
                 </DockPanel>
             </Border>
 
@@ -300,7 +424,7 @@
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-        <Grid Grid.Row="0">
+                    <Grid Grid.Row="0">
             <Grid x:Name="PageWheel">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="280" MinWidth="220"/>
@@ -309,6 +433,7 @@
             </Grid.ColumnDefinitions>
 
             <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="Колесо" Style="{StaticResource PageTitle}" Margin="0,0,0,10"/>
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -316,7 +441,7 @@
                     </Grid.ColumnDefinitions>
                     <Grid>
                         <TextBox x:Name="ItemSearchBox" TextChanged="OnItemSearchChanged"
-                                 ToolTip="Название, путь, подсказка или пункт внутри группы"/>
+                                 ToolTip="Название, путь или пункт внутри группы"/>
                         <TextBlock x:Name="SearchWatermark" IsHitTestVisible="False"
                                    Margin="14,0,12,0" VerticalAlignment="Center"
                                    Opacity="0.4" FontSize="13"
@@ -335,10 +460,10 @@
                     <Button Content="Удалить" Margin="4,0,0,4" Click="OnDelete"/>
                     <Button Content="Вверх" Margin="0,0,4,0" Click="OnMoveUp"/>
                     <Button Content="Вниз" Margin="2,0,2,0" Click="OnMoveDown"/>
-                    <Button Content="Сброс" Margin="4,0,0,0" Click="OnReset"/>
+                    <Button Content="Сброс" Margin="4,0,0,0" Click="OnReset" ToolTip="Вернуть пункты колеса к начальному набору"/>
                 </UniformGrid>
 
-                <ListBox x:Name="ItemList" Background="#FF161618" BorderBrush="#22F5F0E8"
+                <ListBox x:Name="ItemList" Background="#FF0D0F13" BorderBrush="#FF2A313A"
                          BorderThickness="1" Padding="6"
                          SelectionChanged="OnSelectionChanged"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -351,12 +476,12 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Border Width="32" Height="32" CornerRadius="16"
-                                        Background="#FF28282C"
+                                        Background="#FF1C2128"
                                         VerticalAlignment="Center">
                                     <Grid>
                                         <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets"
                                                    FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                   Foreground="#FFF8F4EE"/>
+                                                   Foreground="#FFECEFF3"/>
                                         <Image Width="20" Height="20" Stretch="Uniform"
                                                HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Image.Style>
@@ -376,7 +501,7 @@
                                 <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="13"/>
                                     <TextBlock Text="{Binding Role}" Opacity="0.5" FontSize="11"/>
-                                    <TextBlock Text="{Binding ExtraLabel}" FontSize="11" Foreground="#FFA8C5A0">
+                                    <TextBlock Text="{Binding ExtraLabel}" FontSize="11" Foreground="#FF6EE0C4">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Visibility" Value="Visible"/>
@@ -412,507 +537,507 @@
                           HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="Editor" IsEnabled="False">
                     <Border x:Name="ChildEditBanner" Margin="0,0,0,12" Padding="12,10" CornerRadius="10"
-                            Background="#FF22282A" BorderBrush="#44A8C5A0" BorderThickness="1"
+                            Background="#FF1E3A36" BorderBrush="#666EE0C4" BorderThickness="1"
                             Visibility="Collapsed">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="← К группе" Padding="12,6"
-                                    Click="OnBackToGroup" Cursor="Hand"
-                                    Background="#FF2A2A2E" Foreground="#FFF5F0E8" BorderBrush="#33F5F0E8"/>
+                            <Button DockPanel.Dock="Right" Content="К группе" Padding="12,6"
+                                    Click="OnBackToGroup"/>
                             <TextBlock x:Name="ChildEditText" VerticalAlignment="Center" TextWrapping="Wrap"
-                                       FontSize="12.5" Opacity="0.9"
-                                       Text="Редактируешь пункт внутри группы. Список группы ниже: можно сразу добавить или удалить."/>
+                                       FontSize="12.5"
+                                       Text="Правится пункт внутри группы."/>
                         </DockPanel>
                     </Border>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                        <Border x:Name="PreviewDisc" Width="64" Height="64" CornerRadius="32"
-                                Background="#FF3A3A3E" BorderBrush="#55F5F0E8" BorderThickness="1"/>
-                        <StackPanel Margin="14,6,0,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="PlaceText" FontSize="13" Opacity="0.7" Text="Место на колесе"/>
-                            <TextBlock x:Name="PathState" Margin="0,4,0,0" FontSize="12.5" TextWrapping="Wrap"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,12">
+                                <Border x:Name="PreviewDisc" DockPanel.Dock="Left" Width="56" Height="56" CornerRadius="28"
+                                        Background="#FF1C2128" BorderBrush="#FF2A313A" BorderThickness="1"/>
+                                <StackPanel Margin="12,4,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="PlaceText" FontSize="13" Opacity="0.7" Text="Место на колесе"/>
+                                    <TextBlock x:Name="PathState" Margin="0,4,0,0" FontSize="12.5" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock Text="Название" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="LabelBox" TextChanged="OnFieldChanged"/>
+                            <TextBlock Text="Заметка" Style="{StaticResource FieldLabel}" Margin="0,12,0,5"
+                                       ToolTip="На колесе не показывается"/>
+                            <TextBox x:Name="DescriptionBox" AcceptsReturn="True" TextWrapping="Wrap"
+                                     MinHeight="56" TextChanged="OnFieldChanged"
+                                     ToolTip="На колесе не показывается"/>
                         </StackPanel>
-                    </StackPanel>
+                    </Border>
 
-                    <TextBlock Text="Название" Opacity="0.6" FontSize="12" Margin="0,0,0,4"/>
-                    <TextBox x:Name="LabelBox" TextChanged="OnFieldChanged"/>
-
-                    <TextBlock Text="Заметка (на колесе не показывается)" Opacity="0.6" FontSize="12" Margin="0,12,0,4"/>
-                    <TextBox x:Name="DescriptionBox" AcceptsReturn="True" TextWrapping="Wrap"
-                             MinHeight="64" TextChanged="OnFieldChanged"/>
-
-                    <TextBlock Text="Что делает пункт" Opacity="0.6" FontSize="12" Margin="0,12,0,4"/>
-                    <ComboBox x:Name="KindBox" SelectedIndex="1" SelectionChanged="OnKindChanged">
-                        <ComboBoxItem Content="Закрыть колесо"/>
-                        <ComboBoxItem Content="Открыть папку, файл, программу или сайт"/>
-                        <ComboBoxItem Content="Сочетание клавиш (Ctrl+W, Win+E…)"/>
-                        <ComboBoxItem Content="Группа: при наведении выезжает ещё меню"/>
-                    </ComboBox>
-
-                    <StackPanel x:Name="LaunchFields" Margin="0,12,0,0">
-                        <TextBlock x:Name="PathLabel" Text="Путь" Opacity="0.6" FontSize="12" Margin="0,0,0,4"/>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="PathBox" TextChanged="OnFieldChanged"/>
-                            <Button x:Name="BrowseFolderBtn" Grid.Column="1" Content="Папка…" Margin="8,0,0,0" Click="OnBrowseFolder"/>
-                            <Button x:Name="BrowseFileBtn" Grid.Column="2" Content="Файл…" Margin="8,0,0,0" Click="OnBrowseFile"/>
-                        </Grid>
-                        <TextBlock x:Name="PathHint" Opacity="0.45" FontSize="11.5" Margin="0,6,0,0" TextWrapping="Wrap"
-                                   Text="Папка → проводник. .exe / .lnk → запуск. https://… → браузер. Можно путь с диска D."/>
-
-                        <StackPanel x:Name="LaunchExtraFields">
-                            <TextBlock Text="Аргументы запуска" Opacity="0.6" FontSize="12" Margin="0,12,0,4"/>
-                            <TextBox x:Name="ArgsBox" TextChanged="OnFieldChanged"/>
-                            <TextBlock Opacity="0.45" FontSize="11.5" Margin="0,6,0,0" TextWrapping="Wrap"
-                                       Text="Необязательно. Только для программ, например /windowed. Для папок не используется."/>
-
-                            <CheckBox x:Name="RunAsAdminBox" Margin="0,14,0,0" Click="OnRunAsAdminClick"
-                                      Foreground="#FFF5F0E8" FontSize="13">
-                                <TextBlock TextWrapping="Wrap" LineHeight="18">
-                                    <Run Text="Запускать от имени администратора"/>
-                                    <LineBreak/>
-                                    <Run FontSize="11.5" Foreground="#88F5F0E8"
-                                         Text="Всегда спросит UAC. Для папок и приложений из Store не действует."/>
-                                </TextBlock>
-                            </CheckBox>
-                        </StackPanel>
-                    </StackPanel>
-
-                    <StackPanel x:Name="ChildrenPanel">
-                        <StackPanel x:Name="GroupLayoutPanel" Margin="0,16,0,0">
-                            <TextBlock Text="Вид выезжающего меню" Opacity="0.6" FontSize="12" Margin="0,0,0,4"/>
-                            <ComboBox x:Name="GroupLayoutBox" SelectedIndex="0" SelectionChanged="OnGroupLayoutChanged">
-                                <ComboBoxItem Content="Игры / программы: список"/>
-                                <ComboBoxItem Content="Папки: сетка"/>
-                                <ComboBoxItem Content="Процессы: убить кликом"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Действие" Style="{StaticResource CardTitle}"/>
+                            <ComboBox x:Name="KindBox" SelectedIndex="1" SelectionChanged="OnKindChanged">
+                                <ComboBoxItem Content="Закрыть колесо"/>
+                                <ComboBoxItem Content="Открыть папку, файл, программу или сайт"/>
+                                <ComboBoxItem Content="Сочетание клавиш"/>
+                                <ComboBoxItem Content="Группа с выезжающим меню"/>
                             </ComboBox>
-                            <TextBlock Opacity="0.45" FontSize="11.5" Margin="0,6,0,0" TextWrapping="Wrap"
-                                       Text="«Процессы»: при наведении живой список, клик по иконке открывает диспетчер. Дочерние пункты не нужны."/>
+
+                            <StackPanel x:Name="LaunchFields" Margin="0,12,0,0">
+                                <TextBlock x:Name="PathLabel" Text="Путь" Style="{StaticResource FieldLabel}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="PathBox" TextChanged="OnFieldChanged"
+                                             ToolTip="Папка, программа, ярлык или адрес сайта"/>
+                                    <Button x:Name="BrowseFolderBtn" Grid.Column="1" Content="Папка" Margin="8,0,0,0" Click="OnBrowseFolder"/>
+                                    <Button x:Name="BrowseFileBtn" Grid.Column="2" Content="Файл" Margin="8,0,0,0" Click="OnBrowseFile"/>
+                                </Grid>
+                                <TextBlock x:Name="PathHint" Visibility="Collapsed"/>
+
+                                <StackPanel x:Name="LaunchExtraFields">
+                                    <TextBlock Text="Аргументы" Style="{StaticResource FieldLabel}" Margin="0,12,0,5"
+                                               ToolTip="Только для программ, например /windowed"/>
+                                    <TextBox x:Name="ArgsBox" TextChanged="OnFieldChanged"
+                                             ToolTip="Только для программ, например /windowed"/>
+                                    <CheckBox x:Name="RunAsAdminBox" Margin="0,12,0,0" Click="OnRunAsAdminClick"
+                                              Content="Запускать от имени администратора"
+                                              ToolTip="Windows спросит разрешение. Для папок и приложений Store не действует."/>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel x:Name="ChildrenPanel">
+                                <StackPanel x:Name="GroupLayoutPanel" Margin="0,12,0,0">
+                                    <TextBlock Text="Вид группы" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="GroupLayoutBox" SelectedIndex="0" SelectionChanged="OnGroupLayoutChanged">
+                                        <ComboBoxItem Content="Список программ"/>
+                                        <ComboBoxItem Content="Сетка папок"/>
+                                        <ComboBoxItem Content="Процессы"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <TextBlock Text="Пункты группы" Style="{StaticResource FieldLabel}" Margin="0,12,0,5"/>
+                                <ListBox x:Name="ChildList" MaxHeight="128" Background="#FF0D0F13"
+                                         BorderBrush="#FF2A313A" BorderThickness="1"
+                                         SelectionChanged="OnChildSelected"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         ScrollViewer.VerticalScrollBarVisibility="Hidden">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border Width="22" Height="22" CornerRadius="4" Background="#FF1C2128">
+                                                    <Grid>
+                                                        <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets"
+                                                                   FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                   Foreground="#FFECEFF3"/>
+                                                        <Image Width="16" Height="16" Stretch="Uniform"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <Image.Style>
+                                                                <Style TargetType="Image">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding HasFileIcon}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                                            <Setter Property="Source" Value="{Binding IconPath}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Image.Style>
+                                                        </Image>
+                                                    </Grid>
+                                                </Border>
+                                                <TextBlock Text="{Binding Label}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <UniformGrid Columns="4" Margin="0,8,0,0">
+                                    <Button Content="Добавить" Margin="0,0,4,0" Click="OnAddChild"/>
+                                    <Button Content="Удалить" Margin="2,0,2,0" Click="OnRemoveChild"/>
+                                    <Button Content="Выше" Margin="2,0,2,0" Click="OnChildUp"/>
+                                    <Button Content="Ниже" Margin="4,0,0,0" Click="OnChildDown"/>
+                                </UniformGrid>
+                            </StackPanel>
                         </StackPanel>
+                    </Border>
 
-                        <TextBlock Text="Пункты группы (добавляй и правь здесь)" Opacity="0.6" FontSize="12" Margin="0,14,0,4"/>
-                        <TextBlock Opacity="0.45" FontSize="11.5" Margin="0,0,0,6" TextWrapping="Wrap"
-                                   Text="До 24 штук. Кликни строку: поля выше правят именно её. «Добавить» сразу создаёт новый пункт."/>
-                        <ListBox x:Name="ChildList" MaxHeight="180" Background="#FF161618"
-                                 BorderBrush="#22F5F0E8" BorderThickness="1"
-                                 SelectionChanged="OnChildSelected"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                 ScrollViewer.VerticalScrollBarVisibility="Hidden">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Border Width="22" Height="22" CornerRadius="4" Background="#FF28282C">
-                                            <Grid>
-                                                <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets"
-                                                           FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Foreground="#FFF8F4EE"/>
-                                                <Image Width="16" Height="16" Stretch="Uniform"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                    <Image.Style>
-                                                        <Style TargetType="Image">
-                                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding HasFileIcon}" Value="True">
-                                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                                    <Setter Property="Source" Value="{Binding IconPath}"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Image.Style>
-                                                </Image>
-                                            </Grid>
-                                        </Border>
-                                        <TextBlock Text="{Binding Label}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                        <UniformGrid Columns="4" Margin="0,8,0,0">
-                            <Button Content="Добавить" Margin="0,0,4,0" Click="OnAddChild"/>
-                            <Button Content="Удалить" Margin="2,0,2,0" Click="OnRemoveChild"/>
-                            <Button Content="Выше" Margin="2,0,2,0" Click="OnChildUp"/>
-                            <Button Content="Ниже" Margin="4,0,0,0" Click="OnChildDown"/>
-                        </UniformGrid>
-                    </StackPanel>
-
-                    <TextBlock Text="Значок" Opacity="0.6" FontSize="12" Margin="0,16,0,6"/>
-                    <WrapPanel x:Name="IconHost"/>
-
-                    <TextBlock Text="Цвет" Opacity="0.6" FontSize="12" Margin="0,14,0,6"/>
-                    <WrapPanel x:Name="TintHost"/>
-
-                    <Button Content="Проверить этот пункт" HorizontalAlignment="Left"
-                            Margin="0,16,0,0" Click="OnTest"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Значок" Style="{StaticResource FieldLabel}"/>
+                            <WrapPanel x:Name="IconHost"/>
+                            <TextBlock Text="Цвет" Style="{StaticResource FieldLabel}" Margin="0,12,0,6"/>
+                            <WrapPanel x:Name="TintHost"/>
+                            <Button Content="Проверить пункт" HorizontalAlignment="Left"
+                                    Margin="0,14,0,0" Click="OnTest"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
             </Grid>
 
-            <ScrollViewer x:Name="PageBehavior" Visibility="Collapsed"
+            <ScrollViewer x:Name="PageLook" Visibility="Collapsed"
                           VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel MaxWidth="680" HorizontalAlignment="Left">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                        <Button x:Name="BehNavRun" Style="{StaticResource NavButton}" Content="Запуск" Tag="run" Click="OnBehSection"/>
-                        <Button x:Name="BehNavVoice" Style="{StaticResource NavButton}" Content="Диктовка" Tag="voice" Click="OnBehSection"/>
-                        <Button x:Name="BehNavLook" Style="{StaticResource NavButton}" Content="Вид и перевод" Tag="look" Click="OnBehSection"/>
-                    </StackPanel>
-
-                    <StackPanel x:Name="BehRun">
-                    <TextBlock Text="Запуск" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Margin="0,4,0,10" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
-                               Text="Zwmenu сидит в трее. Колесо и напоминания о тренировке доступны сразу после входа в Windows."/>
-                    <CheckBox x:Name="AutostartBox" Click="OnAutostartClick"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Запускать вместе с Windows"/>
-
-                    <TextBlock Text="Средняя кнопка" Margin="0,22,0,0" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Margin="0,4,0,8" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
-                               Text="Как открывать колесо и не мешать браузеру, где средняя кнопка закрывает вкладку."/>
-                    <ComboBox x:Name="MiddleClickModeCombo" MinWidth="320" MaxWidth="560"
-                              HorizontalAlignment="Left"
-                              SelectionChanged="OnMiddleClickModeChanged"/>
-
-                    </StackPanel>
-
-                    <StackPanel x:Name="BehVoice" Visibility="Collapsed">
-                    <TextBlock Text="Диктовка" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Margin="0,4,0,8" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
-                               Text="Зажал триггер — говори. Отпустил — текст в активное окно. Без удержания микрофон молчит. В игре (CS, Dota, Warhammer и любой полноэкранный режим) боковая кнопка микрофон не включает и достаётся самой игре. Меняется сразу, перезапуск не нужен."/>
-
-                    <TextBlock Margin="0,4,0,6" Opacity="0.7" FontSize="12.5" Text="Боковая кнопка мыши"/>
-                    <ComboBox x:Name="DictationSideCombo" MinWidth="320" MaxWidth="560"
-                              HorizontalAlignment="Left"
-                              SelectionChanged="OnDictationSideChanged"/>
-
-                    <TextBlock Margin="0,14,0,6" Opacity="0.7" FontSize="12.5" Text="Клавиша удержания (дополнительно или вместо мыши)"/>
-                    <DockPanel LastChildFill="True">
-                        <Button x:Name="DictationHotkeyAssign" DockPanel.Dock="Right" Content="Назначить"
-                                MinWidth="120" Margin="8,0,0,0" Click="OnDictationHotkeyAssign"/>
-                        <ComboBox x:Name="DictationHotkeyCombo" MinWidth="220" HorizontalAlignment="Left"
-                                  SelectionChanged="OnDictationHotkeyChanged"/>
-                    </DockPanel>
-                    <TextBlock Margin="0,4,0,0" Opacity="0.5" FontSize="12" TextWrapping="Wrap"
-                               Text="«Назначить»: нажми боковую кнопку мыши (X1/X2) или любую клавишу. Esc — отмена."/>
-
-                    <TextBlock Margin="0,14,0,6" Opacity="0.7" FontSize="12.5" Text="Микрофон"/>
-                    <DockPanel LastChildFill="True">
-                        <Button DockPanel.Dock="Right" Content="Обновить" MinWidth="100" Margin="8,0,0,0"
-                                Click="OnDictationMicRefresh"/>
-                        <ComboBox x:Name="DictationMicCombo" MinWidth="280" MaxWidth="480"
-                                  HorizontalAlignment="Left"
-                                  SelectionChanged="OnDictationMicChanged"/>
-                    </DockPanel>
-
-                    <CheckBox x:Name="DictationHudBox" Margin="0,16,0,0" Click="OnDictationHudClick"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Показывать распознанный текст по центру экрана"/>
-                    <CheckBox x:Name="DictationSoundsBox" Margin="0,8,0,0" Click="OnDictationSoundsClick"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Тихий звук: старт записи и отпускание"/>
-                    <CheckBox x:Name="DictationPasteBox" Margin="0,8,0,0" Click="OnDictationPasteClick"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Сразу вставлять в активное окно (иначе только буфер)"/>
-                    <CheckBox x:Name="DictationCapBox" Margin="0,8,0,0" Click="OnDictationCapClick"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Делать первую букву заглавной"/>
-                    <CheckBox x:Name="DictationSpaceBox" Margin="0,8,0,0" Click="OnDictationSpaceClick"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Пробел после фразы (чтобы следующая не слипалась)"/>
-                    <CheckBox x:Name="DictationVoiceCmdBox" Margin="0,8,0,0" Click="OnDictationVoiceCmdClick"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Голосовые команды: «открой Telegram», «закрой вкладку», папки…"/>
-                    <TextBlock Margin="0,6,0,0" Opacity="0.45" FontSize="11.5" TextWrapping="Wrap"
-                               Text="Та же кнопка удержания. Команда выполняется, обычная речь по-прежнему вставляется текстом."/>
-
-                    <TextBlock Text="Язык распознавания" Opacity="0.6" FontSize="12" Margin="0,14,0,4"/>
-                    <ComboBox x:Name="DictationLangCombo" MinWidth="320" MaxWidth="560"
-                              SelectionChanged="OnDictationLangChanged"/>
-                    <TextBlock Margin="0,6,0,0" Opacity="0.45" FontSize="11.5" TextWrapping="Wrap"
-                               Text="Русский: только русская модель, обычно точнее. Суржик: обе модели, украинская побеждает только если она явно увереннее. Первый раз скачает украинскую (~130 МБ)."/>
-                    <TextBlock Margin="0,10,0,0" Opacity="0.55" FontSize="12" TextWrapping="Wrap"
-                               Text="Тройной короткий клик той же кнопкой/клавишей — стереть всё в активном поле (Ctrl+A, Delete)."/>
-
-                    <DockPanel Margin="0,16,0,0" LastChildFill="True">
-                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="168"
-                                   FontSize="13.5" Opacity="0.9" Text="Игнор короткого клика"/>
-                        <TextBlock x:Name="DictationQuietLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
-                                   Margin="10,0,0,0" FontSize="13.5" MinWidth="48" TextAlignment="Right" Text="280 мс"/>
-                        <Slider x:Name="DictationQuietSlider" Minimum="0" Maximum="800" TickFrequency="20"
-                                IsSnapToTickEnabled="True" VerticalAlignment="Center"
-                                ValueChanged="OnDictationQuietChanged"
-                                PreviewMouseLeftButtonUp="OnDictationTimingCommit"
-                                LostFocus="OnDictationTimingCommit"/>
-                    </DockPanel>
-                    <TextBlock Margin="0,4,0,0" Opacity="0.5" FontSize="12" TextWrapping="Wrap"
-                               Text="Если отпустил быстрее и речи не было — без сообщения «ничего не расслышала»."/>
-
-                    <DockPanel Margin="0,14,0,0" LastChildFill="True">
-                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="168"
-                                   FontSize="13.5" Opacity="0.9" Text="Буфер микрофона"/>
-                        <TextBlock x:Name="DictationBufferLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
-                                   Margin="10,0,0,0" FontSize="13.5" MinWidth="48" TextAlignment="Right" Text="250 мс"/>
-                        <Slider x:Name="DictationBufferSlider" Minimum="100" Maximum="500" TickFrequency="25"
-                                IsSnapToTickEnabled="True" VerticalAlignment="Center"
-                                ValueChanged="OnDictationBufferChanged"
-                                PreviewMouseLeftButtonUp="OnDictationTimingCommit"
-                                LostFocus="OnDictationTimingCommit"/>
-                    </DockPanel>
-                    <TextBlock Margin="0,4,0,0" Opacity="0.5" FontSize="12" TextWrapping="Wrap"
-                               Text="Больше — меньше нагрузка на CPU, чуть дольше реакция."/>
-
-                    <DockPanel Margin="0,14,0,0" LastChildFill="True">
-                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="168"
-                                   FontSize="13.5" Opacity="0.9" Text="Обновление плашки"/>
-                        <TextBlock x:Name="DictationHudMsLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
-                                   Margin="10,0,0,0" FontSize="13.5" MinWidth="48" TextAlignment="Right" Text="120 мс"/>
-                        <Slider x:Name="DictationHudMsSlider" Minimum="50" Maximum="400" TickFrequency="10"
-                                IsSnapToTickEnabled="True" VerticalAlignment="Center"
-                                ValueChanged="OnDictationHudMsChanged"
-                                PreviewMouseLeftButtonUp="OnDictationTimingCommit"
-                                LostFocus="OnDictationTimingCommit"/>
-                    </DockPanel>
-
-                    <DockPanel Margin="0,14,0,0" LastChildFill="True">
-                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="168"
-                                   FontSize="13.5" Opacity="0.9" Text="Пауза перед вставкой"/>
-                        <TextBlock x:Name="DictationPasteDelayLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
-                                   Margin="10,0,0,0" FontSize="13.5" MinWidth="48" TextAlignment="Right" Text="50 мс"/>
-                        <Slider x:Name="DictationPasteDelaySlider" Minimum="0" Maximum="300" TickFrequency="10"
-                                IsSnapToTickEnabled="True" VerticalAlignment="Center"
-                                ValueChanged="OnDictationPasteDelayChanged"
-                                PreviewMouseLeftButtonUp="OnDictationTimingCommit"
-                                LostFocus="OnDictationTimingCommit"/>
-                    </DockPanel>
-                    <TextBlock Margin="0,4,0,0" Opacity="0.5" FontSize="12" TextWrapping="Wrap"
-                               Text="Если окно не успевает принять Ctrl+V — чуть увеличь паузу."/>
-
-                    <TextBlock Text="Диктофон" Margin="0,22,0,0" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Margin="0,4,0,0" Opacity="0.55" FontSize="12.5" TextWrapping="Wrap"
-                               Text="Все настройки микрофона и эффектов: шестерёнка в окне записи на колесе."/>
-
-                    </StackPanel>
-
-                    <Grid x:Name="BehLook" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Text="Вид" Style="{StaticResource PageTitle}"/>
+                    <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="360"/>
-                            <ColumnDefinition Width="18"/>
-                            <ColumnDefinition Width="300"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Вид круга" FontSize="16" FontWeight="SemiBold"/>
-                            <TextBlock Margin="0,2,0,8" Opacity="0.55" FontSize="12" TextWrapping="Wrap"
-                                       Text="Двенадцать видов. Иконки берут цвет темы."/>
-                            <UniformGrid x:Name="RingLookGrid" Columns="3" HorizontalAlignment="Left" Width="348"/>
-                            <TextBlock x:Name="RingLookHint" Margin="0,6,0,14" Opacity="0.7" FontSize="12" TextWrapping="Wrap"
-                                       Text="Ночной графит и мятный сигнал."/>
-
-                            <TextBlock Text="Тема окон" FontSize="16" FontWeight="SemiBold"/>
-                            <TextBlock Margin="0,2,0,8" Opacity="0.55" FontSize="12" TextWrapping="Wrap"
-                                       Text="Панели, пульт, трей. Колесо остаётся своим видом."/>
-                            <UniformGrid x:Name="UiSkinGrid" Columns="2" HorizontalAlignment="Left" Width="348"/>
-                            <TextBlock x:Name="UiSkinHint" Margin="0,6,0,8" Opacity="0.7" FontSize="12" TextWrapping="Wrap"
-                                       Text="Ночной графит и мятный сигнал."/>
-                            <CheckBox x:Name="UiSkinFollowBox" Foreground="#FFF5F0E8" FontSize="13"
-                                      Content="Тема окон следует за видом круга"/>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Колесо" Style="{StaticResource CardTitle}"/>
+                                    <UniformGrid x:Name="RingLookGrid" Columns="3"/>
+                                    <TextBlock x:Name="RingLookHint" Margin="0,8,0,0" Opacity="0.62" FontSize="12" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Окна" Style="{StaticResource CardTitle}"/>
+                                    <UniformGrid x:Name="UiSkinGrid" Columns="2"/>
+                                    <TextBlock x:Name="UiSkinHint" Margin="0,8,0,10" Opacity="0.62" FontSize="12" TextWrapping="Wrap"/>
+                                    <CheckBox x:Name="UiSkinFollowBox" Content="Тема окон как у колеса"/>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <Border Background="#FF111317" BorderBrush="#FF2A313A" BorderThickness="1"
-                                    CornerRadius="14" Padding="6" HorizontalAlignment="Left" Width="280" Height="168">
-                                <Canvas x:Name="RingLookPreview" Width="268" Height="156" ClipToBounds="True"/>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Образец" Style="{StaticResource CardTitle}"/>
+                                    <Border Background="#FF0D0F13" BorderBrush="#FF2A313A" BorderThickness="1"
+                                            CornerRadius="12" Padding="6" HorizontalAlignment="Center" Width="280" Height="168">
+                                        <Canvas x:Name="RingLookPreview" Width="268" Height="156" ClipToBounds="True"/>
+                                    </Border>
+                                </StackPanel>
                             </Border>
-                            <TextBlock Text="Форма выезда" Margin="0,12,0,0" FontSize="16" FontWeight="SemiBold"/>
-                            <TextBlock Margin="0,2,0,8" Opacity="0.55" FontSize="12" TextWrapping="Wrap"
-                                       Text="Одна на игры, папки и процессы. Пульт всегда стык."/>
-                            <WrapPanel x:Name="FlyoutStyleGrid" Width="280" HorizontalAlignment="Left"/>
-                            <TextBlock x:Name="FlyoutStyleHint" Margin="0,4,0,12" Opacity="0.75" FontSize="12" TextWrapping="Wrap"
-                                       Text="Ровная колонка у кнопки."/>
-                            <UniformGrid x:Name="FlyoutMotionGrid" Visibility="Collapsed" Columns="2"/>
-                            <TextBlock x:Name="FlyoutMotionHint" Visibility="Collapsed"/>
-
-                            <TextBlock Text="Перевод буфера" FontSize="16" FontWeight="SemiBold"/>
-                            <TextBlock Margin="0,2,0,8" Opacity="0.55" FontSize="12" TextWrapping="Wrap"
-                                       Text="F10 или сектор «Перевод». Буфер меняется только после кнопки."/>
-                            <StackPanel Orientation="Horizontal">
-                                <ComboBox x:Name="TranslateHotkeyCombo" Width="148"
-                                          SelectionChanged="OnTranslateHotkeyChanged"/>
-                                <Button x:Name="TranslateHotkeyAssign" Content="Назначить"
-                                        Width="96" Margin="8,0,0,0" Click="OnTranslateHotkeyAssign"/>
-                            </StackPanel>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Выезд группы" Style="{StaticResource CardTitle}"/>
+                                    <WrapPanel x:Name="FlyoutStyleGrid"/>
+                                    <TextBlock x:Name="FlyoutStyleHint" Margin="0,6,0,0" Opacity="0.62" FontSize="12" TextWrapping="Wrap"/>
+                                    <UniformGrid x:Name="FlyoutMotionGrid" Visibility="Collapsed" Columns="2"/>
+                                    <TextBlock x:Name="FlyoutMotionHint" Visibility="Collapsed"/>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="PageRun" Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Text="Запуск" Style="{StaticResource PageTitle}"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Система" Style="{StaticResource CardTitle}"/>
+                                <CheckBox x:Name="AutostartBox" Click="OnAutostartClick"
+                                          Content="Запускать вместе с Windows"/>
+                                <TextBlock Text="Средняя кнопка" Style="{StaticResource FieldLabel}" Margin="0,16,0,5"/>
+                                <ComboBox x:Name="MiddleClickModeCombo" HorizontalAlignment="Stretch"
+                                          SelectionChanged="OnMiddleClickModeChanged"
+                                          ToolTip="Короткий клик, удержание или сочетание с Alt"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Перевод буфера" Style="{StaticResource CardTitle}"/>
+                                <DockPanel LastChildFill="True">
+                                    <Button x:Name="TranslateHotkeyAssign" DockPanel.Dock="Right" Content="Назначить"
+                                            MinWidth="112" Margin="8,0,0,0" Click="OnTranslateHotkeyAssign"/>
+                                    <ComboBox x:Name="TranslateHotkeyCombo" HorizontalAlignment="Stretch"
+                                              SelectionChanged="OnTranslateHotkeyChanged"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="PageDictation" Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Text="Диктовка" Style="{StaticResource PageTitle}"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Включение" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="Кнопка мыши" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="DictationSideCombo" HorizontalAlignment="Stretch"
+                                              SelectionChanged="OnDictationSideChanged"/>
+                                    <TextBlock Text="Клавиша" Style="{StaticResource FieldLabel}" Margin="0,12,0,5"/>
+                                    <DockPanel LastChildFill="True">
+                                        <Button x:Name="DictationHotkeyAssign" DockPanel.Dock="Right" Content="Назначить"
+                                                MinWidth="112" Margin="8,0,0,0" Click="OnDictationHotkeyAssign"/>
+                                        <ComboBox x:Name="DictationHotkeyCombo" HorizontalAlignment="Stretch"
+                                                  SelectionChanged="OnDictationHotkeyChanged"/>
+                                    </DockPanel>
+                                    <TextBlock Text="Микрофон" Style="{StaticResource FieldLabel}" Margin="0,12,0,5"/>
+                                    <DockPanel LastChildFill="True">
+                                        <Button DockPanel.Dock="Right" Content="Обновить" MinWidth="100" Margin="8,0,0,0"
+                                                Click="OnDictationMicRefresh"/>
+                                        <ComboBox x:Name="DictationMicCombo" HorizontalAlignment="Stretch"
+                                                  SelectionChanged="OnDictationMicChanged"/>
+                                    </DockPanel>
+                                    <TextBlock Text="Язык" Style="{StaticResource FieldLabel}" Margin="0,12,0,5"/>
+                                    <ComboBox x:Name="DictationLangCombo" HorizontalAlignment="Stretch"
+                                              SelectionChanged="OnDictationLangChanged"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="После распознавания" Style="{StaticResource CardTitle}"/>
+                                    <CheckBox x:Name="DictationHudBox" Click="OnDictationHudClick"
+                                              Content="Текст по центру экрана"/>
+                                    <CheckBox x:Name="DictationSoundsBox" Margin="0,10,0,0" Click="OnDictationSoundsClick"
+                                              Content="Звук начала и конца"/>
+                                    <CheckBox x:Name="DictationPasteBox" Margin="0,10,0,0" Click="OnDictationPasteClick"
+                                              Content="Вставлять в активное окно"
+                                              ToolTip="Если выключено, текст остаётся только в буфере"/>
+                                    <CheckBox x:Name="DictationCapBox" Margin="0,10,0,0" Click="OnDictationCapClick"
+                                              Content="Заглавная буква в начале"/>
+                                    <CheckBox x:Name="DictationSpaceBox" Margin="0,10,0,0" Click="OnDictationSpaceClick"
+                                              Content="Пробел после фразы"/>
+                                    <CheckBox x:Name="DictationVoiceCmdBox" Margin="0,10,0,0" Click="OnDictationVoiceCmdClick"
+                                              Content="Голосовые команды"
+                                              ToolTip="Фразы вроде «открой Telegram» выполняются как команды"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Точность" Style="{StaticResource CardTitle}"/>
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="168" FontSize="13.5" Text="Короткое нажатие"
+                                               ToolTip="Нажатие короче этого срока без речи не считается диктовкой"/>
+                                    <TextBlock x:Name="DictationQuietLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                               Margin="10,0,0,0" FontSize="13.5" MinWidth="52" TextAlignment="Right" Text="280 мс"/>
+                                    <Slider x:Name="DictationQuietSlider" Minimum="0" Maximum="800" TickFrequency="20"
+                                            IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                            ValueChanged="OnDictationQuietChanged"
+                                            PreviewMouseLeftButtonUp="OnDictationTimingCommit"
+                                            LostFocus="OnDictationTimingCommit"
+                                            ToolTip="Короткое нажатие без речи не показывает ошибку"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,12,0,4">
+                                    <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="168" FontSize="13.5" Text="Буфер микрофона"
+                                               ToolTip="Больше значение снижает нагрузку и чуть замедляет отклик"/>
+                                    <TextBlock x:Name="DictationBufferLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                               Margin="10,0,0,0" FontSize="13.5" MinWidth="52" TextAlignment="Right" Text="250 мс"/>
+                                    <Slider x:Name="DictationBufferSlider" Minimum="100" Maximum="500" TickFrequency="25"
+                                            IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                            ValueChanged="OnDictationBufferChanged"
+                                            PreviewMouseLeftButtonUp="OnDictationTimingCommit"
+                                            LostFocus="OnDictationTimingCommit"
+                                            ToolTip="Больше значение снижает нагрузку и чуть замедляет отклик"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,12,0,4">
+                                    <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="168" FontSize="13.5" Text="Обновление текста"
+                                               ToolTip="Как часто обновляется текст на экране во время речи"/>
+                                    <TextBlock x:Name="DictationHudMsLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                               Margin="10,0,0,0" FontSize="13.5" MinWidth="52" TextAlignment="Right" Text="120 мс"/>
+                                    <Slider x:Name="DictationHudMsSlider" Minimum="50" Maximum="400" TickFrequency="10"
+                                            IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                            ValueChanged="OnDictationHudMsChanged"
+                                            PreviewMouseLeftButtonUp="OnDictationTimingCommit"
+                                            LostFocus="OnDictationTimingCommit"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,12,0,4">
+                                    <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="168" FontSize="13.5" Text="Пауза перед вставкой"/>
+                                    <TextBlock x:Name="DictationPasteDelayLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                               Margin="10,0,0,0" FontSize="13.5" MinWidth="52" TextAlignment="Right" Text="50 мс"/>
+                                    <Slider x:Name="DictationPasteDelaySlider" Minimum="0" Maximum="300" TickFrequency="10"
+                                            IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                            ValueChanged="OnDictationPasteDelayChanged"
+                                            PreviewMouseLeftButtonUp="OnDictationTimingCommit"
+                                            LostFocus="OnDictationTimingCommit"
+                                            ToolTip="Увеличь, если окно не успевает принять вставку"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
                     </Grid>
                 </StackPanel>
             </ScrollViewer>
 
             <ScrollViewer x:Name="PageShot" Visibility="Collapsed"
                           VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel MaxWidth="560" HorizontalAlignment="Left">
-                    <TextBlock Text="Клавиша" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Margin="0,4,0,8" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
-                               Text="F4 открывает снимок без рамки. Выдели мышкой нужный кусок или нажми Ctrl+A, чтобы взять весь экран. Потом рамку можно двигать. Ctrl+C копирует, Ctrl+S сохраняет на рабочий стол, Esc отменяет."/>
-                    <DockPanel LastChildFill="True">
-                        <Button x:Name="ShotHotkeyAssign" DockPanel.Dock="Right" Content="Назначить"
-                                MinWidth="120" Margin="8,0,0,0" Click="OnShotHotkeyAssign"/>
-                        <ComboBox x:Name="ShotHotkeyCombo" MinWidth="180" HorizontalAlignment="Left"
-                                  SelectionChanged="OnShotHotkeyChanged"/>
-                    </DockPanel>
-
-                    <TextBlock Text="Клип экрана" Margin="0,22,0,0" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Margin="0,4,0,8" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
-                               Text="Пишет монитор под курсором в mp4 на рабочий стол. Повтор клавиши или Esc останавливает раньше. Пока идёт запись, на экране ничего не показываем, чтобы это не попало в кадр."/>
-                    <DockPanel LastChildFill="True">
-                        <Button x:Name="ClipHotkeyAssign" DockPanel.Dock="Right" Content="Назначить"
-                                MinWidth="120" Margin="8,0,0,0" Click="OnClipHotkeyAssign"/>
-                        <ComboBox x:Name="ClipHotkeyCombo" MinWidth="180" HorizontalAlignment="Left"
-                                  SelectionChanged="OnClipHotkeyChanged"/>
-                    </DockPanel>
-                    <DockPanel Margin="0,12,0,0" LastChildFill="False">
-                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0"
-                                   FontSize="13.5" Opacity="0.9" Text="Длина"/>
-                        <ComboBox x:Name="ClipSecondsCombo" MinWidth="160" HorizontalAlignment="Left"
-                                  SelectionChanged="OnClipSecondsChanged"/>
-                    </DockPanel>
-
-                    <TextBlock Text="Что попадает в снимок" Margin="0,22,0,0" FontSize="16" FontWeight="SemiBold"/>
-                    <CheckBox x:Name="ShotNotifyBox" Margin="0,10,0,0" Click="OnShotNotifyClick"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Показывать уведомления о копировании и сохранении"/>
-                    <CheckBox x:Name="ShotRememberBox" Margin="0,8,0,0" Click="OnShotRememberClick"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Запоминать выделенную область"/>
-                    <TextBlock Margin="24,2,0,0" Opacity="0.5" FontSize="12" TextWrapping="Wrap"
-                               Text="Следующий снимок откроет ту же рамку."/>
-                    <CheckBox x:Name="ShotCursorBox" Margin="0,8,0,0" Click="OnShotCursorClick"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Сохранять курсор на скриншоте"/>
-
-                    <TextBlock Text="Файл" Margin="0,22,0,0" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Margin="0,4,0,8" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
-                               Text="Сохранение всегда на рабочий стол. Имя вида Zwmenu дата и время."/>
-                    <DockPanel Margin="0,0,0,0" LastChildFill="False">
-                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0"
-                                   FontSize="13.5" Opacity="0.9" Text="Формат"/>
-                        <ComboBox x:Name="ShotFormatCombo" MinWidth="160" HorizontalAlignment="Left"
-                                  SelectionChanged="OnShotFormatChanged"/>
-                    </DockPanel>
-                    <DockPanel Margin="0,12,0,0" LastChildFill="True">
-                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="72"
-                                   FontSize="13.5" Opacity="0.9" Text="Качество"/>
-                        <TextBlock x:Name="ShotQualityLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
-                                   Margin="10,0,0,0" FontSize="13.5" MinWidth="28" TextAlignment="Right" Text="92"/>
-                        <Slider x:Name="ShotQualitySlider" Minimum="40" Maximum="100" TickFrequency="1"
-                                IsSnapToTickEnabled="True" VerticalAlignment="Center"
-                                ValueChanged="OnShotQualityChanged"
-                                PreviewMouseLeftButtonUp="OnShotQualityCommit"
-                                LostFocus="OnShotQualityCommit"/>
-                    </DockPanel>
-                    <TextBlock x:Name="ShotQualityHint" Margin="0,6,0,0" Opacity="0.55" FontSize="12"
-                               TextWrapping="Wrap" Text="PNG сохраняется без потерь. Качество нужно только для JPEG."/>
+                <StackPanel>
+                    <TextBlock Text="Снимок" Style="{StaticResource PageTitle}"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Снимок экрана" Style="{StaticResource CardTitle}"/>
+                                    <DockPanel LastChildFill="True">
+                                        <Button x:Name="ShotHotkeyAssign" DockPanel.Dock="Right" Content="Назначить"
+                                                MinWidth="112" Margin="8,0,0,0" Click="OnShotHotkeyAssign"/>
+                                        <ComboBox x:Name="ShotHotkeyCombo" HorizontalAlignment="Stretch"
+                                                  SelectionChanged="OnShotHotkeyChanged"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Запись экрана" Style="{StaticResource CardTitle}"/>
+                                    <DockPanel LastChildFill="True">
+                                        <Button x:Name="ClipHotkeyAssign" DockPanel.Dock="Right" Content="Назначить"
+                                                MinWidth="112" Margin="8,0,0,0" Click="OnClipHotkeyAssign"/>
+                                        <ComboBox x:Name="ClipHotkeyCombo" HorizontalAlignment="Stretch"
+                                                  SelectionChanged="OnClipHotkeyChanged"/>
+                                    </DockPanel>
+                                    <TextBlock Text="Длительность" Style="{StaticResource FieldLabel}" Margin="0,12,0,5"/>
+                                    <ComboBox x:Name="ClipSecondsCombo" HorizontalAlignment="Stretch"
+                                              SelectionChanged="OnClipSecondsChanged"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Содержимое" Style="{StaticResource CardTitle}"/>
+                                    <CheckBox x:Name="ShotNotifyBox" Click="OnShotNotifyClick"
+                                              Content="Уведомления о копировании и сохранении"/>
+                                    <CheckBox x:Name="ShotRememberBox" Margin="0,10,0,0" Click="OnShotRememberClick"
+                                              Content="Запоминать выделенную область"/>
+                                    <CheckBox x:Name="ShotCursorBox" Margin="0,10,0,0" Click="OnShotCursorClick"
+                                              Content="Курсор на снимке"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Файл" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="Формат" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="ShotFormatCombo" HorizontalAlignment="Stretch"
+                                              SelectionChanged="OnShotFormatChanged"/>
+                                    <DockPanel Margin="0,12,0,0">
+                                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="84" FontSize="13.5" Text="Качество"/>
+                                        <TextBlock x:Name="ShotQualityLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                                   Margin="10,0,0,0" FontSize="13.5" MinWidth="28" TextAlignment="Right" Text="92"/>
+                                        <Slider x:Name="ShotQualitySlider" Minimum="40" Maximum="100" TickFrequency="1"
+                                                IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                                ValueChanged="OnShotQualityChanged"
+                                                PreviewMouseLeftButtonUp="OnShotQualityCommit"
+                                                LostFocus="OnShotQualityCommit"
+                                                ToolTip="Для JPEG: выше значение даёт более чёткий и тяжёлый файл"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="ShotQualityHint" Margin="0,8,0,0" Opacity="0.55" FontSize="12" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
                 </StackPanel>
             </ScrollViewer>
 
             <Grid x:Name="PageShelf" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="Полка" Style="{StaticResource PageTitle}"/>
+                <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="460"/>
-                    <ColumnDefinition Width="18"/>
-                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*" MinWidth="360"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="340"/>
                 </Grid.ColumnDefinitions>
 
                 <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Margin="0,0,8,8">
-                        <Border Background="#FF1A1A1E" BorderBrush="#22F5F0E8" BorderThickness="1"
-                                CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
+                    <StackPanel Margin="0,0,4,8">
+                        <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="Вид" FontSize="16" FontWeight="SemiBold"/>
-                                <TextBlock Margin="0,2,0,10" Opacity="0.55" FontSize="12.5" TextWrapping="Wrap"
-                                           Text="Двенадцать видов. Выбранный описан снизу, справа живой пример."/>
+                                <TextBlock Text="Вид" Style="{StaticResource CardTitle}"/>
                                 <UniformGrid Columns="3">
-                                    <Button x:Name="ShelfLayShelf" Tag="0" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Полка"/>
-                                    <Button x:Name="ShelfLayDock" Tag="1" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Док"/>
-                                    <Button x:Name="ShelfLayColumn" Tag="2" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Колонка"/>
-                                    <Button x:Name="ShelfLayGroups" Tag="3" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Группы"/>
-                                    <Button x:Name="ShelfLayRibbon" Tag="4" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Лента"/>
-                                    <Button x:Name="ShelfLayList" Tag="5" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Список"/>
-                                    <Button x:Name="ShelfLayRail" Tag="6" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Рельс"/>
-                                    <Button x:Name="ShelfLayPoster" Tag="7" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Плакаты"/>
-                                    <Button x:Name="ShelfLayChips" Tag="8" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Фишки"/>
-                                    <Button x:Name="ShelfLayIslands" Tag="9" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Острова"/>
-                                    <Button x:Name="ShelfLayTop" Tag="10" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Сверху"/>
-                                    <Button x:Name="ShelfLayCenter" Tag="11" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Центр"/>
+                                    <Button x:Name="ShelfLayShelf" Tag="0" Margin="3" Click="OnShelfLayout" Content="Полка"/>
+                                    <Button x:Name="ShelfLayDock" Tag="1" Margin="3" Click="OnShelfLayout" Content="Док"/>
+                                    <Button x:Name="ShelfLayColumn" Tag="2" Margin="3" Click="OnShelfLayout" Content="Колонка"/>
+                                    <Button x:Name="ShelfLayGroups" Tag="3" Margin="3" Click="OnShelfLayout" Content="Группы"/>
+                                    <Button x:Name="ShelfLayRibbon" Tag="4" Margin="3" Click="OnShelfLayout" Content="Лента"/>
+                                    <Button x:Name="ShelfLayList" Tag="5" Margin="3" Click="OnShelfLayout" Content="Список"/>
+                                    <Button x:Name="ShelfLayRail" Tag="6" Margin="3" Click="OnShelfLayout" Content="Рельс"/>
+                                    <Button x:Name="ShelfLayPoster" Tag="7" Margin="3" Click="OnShelfLayout" Content="Плакаты"/>
+                                    <Button x:Name="ShelfLayChips" Tag="8" Margin="3" Click="OnShelfLayout" Content="Фишки"/>
+                                    <Button x:Name="ShelfLayIslands" Tag="9" Margin="3" Click="OnShelfLayout" Content="Острова"/>
+                                    <Button x:Name="ShelfLayTop" Tag="10" Margin="3" Click="OnShelfLayout" Content="Сверху"/>
+                                    <Button x:Name="ShelfLayCenter" Tag="11" Margin="3" Click="OnShelfLayout" Content="Центр"/>
                                 </UniformGrid>
-                                <TextBlock Text="Особые" Margin="0,12,0,6" FontSize="13.5" FontWeight="SemiBold" Opacity="0.8"/>
-                                <UniformGrid Columns="3">
-                                    <Button x:Name="ShelfLayCover" Tag="12" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Обложка"/>
-                                    <Button x:Name="ShelfLayCinema" Tag="13" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Кино"/>
-                                    <Button x:Name="ShelfLayFan" Tag="14" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Колода"/>
-                                    <Button x:Name="ShelfLayRing" Tag="15" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Кольцо"/>
-                                    <Button x:Name="ShelfLayThrone" Tag="16" Margin="3" Padding="6,8" Click="OnShelfLayout" Content="Трон"/>
+                                <TextBlock Text="Акцент" Margin="0,10,0,6" FontSize="13" FontWeight="SemiBold" Opacity="0.8"/>
+                                <UniformGrid Columns="5">
+                                    <Button x:Name="ShelfLayCover" Tag="12" Margin="3" Click="OnShelfLayout" Content="Обложка"/>
+                                    <Button x:Name="ShelfLayCinema" Tag="13" Margin="3" Click="OnShelfLayout" Content="Кино"/>
+                                    <Button x:Name="ShelfLayFan" Tag="14" Margin="3" Click="OnShelfLayout" Content="Колода"/>
+                                    <Button x:Name="ShelfLayRing" Tag="15" Margin="3" Click="OnShelfLayout" Content="Кольцо"/>
+                                    <Button x:Name="ShelfLayThrone" Tag="16" Margin="3" Click="OnShelfLayout" Content="Трон"/>
                                 </UniformGrid>
-                                <TextBlock x:Name="ShelfLayoutHint" Margin="0,10,0,0" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="ShelfLayoutHint" Margin="0,8,0,0" Opacity="0.62" FontSize="12.5" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#FF1A1A1E" BorderBrush="#22F5F0E8" BorderThickness="1"
-                                CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="Порядок" FontSize="16" FontWeight="SemiBold"/>
-                                <TextBlock Margin="0,2,0,8" Opacity="0.55" FontSize="12.5" TextWrapping="Wrap"
-                                           Text="Вручную порядок задаётся перетаскиванием на самой полке. Остальные режимы собирают файлы сами."/>
-                                <ComboBox x:Name="ShelfSortCombo" MinWidth="180" HorizontalAlignment="Left"
+                                <TextBlock Text="Порядок" Style="{StaticResource CardTitle}"/>
+                                <ComboBox x:Name="ShelfSortCombo" HorizontalAlignment="Stretch"
                                           SelectionChanged="OnShelfSort"/>
-                                <TextBlock Margin="0,12,0,6" FontSize="13.5" Text="Очередь типов"/>
-                                <TextBlock Margin="0,0,0,8" Opacity="0.5" FontSize="12" TextWrapping="Wrap"
-                                           Text="Сверху то, что первым. «Продолжения» это файлы с номером в имени, вроде «й (1)». Если двигать очередь, полка сама встаёт в «По типу»."/>
+                                <TextBlock Text="Очередь типов" Style="{StaticResource FieldLabel}" Margin="0,12,0,5"/>
                                 <DockPanel LastChildFill="True">
                                     <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
                                         <Button x:Name="ShelfKindUp" Content="Выше" MinWidth="84" Margin="0,0,0,6" Click="OnShelfKindUp"/>
                                         <Button x:Name="ShelfKindDown" Content="Ниже" MinWidth="84" Click="OnShelfKindDown"/>
                                     </StackPanel>
-                                    <ListBox x:Name="ShelfKindList" Height="168" Background="#FF161618" BorderBrush="#22F5F0E8"/>
+                                    <ListBox x:Name="ShelfKindList" Height="168" Background="#FF0D0F13" BorderBrush="#FF2A313A"/>
                                 </DockPanel>
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#FF1A1A1E" BorderBrush="#22F5F0E8" BorderThickness="1"
-                                CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="Значки" FontSize="16" FontWeight="SemiBold"/>
-                                <TextBlock Margin="0,2,0,12" Opacity="0.55" FontSize="12.5" TextWrapping="Wrap"
-                                           Text="Размер, подпись и форма карточки."/>
-
+                                <TextBlock Text="Значки" Style="{StaticResource CardTitle}"/>
                                 <DockPanel Margin="0,0,0,8">
-                                    <TextBlock DockPanel.Dock="Left" Width="132" VerticalAlignment="Center" FontSize="13.5" Text="Размер"/>
+                                    <TextBlock DockPanel.Dock="Left" Width="120" VerticalAlignment="Center" FontSize="13.5" Text="Размер"/>
                                     <TextBlock x:Name="ShelfIconLabel" DockPanel.Dock="Right" Width="42" TextAlignment="Right"
                                                VerticalAlignment="Center" FontSize="13.5" Text="64"/>
                                     <Slider x:Name="ShelfIconSlider" Minimum="32" Maximum="96" TickFrequency="2"
                                             IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
                                 </DockPanel>
                                 <DockPanel Margin="0,0,0,8">
-                                    <TextBlock DockPanel.Dock="Left" Width="132" VerticalAlignment="Center" FontSize="13.5" Text="Просвет"/>
+                                    <TextBlock DockPanel.Dock="Left" Width="120" VerticalAlignment="Center" FontSize="13.5" Text="Отступ"/>
                                     <TextBlock x:Name="ShelfGapLabel" DockPanel.Dock="Right" Width="42" TextAlignment="Right"
                                                VerticalAlignment="Center" FontSize="13.5" Text="8"/>
                                     <Slider x:Name="ShelfGapSlider" Minimum="0" Maximum="32" TickFrequency="1"
                                             IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
                                 </DockPanel>
                                 <DockPanel Margin="0,0,0,8">
-                                    <TextBlock DockPanel.Dock="Left" Width="132" VerticalAlignment="Center" FontSize="13.5" Text="Скругление"/>
+                                    <TextBlock DockPanel.Dock="Left" Width="120" VerticalAlignment="Center" FontSize="13.5" Text="Скругление"/>
                                     <TextBlock x:Name="ShelfRadiusLabel" DockPanel.Dock="Right" Width="42" TextAlignment="Right"
                                                VerticalAlignment="Center" FontSize="13.5" Text="16"/>
                                     <Slider x:Name="ShelfRadiusSlider" Minimum="0" Maximum="36" TickFrequency="1"
                                             IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
                                 </DockPanel>
                                 <DockPanel Margin="0,0,0,4">
-                                    <TextBlock DockPanel.Dock="Left" Width="132" VerticalAlignment="Center" FontSize="13.5" Text="Подложка"/>
+                                    <TextBlock DockPanel.Dock="Left" Width="120" VerticalAlignment="Center" FontSize="13.5" Text="Плотность"/>
                                     <TextBlock x:Name="ShelfPlateLabel" DockPanel.Dock="Right" Width="42" TextAlignment="Right"
                                                VerticalAlignment="Center" FontSize="13.5" Text="94"/>
                                     <Slider x:Name="ShelfPlateSlider" Minimum="15" Maximum="100" TickFrequency="1"
                                             IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
                                 </DockPanel>
-                                <CheckBox x:Name="ShelfNamesBox" Margin="0,10,0,0" Foreground="#FFF5F0E8" FontSize="13.5"
-                                          Content="Показывать имена" Click="OnShelfClick"/>
-                                <DockPanel Margin="0,8,0,0">
-                                    <TextBlock DockPanel.Dock="Left" Width="132" VerticalAlignment="Center" FontSize="13.5" Text="Кегль имени"/>
+                                <CheckBox x:Name="ShelfNamesBox" Margin="0,10,0,0" Content="Показывать имена" Click="OnShelfClick"/>
+                                <DockPanel Margin="0,10,0,0">
+                                    <TextBlock DockPanel.Dock="Left" Width="120" VerticalAlignment="Center" FontSize="13.5" Text="Размер имени"/>
                                     <TextBlock x:Name="ShelfNameSizeLabel" DockPanel.Dock="Right" Width="42" TextAlignment="Right"
                                                VerticalAlignment="Center" FontSize="13.5" Text="12"/>
                                     <Slider x:Name="ShelfNameSizeSlider" Minimum="9" Maximum="18" TickFrequency="1"
@@ -921,46 +1046,39 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#FF1A1A1E" BorderBrush="#22F5F0E8" BorderThickness="1"
-                                CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="Место на экране" FontSize="16" FontWeight="SemiBold"/>
-                                <TextBlock Margin="0,2,0,12" Opacity="0.55" FontSize="12.5" TextWrapping="Wrap"
-                                           Text="Сколько рядов видно, какой ширины полоса и где она стоит."/>
-
+                                <TextBlock Text="Место на экране" Style="{StaticResource CardTitle}"/>
                                 <DockPanel Margin="0,0,0,8">
-                                    <TextBlock DockPanel.Dock="Left" Width="132" VerticalAlignment="Center" FontSize="13.5" Text="Ширина"/>
+                                    <TextBlock DockPanel.Dock="Left" Width="120" VerticalAlignment="Center" FontSize="13.5" Text="Ширина"/>
                                     <TextBlock x:Name="ShelfWidthLabel" DockPanel.Dock="Right" Width="48" TextAlignment="Right"
                                                VerticalAlignment="Center" FontSize="13.5" Text="100%"/>
                                     <Slider x:Name="ShelfWidthSlider" Minimum="40" Maximum="100" TickFrequency="5"
                                             IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
                                 </DockPanel>
                                 <DockPanel Margin="0,0,0,8">
-                                    <TextBlock DockPanel.Dock="Left" Width="132" VerticalAlignment="Center" FontSize="13.5" Text="Рядов видно"/>
+                                    <TextBlock DockPanel.Dock="Left" Width="120" VerticalAlignment="Center" FontSize="13.5" Text="Рядов видно"/>
                                     <TextBlock x:Name="ShelfRowsLabel" DockPanel.Dock="Right" Width="48" TextAlignment="Right"
                                                VerticalAlignment="Center" FontSize="13.5" Text="3"/>
                                     <Slider x:Name="ShelfRowsSlider" Minimum="1" Maximum="6" TickFrequency="1"
                                             IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
                                 </DockPanel>
                                 <DockPanel Margin="0,0,0,10">
-                                    <TextBlock DockPanel.Dock="Left" Width="132" VerticalAlignment="Center" FontSize="13.5" Text="В ряду"/>
+                                    <TextBlock DockPanel.Dock="Left" Width="120" VerticalAlignment="Center" FontSize="13.5" Text="В ряду"/>
                                     <TextBlock x:Name="ShelfColumnsLabel" DockPanel.Dock="Right" Width="48" TextAlignment="Right"
                                                VerticalAlignment="Center" FontSize="13.5" Text="авто"/>
                                     <Slider x:Name="ShelfColumnsSlider" Minimum="0" Maximum="24" TickFrequency="1"
                                             IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
                                 </DockPanel>
-                                <TextBlock Margin="0,0,0,6" FontSize="13.5" Text="Выравнивание"/>
+                                <TextBlock Text="Выравнивание" Style="{StaticResource FieldLabel}"/>
                                 <UniformGrid Columns="3" Margin="0,0,0,12">
                                     <Button x:Name="ShelfAlignLeft" Tag="0" Content="Слева" Margin="0,0,4,0" Click="OnShelfAlign"/>
                                     <Button x:Name="ShelfAlignCenter" Tag="1" Content="Центр" Margin="2,0,2,0" Click="OnShelfAlign"/>
                                     <Button x:Name="ShelfAlignRight" Tag="2" Content="Справа" Margin="4,0,0,0" Click="OnShelfAlign"/>
                                 </UniformGrid>
-                                <CheckBox x:Name="ShelfBottomAuto" Foreground="#FFF5F0E8" FontSize="13.5"
-                                          Content="Отступ снизу сам" Click="OnShelfClick"/>
-                                <TextBlock Margin="22,2,0,6" Opacity="0.5" FontSize="12" TextWrapping="Wrap"
-                                           Text="Один ряд стоит выше, чтобы не закрывать низ обоев. Сними галку, если нужен свой отступ."/>
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Width="132" VerticalAlignment="Center" FontSize="13.5" Text="От низа"/>
+                                <CheckBox x:Name="ShelfBottomAuto" Content="Отступ снизу сам" Click="OnShelfClick"/>
+                                <DockPanel Margin="0,10,0,0">
+                                    <TextBlock DockPanel.Dock="Left" Width="120" VerticalAlignment="Center" FontSize="13.5" Text="От низа"/>
                                     <TextBlock x:Name="ShelfBottomLabel" DockPanel.Dock="Right" Width="48" TextAlignment="Right"
                                                VerticalAlignment="Center" FontSize="13.5" Text="0"/>
                                     <Slider x:Name="ShelfBottomSlider" Minimum="0" Maximum="200" TickFrequency="2"
@@ -969,12 +1087,9 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#FF1A1A1E" BorderBrush="#22F5F0E8" BorderThickness="1"
-                                CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="Если значков много" FontSize="16" FontWeight="SemiBold"/>
-                                <TextBlock Margin="0,2,0,10" Opacity="0.55" FontSize="12.5" TextWrapping="Wrap"
-                                           Text="Либо значки становятся меньше и всё видно сразу, либо полка листается."/>
+                                <TextBlock Text="Много значков" Style="{StaticResource CardTitle}"/>
                                 <UniformGrid Columns="3">
                                     <Button x:Name="ShelfScrollFit" Tag="0" Content="Ужать" Margin="0,0,4,0" Click="OnShelfScroll"/>
                                     <Button x:Name="ShelfScrollX" Tag="1" Content="Вбок" Margin="2,0,2,0" Click="OnShelfScroll"/>
@@ -984,40 +1099,31 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#FF1A1A1E" BorderBrush="#22F5F0E8" BorderThickness="1"
-                                CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="Отклик и поведение" FontSize="16" FontWeight="SemiBold"/>
-                                <TextBlock Margin="0,2,0,12" Opacity="0.55" FontSize="12.5" TextWrapping="Wrap"
-                                           Text="Наведение, игра и то, перекрывает ли полка окна."/>
+                                <TextBlock Text="Отклик" Style="{StaticResource CardTitle}"/>
                                 <DockPanel Margin="0,0,0,8">
-                                    <TextBlock DockPanel.Dock="Left" Width="132" VerticalAlignment="Center" FontSize="13.5" Text="При наведении"/>
+                                    <TextBlock DockPanel.Dock="Left" Width="120" VerticalAlignment="Center" FontSize="13.5" Text="Наведение"/>
                                     <TextBlock x:Name="ShelfHoverLabel" DockPanel.Dock="Right" Width="48" TextAlignment="Right"
                                                VerticalAlignment="Center" FontSize="13.5" Text="120%"/>
                                     <Slider x:Name="ShelfHoverSlider" Minimum="100" Maximum="160" TickFrequency="5"
                                             IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
                                 </DockPanel>
-                                <CheckBox x:Name="ShelfPressBox" Margin="0,4,0,0" Foreground="#FFF5F0E8" FontSize="13.5"
-                                          Content="Чуть вдавливать по нажатию" Click="OnShelfClick"/>
-                                <CheckBox x:Name="ShelfHideGameBox" Margin="0,8,0,0" Foreground="#FFF5F0E8" FontSize="13.5"
-                                          Content="Прятать, пока идёт игра" Click="OnShelfClick"/>
-                                <CheckBox x:Name="ShelfAboveBox" Margin="0,8,0,0" Foreground="#FFF5F0E8" FontSize="13.5"
-                                          Content="Поверх остальных окон" Click="OnShelfClick"/>
+                                <CheckBox x:Name="ShelfPressBox" Margin="0,4,0,0" Content="Вдавливать при нажатии" Click="OnShelfClick"/>
+                                <CheckBox x:Name="ShelfHideGameBox" Margin="0,10,0,0" Content="Прятать во время игры" Click="OnShelfClick"/>
+                                <CheckBox x:Name="ShelfAboveBox" Margin="0,10,0,0" Content="Поверх остальных окон" Click="OnShelfClick"/>
                             </StackPanel>
                         </Border>
 
-                        <Button x:Name="ShelfReset" Content="Вернуть вид как было" HorizontalAlignment="Left"
-                                Padding="14,8" Click="OnShelfReset"/>
+                        <Button x:Name="ShelfReset" Content="Вернуть вид полки" HorizontalAlignment="Left"
+                                Click="OnShelfReset"/>
                     </StackPanel>
                 </ScrollViewer>
 
-                <Border Grid.Column="2" Background="#FF14120F" BorderBrush="#33F5F0E8" BorderThickness="1"
-                        CornerRadius="14" Padding="16" VerticalAlignment="Top">
+                <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top" Margin="0">
                     <StackPanel>
-                        <TextBlock Text="Образец" FontSize="16" FontWeight="SemiBold"/>
-                        <TextBlock Margin="0,2,0,10" Opacity="0.55" FontSize="12.5" TextWrapping="Wrap"
-                                   Text="Так карточки выглядят при текущих числах. Живая полка на рабочем столе меняется вместе с ними."/>
-                        <Border Background="#FF1C1412" CornerRadius="10" ClipToBounds="True" Height="250">
+                        <TextBlock Text="Образец" Style="{StaticResource CardTitle}"/>
+                        <Border Background="#FF0D0F13" CornerRadius="10" ClipToBounds="True" Height="250">
                             <Viewbox Margin="12" Stretch="Uniform">
                                 <WrapPanel x:Name="ShelfPreview" Orientation="Horizontal"/>
                             </Viewbox>
@@ -1025,82 +1131,114 @@
                         <TextBlock x:Name="ShelfPreviewNote" Margin="0,10,0,0" Opacity="0.7" FontSize="12.5" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
+                </Grid>
             </Grid>
 
             <ScrollViewer x:Name="PageSound" Visibility="Collapsed"
                           VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel MaxWidth="560" HorizontalAlignment="Left">
-                    <TextBlock Text="Звуковое сопровождение" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Margin="0,4,0,14" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
-                               Text="При запуске Zwmenu играет один случайный трек целиком. Каждый запуск выбирает заново, не на всю громкость."/>
-                    <CheckBox x:Name="BootSoundBox" Click="OnBootSoundEnabled"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Включить сопровождение"/>
-                    <DockPanel Margin="0,16,0,0" LastChildFill="True">
-                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="132"
-                                   FontSize="13.5" Text="Громкость"/>
-                        <TextBlock x:Name="BootSoundVolumeLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
-                                   Margin="10,0,0,0" FontSize="13.5" MinWidth="48" TextAlignment="Right" Text="50%"/>
-                        <Slider x:Name="BootSoundSlider" Minimum="0" Maximum="100" TickFrequency="1"
-                                IsSnapToTickEnabled="True" VerticalAlignment="Center" Value="50"
-                                ValueChanged="OnBootSoundVolume"/>
-                    </DockPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                        <Button Content="Прослушать" MinWidth="120" Margin="0,0,8,0" Click="OnBootSoundPreview"/>
-                        <Button Content="Остановить" MinWidth="120" Click="OnBootSoundStop"/>
-                    </StackPanel>
-                    <TextBlock Margin="0,22,0,6" FontSize="13.5" FontWeight="SemiBold" Text="Треки"/>
-                    <TextBlock x:Name="BootSoundTracks" Opacity="0.7" FontSize="12.5" TextWrapping="Wrap"/>
+                <StackPanel>
+                    <TextBlock Text="Звук" Style="{StaticResource PageTitle}"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Запуск программы" Style="{StaticResource CardTitle}"/>
+                                <CheckBox x:Name="BootSoundBox" Click="OnBootSoundEnabled"
+                                          Content="Играть трек при запуске"/>
+                                <DockPanel Margin="0,16,0,0">
+                                    <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="110" FontSize="13.5" Text="Громкость"/>
+                                    <TextBlock x:Name="BootSoundVolumeLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                               Margin="10,0,0,0" FontSize="13.5" MinWidth="48" TextAlignment="Right" Text="50%"/>
+                                    <Slider x:Name="BootSoundSlider" Minimum="0" Maximum="100" TickFrequency="1"
+                                            IsSnapToTickEnabled="True" VerticalAlignment="Center" Value="50"
+                                            ValueChanged="OnBootSoundVolume"/>
+                                </DockPanel>
+                                <UniformGrid Columns="2" Margin="0,16,0,0">
+                                    <Button Content="Прослушать" Margin="0,0,4,0" Click="OnBootSoundPreview"/>
+                                    <Button Content="Остановить" Margin="4,0,0,0" Click="OnBootSoundStop"/>
+                                </UniformGrid>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Треки" Style="{StaticResource CardTitle}"/>
+                                <TextBlock x:Name="BootSoundTracks" Opacity="0.78" FontSize="13.5" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </StackPanel>
             </ScrollViewer>
 
             <ScrollViewer x:Name="PagePet" Visibility="Collapsed"
                           VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel MaxWidth="560" HorizontalAlignment="Left">
-                    <TextBlock Text="Зверёк" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Margin="0,4,0,14" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"
-                               Text="Маленький зверёк на рабочем столе. Щелчок: бежит за курсором или сидит и смотрит. Потяни, чтобы переставить. Поводи курсором, чтобы погладить. Он следит за курсором, иногда зевает и жмурится, а если покрутить его в руке, закружится голова."/>
-                    <CheckBox x:Name="PetBox" Click="OnPetEnabled"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Показывать на столе"/>
-                    <CheckBox x:Name="PetRoam" Margin="0,8,0,0" Click="OnPetRoam"
-                              Foreground="#FFF5F0E8" FontSize="13.5"
-                              Content="Иногда гуляет по экрану"/>
-                    <TextBlock Text="Облик" Margin="0,18,0,8" FontSize="13.5" FontWeight="SemiBold"/>
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="PetKindTooth" Content="Зубастик" Margin="0,0,8,0" Padding="12,7" Tag="tooth" Click="OnPetKind"/>
-                        <Button x:Name="PetKindFang" Content="Клыкаш" Margin="0,0,8,0" Padding="12,7" Tag="fang" Click="OnPetKind"/>
-                        <Button x:Name="PetKindWing" Content="Крылыш" Padding="12,7" Tag="wing" Click="OnPetKind"/>
-                    </StackPanel>
-                    <TextBlock x:Name="PetKindHint" Margin="0,8,0,0" Opacity="0.6" FontSize="12.5" TextWrapping="Wrap"/>
+                <StackPanel>
+                    <TextBlock Text="Зверёк" Style="{StaticResource PageTitle}"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="На столе" Style="{StaticResource CardTitle}"/>
+                                <CheckBox x:Name="PetBox" Click="OnPetEnabled" Content="Показывать на столе"/>
+                                <CheckBox x:Name="PetRoam" Margin="0,10,0,0" Click="OnPetRoam" Content="Иногда гуляет по экрану"
+                                          ToolTip="Если выключено, зверёк остаётся там, где его оставили"/>
+                                <Border x:Name="PetPreviewHost" Margin="0,16,0,0" Height="156" Background="#FF0D0F13"
+                                        BorderBrush="#FF2A313A" BorderThickness="1" CornerRadius="12"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Облик" Style="{StaticResource CardTitle}"/>
+                                <UniformGrid Columns="3">
+                                    <Button x:Name="PetKindTooth" Content="Зубастик" Margin="0,0,6,0" Tag="tooth" Click="OnPetKind"/>
+                                    <Button x:Name="PetKindFang" Content="Клыкаш" Margin="3,0,3,0" Tag="fang" Click="OnPetKind"/>
+                                    <Button x:Name="PetKindWing" Content="Крылыш" Margin="6,0,0,0" Tag="wing" Click="OnPetKind"/>
+                                </UniformGrid>
+                                <TextBlock x:Name="PetKindHint" Margin="0,10,0,0" Opacity="0.62" FontSize="12.5" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </StackPanel>
             </ScrollViewer>
 
             <ScrollViewer x:Name="PageWorld" Visibility="Collapsed"
                           VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="WorldHost" MaxWidth="880" HorizontalAlignment="Stretch"/>
+                <StackPanel>
+                    <TextBlock Text="Онлайн" Style="{StaticResource PageTitle}"/>
+                    <StackPanel x:Name="WorldHost"/>
+                </StackPanel>
             </ScrollViewer>
             <ScrollViewer x:Name="PageSeat" Visibility="Collapsed"
                           VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="SeatHost" MaxWidth="980" HorizontalAlignment="Stretch"/>
+                <StackPanel>
+                    <TextBlock Text="Доступ" Style="{StaticResource PageTitle}"/>
+                    <StackPanel x:Name="SeatHost"/>
+                </StackPanel>
             </ScrollViewer>
-        </Grid>
+                    </Grid>
 
-        <Grid Grid.Row="1" Margin="0,14,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Center">
-                <TextBlock x:Name="FooterStatus" Opacity="0.75" FontSize="12.5" TextWrapping="Wrap"/>
-                <TextBlock x:Name="ConfigPathText" Opacity="0.4" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap"
-                           Text="{Binding ConfigPath, RelativeSource={RelativeSource AncestorType=Window}}"/>
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="RevealFileButton" Content="Показать файл" Margin="0,0,8,0" Click="OnReveal"/>
-                <Button Content="Сохранить" Style="{StaticResource PrimaryButton}" MinWidth="120" Click="OnSaveClick"/>
-            </StackPanel>
-        </Grid>
+                    <Grid x:Name="FooterBar" Grid.Row="1" Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="FooterStatus" Opacity="0.75" FontSize="12.5" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="ConfigPathText" Opacity="0.4" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap"
+                                       Text="{Binding ConfigPath, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="RevealFileButton" Content="Показать файл" Margin="0,0,8,0" Click="OnReveal"/>
+                            <Button x:Name="SaveButton" Content="Сохранить" Style="{StaticResource PrimaryButton}" MinWidth="120" Click="OnSaveClick"/>
+                        </StackPanel>
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>
