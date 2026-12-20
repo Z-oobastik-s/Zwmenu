@@ -49,6 +49,9 @@ public partial class App: Application
                 CodeCodec.SelfCheck();
                 CodeCheck.SelfCheck();
                 CodeHighlight.SelfCheck();
+                CodeEditOps.SelfCheck();
+                CodeOutline.SelfCheck();
+                CodeMultiCaret.SelfCheck();
                 SchematicInfo.SelfCheck();
                 FileKindIcons.SelfCheck();
                 ScreenCapture.SelfCheck();

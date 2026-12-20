@@ -23,7 +23,7 @@ using TextBox = System.Windows.Controls.TextBox;
 namespace Zwmenu.Overlay;
 
 /// <summary>Редактор конфигов, кода и схем. Несколько вкладок, поиск, замена и проверка.</summary>
-public sealed class CodeEditorWindow : Window
+public sealed partial class CodeEditorWindow : Window
 {
     static CodeEditorWindow? _open;
 
@@ -40,6 +40,7 @@ public sealed class CodeEditorWindow : Window
     readonly CheckBox _matchCase = TemplateTheme.Tick("Учитывать регистр");
     readonly CheckBox _whole = TemplateTheme.Tick("Слово целиком");
     readonly CheckBox _regex = TemplateTheme.Tick("Выражение");
+    readonly CheckBox _inSel = TemplateTheme.Tick("В выделении");
     readonly Border _findBar;
     readonly Border _manyBar;
     readonly Border _gotoBar;
@@ -50,6 +51,7 @@ public sealed class CodeEditorWindow : Window
     readonly HitPainter _hits = new();
     readonly IssuePainter _marks = new();
     readonly BracePainter _braces = new();
+    readonly CodeMultiCaret _multi = new();
     readonly DispatcherTimer _check = new() { Interval = TimeSpan.FromMilliseconds(320) };
     readonly DispatcherTimer _foldWait = new() { Interval = TimeSpan.FromMilliseconds(400) };
     readonly DispatcherTimer _watchWait = new() { Interval = TimeSpan.FromMilliseconds(280) };
@@ -67,6 +69,10 @@ public sealed class CodeEditorWindow : Window
     bool _wrap;
     int _findAt = -1;
     double _font = 14;
+    bool _zen;
+    bool _leftOpen = true;
+    bool _rightOpen = true;
+    bool _barOpen = true;
 
     public static void ShowFile(string path)
     {
@@ -131,6 +137,10 @@ public sealed class CodeEditorWindow : Window
         _edit.Options.EnableHyperlinks = false;
         _edit.Options.EnableEmailHyperlinks = false;
         _edit.Options.HighlightCurrentLine = true;
+        _edit.Options.EnableRectangularSelection = true;
+        _edit.Options.CutCopyWholeLine = true;
+        _edit.Options.AllowScrollBelowDocument = true;
+        _multi.Attach(_edit);
         _edit.TextArea.SelectionBrush = TemplateTheme.Brush(Color.FromRgb(0x1E, 0x3A, 0x36));
         _edit.TextArea.TextView.CurrentLineBackground = TemplateTheme.Brush(Color.FromRgb(0x16, 0x1A, 0x20));
         _edit.TextArea.TextView.CurrentLineBorder = new System.Windows.Media.Pen(TemplateTheme.Brush(Color.FromRgb(0x1C, 0x28, 0x2A)), 1);
@@ -164,9 +174,6 @@ public sealed class CodeEditorWindow : Window
         _plain.Visibility = Visibility.Collapsed;
         CompareWindow.HideBars(_plain);
 
-        _problems.MaxHeight = 132;
-        _problems.Visibility = Visibility.Collapsed;
-        _problems.Margin = new Thickness(0, 6, 0, 0);
         _problems.MouseLeftButtonUp += (_, _) => JumpProblem();
         CompareWindow.HideBars(_problems);
 
@@ -190,6 +197,7 @@ public sealed class CodeEditorWindow : Window
         _matchCase.Margin = new Thickness(8, 0, 8, 6);
         _whole.Margin = new Thickness(0, 0, 8, 6);
         _regex.Margin = new Thickness(0, 0, 8, 6);
+        _inSel.Margin = new Thickness(0, 0, 8, 6);
         _matchCase.Checked += (_, _) => RefreshHits();
         _matchCase.Unchecked += (_, _) => RefreshHits();
         _whole.Checked += (_, _) => RefreshHits();
@@ -204,37 +212,7 @@ public sealed class CodeEditorWindow : Window
         _manyBar.Visibility = Visibility.Collapsed;
         _gotoBar.Visibility = Visibility.Collapsed;
 
-        var root = new DockPanel { Margin = new Thickness(10) };
-        var top = BuildTop();
-        DockPanel.SetDock(top, Dock.Top);
-        DockPanel.SetDock(_findBar, Dock.Top);
-        DockPanel.SetDock(_manyBar, Dock.Top);
-        DockPanel.SetDock(_gotoBar, Dock.Top);
-        var tabsScroll = new ScrollViewer
-        {
-            Content = _tabs,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Margin = new Thickness(0, 8, 0, 6)
-        };
-        CompareWindow.HideBars(tabsScroll);
-        DockPanel.SetDock(tabsScroll, Dock.Top);
-        var bottom = BuildBottom();
-        DockPanel.SetDock(bottom, Dock.Bottom);
-        DockPanel.SetDock(_problems, Dock.Bottom);
-
-        var body = new Grid();
-        body.Children.Add(_edit);
-        body.Children.Add(_plain);
-        root.Children.Add(top);
-        root.Children.Add(_findBar);
-        root.Children.Add(_manyBar);
-        root.Children.Add(_gotoBar);
-        root.Children.Add(tabsScroll);
-        root.Children.Add(bottom);
-        root.Children.Add(_problems);
-        root.Children.Add(body);
-        Content = root;
+        Content = BuildShell();
 
         AllowDrop = true;
         Drop += OnDrop;
@@ -252,25 +230,6 @@ public sealed class CodeEditorWindow : Window
         _watchWait.Tick += (_, _) => { _watchWait.Stop(); ReloadFromDisk(); };
         LoadRecent();
         Loaded += (_, _) => CompareWindow.HideBars(_edit);
-    }
-
-    WrapPanel BuildTop()
-    {
-        var row = new WrapPanel();
-        row.Children.Add(TemplateTheme.Pill("Открыть", OpenDialog, hint: "Ctrl O"));
-        row.Children.Add(TemplateTheme.Pill("Новый", NewDoc));
-        row.Children.Add(TemplateTheme.Pill("Сохранить", () => Save(false), accent: true, hint: "Ctrl S"));
-        row.Children.Add(TemplateTheme.Pill("Сохранить как", () => Save(true), hint: "Ctrl Shift S"));
-        row.Children.Add(TemplateTheme.Pill("Найти", () => ShowFind(false), hint: "Ctrl F"));
-        row.Children.Add(TemplateTheme.Pill("Заменить", () => ShowFind(true), hint: "Ctrl H"));
-        row.Children.Add(TemplateTheme.Pill("Несколько замен", ToggleMany, hint: "Ctrl Shift F"));
-        row.Children.Add(TemplateTheme.Pill("Проверить", RunCheck));
-        row.Children.Add(TemplateTheme.Pill("Формат", FormatDoc));
-        row.Children.Add(TemplateTheme.Pill("Перенос строк", ToggleWrap));
-        row.Children.Add(TemplateTheme.Pill("К строке", ShowGoto, hint: "Ctrl G"));
-        row.Children.Add(TemplateTheme.Pill("Недавние", ShowRecent));
-        row.Children.Add(TemplateTheme.Pill("Открывать такие", OfferOpen, hint: "Показать окно Windows Открыть с помощью"));
-        return row;
     }
 
     Border BuildFindBar()
@@ -292,6 +251,8 @@ public sealed class CodeEditorWindow : Window
         row.Children.Add(_matchCase);
         row.Children.Add(_whole);
         row.Children.Add(_regex);
+        row.Children.Add(_inSel);
+        row.Children.Add(TemplateTheme.Pill("Все совпадения", ShowAllHits));
         row.Children.Add(TemplateTheme.Pill("Закрыть", HideFind));
         return new Border { Child = row };
     }
@@ -429,6 +390,8 @@ public sealed class CodeEditorWindow : Window
         RunCheck();
         RefreshStatus();
         Watch(doc);
+        _multi.Clear();
+        RefreshSide();
         Title = "Zwmenu: редактор" + (string.IsNullOrWhiteSpace(doc.Path) ? "" : "  " + Path.GetFileName(doc.Path));
         if (!plain)
             _edit.Focus();
@@ -452,6 +415,7 @@ public sealed class CodeEditorWindow : Window
         _foldWait.Stop();
         _foldWait.Start();
         RefreshHits();
+        RefreshOutline();
         if (_hint.IsOpen)
             ShowHints(false);
     }
@@ -504,6 +468,12 @@ public sealed class CodeEditorWindow : Window
         if (doc.Dirty && !AskSave(doc))
             return;
         int at = _docs.IndexOf(doc);
+        if (!string.IsNullOrWhiteSpace(doc.Path))
+        {
+            _closed.Insert(0, doc.Path);
+            while (_closed.Count > 16)
+                _closed.RemoveAt(_closed.Count - 1);
+        }
         _docs.Remove(doc);
         if (_docs.Count == 0)
         {
@@ -690,8 +660,15 @@ public sealed class CodeEditorWindow : Window
         RefreshStatus();
     }
 
-    List<CodeHit> Hits() =>
-        CodeCheck.FindHits(_edit.Text, _find.Text, _matchCase.IsChecked == true, _whole.IsChecked == true, _regex.IsChecked == true);
+    List<CodeHit> Hits()
+    {
+        var all = CodeCheck.FindHits(_edit.Text, _find.Text, _matchCase.IsChecked == true, _whole.IsChecked == true, _regex.IsChecked == true);
+        if (_inSel.IsChecked != true || _edit.SelectionLength == 0)
+            return all;
+        int a = _edit.SelectionStart;
+        int b = a + _edit.SelectionLength;
+        return all.Where(h => h.At >= a && h.At + h.Len <= b).ToList();
+    }
 
     void FindStep(int dir)
     {
@@ -824,8 +801,9 @@ public sealed class CodeEditorWindow : Window
             _problems.Items.Add("Строка " + issue.Line + ": " + issue.Message);
         }
         _problems.Tag = issues;
-        _problems.Visibility = issues.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _problems.Visibility = Visibility.Visible;
         _edit.TextArea.TextView.Redraw();
+        RefreshSide();
         RefreshStatus();
     }
 
@@ -889,7 +867,7 @@ public sealed class CodeEditorWindow : Window
 
     void OnTextEntering(object sender, TextCompositionEventArgs e)
     {
-        if (_doc == null || _doc.Schematic || e.Text.Length != 1)
+        if (_doc == null || _doc.Schematic || e.Text.Length != 1 || _multi.Active)
             return;
         char c = e.Text[0];
         if (c is ')' or ']' or '}' or '"' or '\'')
@@ -905,7 +883,7 @@ public sealed class CodeEditorWindow : Window
 
     void OnTextEntered(object sender, TextCompositionEventArgs e)
     {
-        if (_doc == null || _doc.Schematic || e.Text.Length == 0)
+        if (_doc == null || _doc.Schematic || e.Text.Length == 0 || _multi.Active)
             return;
         char c = e.Text[0];
         char close = c switch
@@ -964,7 +942,21 @@ public sealed class CodeEditorWindow : Window
         else if (e.Key == Key.F && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { ToggleMany(); e.Handled = true; }
         else if (e.Key == Key.G && Keyboard.Modifiers == ModifierKeys.Control) { ShowGoto(); e.Handled = true; }
         else if (e.Key == Key.W && Keyboard.Modifiers == ModifierKeys.Control && _doc != null) { CloseDoc(_doc); e.Handled = true; }
-        else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control) { DuplicateLine(); e.Handled = true; }
+        else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control) { _hint.IsOpen = false; _multi.AddNextOccurrence(); RefreshStatus(); e.Handled = true; }
+        else if (e.Key == Key.D && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { DuplicateLine(); e.Handled = true; }
+        else if (e.Key == Key.L && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { _multi.SelectAllOccurrences(); RefreshStatus(); e.Handled = true; }
+        else if (e.Key == Key.P && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { ShowPalette(); e.Handled = true; }
+        else if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.Control) { ToggleLeft(); e.Handled = true; }
+        else if (e.Key == Key.J && Keyboard.Modifiers == ModifierKeys.Control) { ToggleRight(); e.Handled = true; }
+        else if (e.Key == Key.F11) { ToggleZen(); e.Handled = true; }
+        else if (e.Key == Key.F1) { ShowHelp(); e.Handled = true; }
+        else if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.Control) { ToggleBookmark(); e.Handled = true; }
+        else if (e.Key == Key.F2) { JumpBookmark(Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1); e.Handled = true; }
+        else if (e.Key == Key.Up && Keyboard.Modifiers == ModifierKeys.Alt) { MoveLine(-1); e.Handled = true; }
+        else if (e.Key == Key.Down && Keyboard.Modifiers == ModifierKeys.Alt) { MoveLine(1); e.Handled = true; }
+        else if (e.Key == Key.Up && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt)) { _multi.AddVertical(-1); RefreshStatus(); e.Handled = true; }
+        else if (e.Key == Key.Down && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt)) { _multi.AddVertical(1); RefreshStatus(); e.Handled = true; }
+        else if (e.Key == Key.OemCloseBrackets && Keyboard.Modifiers == ModifierKeys.Control) { JumpBracket(); e.Handled = true; }
         else if (e.Key == Key.OemQuestion && Keyboard.Modifiers == ModifierKeys.Control) { ToggleComment(); e.Handled = true; }
         else if (e.Key == Key.Oem2 && Keyboard.Modifiers == ModifierKeys.Control) { ToggleComment(); e.Handled = true; }
         else if (e.Key == Key.F3) { FindStep(Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1); e.Handled = true; }
@@ -975,6 +967,10 @@ public sealed class CodeEditorWindow : Window
             else if (_findBar.Visibility == Visibility.Visible) { HideFind(); e.Handled = true; }
             else if (_gotoBar.Visibility == Visibility.Visible) { _gotoBar.Visibility = Visibility.Collapsed; e.Handled = true; }
             else if (_manyBar.Visibility == Visibility.Visible) { _manyBar.Visibility = Visibility.Collapsed; e.Handled = true; }
+            else if (_palette.Visibility == Visibility.Visible) { _palette.Visibility = Visibility.Collapsed; e.Handled = true; }
+            else if (_help.Visibility == Visibility.Visible) { _help.Visibility = Visibility.Collapsed; e.Handled = true; }
+            else if (_multi.Active) { _multi.Clear(); RefreshStatus(); e.Handled = true; }
+            else if (_zen) { ToggleZen(); e.Handled = true; }
         }
         else if (e.Key == Key.Enter && _find.IsKeyboardFocusWithin)
         {
@@ -1124,7 +1120,7 @@ public sealed class CodeEditorWindow : Window
         }
         int line = _edit.TextArea.Caret.Line;
         int col = _edit.TextArea.Caret.Column;
-        int errors = _problems.Items.Count;
+        int errors = _problems.Tag is IReadOnlyList<CodeIssue> issueList ? issueList.Count : 0;
         string dirty = _doc.Dirty ? "  не сохранено" : "";
         string hits = "";
         if (_findBar.Visibility == Visibility.Visible && _find.Text.Length > 0)
@@ -1138,7 +1134,8 @@ public sealed class CodeEditorWindow : Window
             + "  " + _doc.EncodingName
             + hits
             + (errors == 0 ? "  ошибок нет" : "  ошибок: " + errors)
-            + dirty;
+            + dirty
+            + (_multi.Active ? "  курсоров: " + (_multi.ExtraCount + 1) : "");
     }
 
     void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
