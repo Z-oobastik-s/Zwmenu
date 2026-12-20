@@ -13,7 +13,7 @@
     <ApplicationIcon>Assets\zwmenu.ico</ApplicationIcon>
     <RootNamespace>Zwmenu</RootNamespace>
     <AssemblyName>Zwmenu</AssemblyName>
-    <Version>1.4.39</Version>
+    <Version>1.4.40</Version>
     <Product>Zwmenu</Product>
     <Description>Desktop radial action menu for Windows</Description>
   </PropertyGroup>
@@ -73,6 +73,7 @@
   </Target>
 
   <ItemGroup>
+    <PackageReference Include="AvalonEdit" Version="6.3.0.90" />
     <PackageReference Include="LibVLCSharp.WPF" Version="3.6.8" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.23.2" />
     <PackageReference Include="NAudio" Version="2.2.1" />
@@ -81,6 +82,7 @@
     <PackageReference Include="Svg.Skia" Version="1.0.0.18" />
     <PackageReference Include="SoundTouch.Net" Version="2.3.2" />
     <PackageReference Include="System.Drawing.Common" Version="8.0.10" />
+    <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
     <PackageReference Include="TesseractOCR" Version="5.5.2" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.21" />

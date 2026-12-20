@@ -45,6 +45,11 @@ public partial class App: Application
                 PhotoOpen.SelfCheck();
                 VideoOpen.SelfCheck();
                 MusicOpen.SelfCheck();
+                CodeOpen.SelfCheck();
+                CodeCodec.SelfCheck();
+                CodeCheck.SelfCheck();
+                CodeHighlight.SelfCheck();
+                SchematicInfo.SelfCheck();
                 FileKindIcons.SelfCheck();
                 ScreenCapture.SelfCheck();
                 ShelfArrange.SelfCheck();
@@ -108,6 +113,8 @@ public partial class App: Application
         if (VideoOpen.TakeRequest(e.Args))
             return;
         if (MusicOpen.TakeRequest(e.Args))
+            return;
+        if (CodeOpen.TakeRequest(e.Args))
             return;
         if (e.Args.Any(a => string.Equals(a, "--looksheet", StringComparison.OrdinalIgnoreCase)))
         {
@@ -231,16 +238,19 @@ public partial class App: Application
         bool openMedia = e.Args.Any(a =>
             string.Equals(a, "--photo", StringComparison.OrdinalIgnoreCase)
             || string.Equals(a, "--video", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(a, "--music", StringComparison.OrdinalIgnoreCase));
+            || string.Equals(a, "--music", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(a, "--edit", StringComparison.OrdinalIgnoreCase));
         if (openMedia)
         {
             PrintPeer.StartServer();
             PhotoOpen.StartServer();
             VideoOpen.StartServer();
             MusicOpen.StartServer();
+            CodeOpen.StartServer();
             PhotoOpen.OpenFromArgs(e.Args);
             VideoOpen.OpenFromArgs(e.Args);
             MusicOpen.OpenFromArgs(e.Args);
+            CodeOpen.OpenFromArgs(e.Args);
         }
 
         if (e.Args.Any(a => string.Equals(a, "--updated", StringComparison.OrdinalIgnoreCase)))
@@ -286,6 +296,7 @@ public partial class App: Application
                     PhotoOpen.StartServer();
                     VideoOpen.StartServer();
                     MusicOpen.StartServer();
+                    CodeOpen.StartServer();
                 }
 
                 EdgeShareService.Shared.Start();
@@ -441,6 +452,7 @@ public partial class App: Application
         PhotoOpen.StopServer();
         VideoOpen.StopServer();
         MusicOpen.StopServer();
+        CodeOpen.StopServer();
         AppUpdate.Stop();
         EdgeShareService.Shared.Dispose();
         _workoutReminder?.Dispose();

@@ -2090,6 +2090,8 @@ public sealed class ShelfWindow : Window
         {
             if (tile.Ghost)
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", tile.Launch) { UseShellExecute = true })?.Dispose();
+            else if (CodeFiles.CanOpen(tile.Launch))
+                CodeEditorWindow.ShowFile(tile.Launch);
             else
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(tile.Launch) { UseShellExecute = true })?.Dispose();
         }
