@@ -144,6 +144,10 @@ public sealed partial class CodeEditorWindow : Window
         _edit.TextArea.SelectionBrush = TemplateTheme.Brush(Color.FromRgb(0x1E, 0x3A, 0x36));
         _edit.TextArea.TextView.CurrentLineBackground = TemplateTheme.Brush(Color.FromRgb(0x16, 0x1A, 0x20));
         _edit.TextArea.TextView.CurrentLineBorder = new System.Windows.Media.Pen(TemplateTheme.Brush(Color.FromRgb(0x1C, 0x28, 0x2A)), 1);
+        _edit.TextArea.Caret.CaretBrush = TemplateTheme.Brush(Color.FromRgb(0xF4, 0xF7, 0xFA));
+        _edit.TextArea.TextView.Cursor = EditorCursors.IBeam;
+        _edit.TextArea.Cursor = EditorCursors.IBeam;
+        _edit.Cursor = EditorCursors.IBeam;
         _edit.TextArea.TextView.BackgroundRenderers.Add(_hits);
         _edit.TextArea.TextView.BackgroundRenderers.Add(_marks);
         _edit.TextArea.TextView.BackgroundRenderers.Add(_braces);
@@ -151,8 +155,11 @@ public sealed partial class CodeEditorWindow : Window
         {
             RefreshStatus();
             _braces.Update(_edit);
-            _edit.TextArea.TextView.Redraw();
+            _edit.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
         };
+        _edit.TextArea.TextView.MouseMove += (_, _) => EditorCursors.KeepMouse(EditorCursors.IBeam);
+        _edit.TextArea.GotKeyboardFocus += (_, _) => KeepCaret();
+        Activated += (_, _) => KeepCaret();
         _edit.TextChanged += (_, _) => OnEdited();
         _edit.TextArea.TextEntering += OnTextEntering;
         _edit.TextArea.TextEntered += OnTextEntered;
@@ -312,12 +319,12 @@ public sealed partial class CodeEditorWindow : Window
         }
         if (!File.Exists(path))
         {
-            MessageBox.Show(this, "Файл не найден.", "Редактор");
+            CodeAskWindow.Note(this, "Редактор", "Файл не найден.");
             return;
         }
         if (!CodeFiles.CanEdit(path))
         {
-            MessageBox.Show(this, "Этот файл не похож на текст, схема тоже не распознана.", "Редактор");
+            CodeAskWindow.Note(this, "Редактор", "Этот файл не похож на текст, схема тоже не распознана.");
             return;
         }
 
@@ -342,7 +349,7 @@ public sealed partial class CodeEditorWindow : Window
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не открылось: " + CodeSay.File(ex), "Редактор");
+                CodeAskWindow.Note(this, "Редактор", "Не открылось: " + CodeSay.File(ex));
                 return;
             }
         }
@@ -486,7 +493,10 @@ public sealed partial class CodeEditorWindow : Window
 
     bool AskSave(Doc doc)
     {
-        var answer = MessageBox.Show(this, "Сохранить изменения?", "Редактор", MessageBoxButton.YesNoCancel);
+        string name = string.IsNullOrWhiteSpace(doc.Path) ? "Новый файл" : Path.GetFileName(doc.Path);
+        var answer = CodeAskWindow.AskSave(this, name);
+        KeepCaret();
+        _edit.Focus();
         if (answer == MessageBoxResult.Cancel)
             return false;
         if (answer == MessageBoxResult.Yes)
@@ -532,13 +542,77 @@ public sealed partial class CodeEditorWindow : Window
             PaintTabs();
             RefreshStatus();
             Watch(_doc);
+            KeepCaret();
+            _edit.Focus();
             return true;
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Не сохранилось: " + CodeSay.File(ex), "Редактор");
+            CodeAskWindow.Note(this, "Редактор", "Не сохранилось: " + CodeSay.File(ex));
+            KeepCaret();
             return false;
         }
+    }
+
+    void SaveAll()
+    {
+        StoreCurrent();
+        var dirty = _docs.Where(d => d.Dirty && !d.Schematic).ToList();
+        if (dirty.Count == 0)
+        {
+            _status.Text = "Несохранённых правок нет.";
+            return;
+        }
+        foreach (var doc in dirty)
+        {
+            ShowDoc(doc);
+            if (!Save(false))
+                return;
+        }
+        _status.Text = "Сохранено файлов: " + dirty.Count;
+        KeepCaret();
+    }
+
+    void ReloadNow()
+    {
+        if (_doc == null || string.IsNullOrWhiteSpace(_doc.Path) || _doc.Schematic)
+            return;
+        if (_doc.Dirty)
+        {
+            var answer = CodeAskWindow.AskSave(this, Path.GetFileName(_doc.Path));
+            if (answer == MessageBoxResult.Cancel)
+                return;
+            if (answer == MessageBoxResult.Yes && !Save(false))
+                return;
+            if (answer == MessageBoxResult.No)
+                _doc.Dirty = false;
+        }
+        _doc.Stamp = "";
+        ReloadFromDisk();
+        KeepCaret();
+        _edit.Focus();
+    }
+
+    void SetEncoding(string name)
+    {
+        if (_doc == null || _doc.Schematic)
+            return;
+        _doc.EncodingName = name;
+        _doc.Dirty = true;
+        PaintTabs();
+        RefreshStatus();
+        _status.Text = "При сохранении будет " + name + ".";
+    }
+
+    void SetNewLine(string nl)
+    {
+        if (_doc == null || _doc.Schematic)
+            return;
+        _doc.NewLine = nl;
+        _doc.Dirty = true;
+        PaintTabs();
+        RefreshStatus();
+        _status.Text = nl == "\n" ? "При сохранении будут переводы строк LF." : "При сохранении будут переводы строк CRLF.";
     }
 
     void OpenDialog()
@@ -585,6 +659,8 @@ public sealed partial class CodeEditorWindow : Window
         _hits.Clear();
         _edit.TextArea.TextView.Redraw();
         RefreshStatus();
+        KeepCaret();
+        _edit.Focus();
     }
 
     void ToggleMany()
@@ -777,7 +853,7 @@ public sealed partial class CodeEditorWindow : Window
         }
         if (pairs.Count == 0)
         {
-            MessageBox.Show(this, "Нужна хотя бы одна строка вида было => стало.", "Редактор");
+            CodeAskWindow.Note(this, "Редактор", "Нужна хотя бы одна строка вида было => стало.");
             return;
         }
         string next = CodeCheck.ReplaceMany(_edit.Text, pairs, _matchCase.IsChecked == true, out int hits);
@@ -903,7 +979,7 @@ public sealed partial class CodeEditorWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Сначала исправьте ошибки.\n" + CodeSay.From(ex), "Редактор");
+            CodeAskWindow.Note(this, "Редактор", "Сначала исправьте ошибки. " + CodeSay.From(ex));
         }
     }
 
@@ -990,6 +1066,7 @@ public sealed partial class CodeEditorWindow : Window
     {
         if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control) { Save(false); e.Handled = true; }
         else if (e.Key == Key.S && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { Save(true); e.Handled = true; }
+        else if (e.Key == Key.S && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt)) { SaveAll(); e.Handled = true; }
         else if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control) { OpenDialog(); e.Handled = true; }
         else if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control) { NewDoc(); e.Handled = true; }
         else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { ShowFind(false); e.Handled = true; }
@@ -1016,6 +1093,7 @@ public sealed partial class CodeEditorWindow : Window
         else if (e.Key == Key.Oem2 && Keyboard.Modifiers == ModifierKeys.Control) { ToggleComment(); e.Handled = true; }
         else if (e.Key == Key.F3) { FindStep(Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1); e.Handled = true; }
         else if (e.Key == Key.F8) { JumpIssue(Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1); e.Handled = true; }
+        else if (e.Key == Key.F5) { ReloadNow(); e.Handled = true; }
         else if (e.Key == Key.Enter && _goto.IsKeyboardFocusWithin) { JumpGoto(); e.Handled = true; }
         else if (e.Key == Key.Escape)
         {
@@ -1192,6 +1270,19 @@ public sealed partial class CodeEditorWindow : Window
             + (errors == 0 ? "  ошибок нет" : "  ошибок: " + errors)
             + dirty
             + (_multi.Active ? "  курсоров: " + (_multi.ExtraCount + 1) : "");
+    }
+
+    void KeepCaret()
+    {
+        if (_doc == null || _doc.Schematic || _doc.PlainOnly)
+            return;
+        if (!_edit.IsVisible)
+            return;
+        _edit.TextArea.Caret.CaretBrush = TemplateTheme.Brush(Color.FromRgb(0xF4, 0xF7, 0xFA));
+        if (_edit.TextArea.IsKeyboardFocusWithin)
+            _edit.TextArea.Caret.Show();
+        if (_edit.TextArea.TextView.IsMouseOver)
+            EditorCursors.KeepMouse(EditorCursors.IBeam);
     }
 
     void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)

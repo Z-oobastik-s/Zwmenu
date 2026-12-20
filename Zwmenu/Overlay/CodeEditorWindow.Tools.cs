@@ -529,6 +529,12 @@ public sealed partial class CodeEditorWindow
         Add("Новый файл", "Ctrl N", NewDoc);
         Add("Сохранить", "Ctrl S", () => Save(false));
         Add("Сохранить как", "Ctrl Shift S", () => Save(true));
+        Add("Сохранить все", "Ctrl Alt S", SaveAll);
+        Add("Перечитать с диска", "F5", ReloadNow);
+        Add("Сохранять в UTF 8", "", () => SetEncoding("UTF 8"));
+        Add("Сохранять в Windows 1251", "", () => SetEncoding("Windows 1251"));
+        Add("Переводы строк LF", "", () => SetNewLine("\n"));
+        Add("Переводы строк CRLF", "", () => SetNewLine("\r\n"));
         Add("К строке", "Ctrl G", ShowGoto);
         Add("Найти", "Ctrl F", () => ShowFind(false));
         Add("Заменить", "Ctrl H", () => ShowFind(true));
@@ -680,7 +686,7 @@ public sealed partial class CodeEditorWindow
                 "Ctrl Alt вверх или вниз: курсор на соседней строке.",
                 "Alt и протяжка: прямоугольное выделение столбца.",
                 "Ctrl B и Ctrl J: левая и правая панели.",
-                "Ctrl Shift P: все команды. F8: следующая ошибка. F11: дзен. Escape снимает лишние курсоры."
+                "Ctrl Shift P: все команды. F8: следующая ошибка. F5: перечитать файл. F11: дзен. Escape снимает лишние курсоры."
             })
         };
         _help.Child = new Border
