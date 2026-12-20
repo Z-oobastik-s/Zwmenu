@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -31,6 +32,7 @@ public sealed partial class CodeEditorWindow
     readonly StackPanel _rightBody = new();
     readonly HashSet<int> _marksOn = new();
     readonly List<(string Title, string Keys, Action Run)> _commands = new();
+    const double RightPane = 340;
     string _leftMode = "files";
     string _rightMode = "problems";
     readonly List<string> _closed = new();
@@ -58,7 +60,7 @@ public sealed partial class CodeEditorWindow
         _left.BorderThickness = new Thickness(0, 0, 1, 0);
         _left.Child = BuildLeft();
 
-        _right.Width = 260;
+        _right.Width = RightPane;
         _right.Background = TemplateTheme.Brush(TemplateTheme.BgPanel);
         _right.BorderBrush = TemplateTheme.Brush(TemplateTheme.Border);
         _right.BorderThickness = new Thickness(1, 0, 0, 0);
@@ -232,7 +234,7 @@ public sealed partial class CodeEditorWindow
         else
         {
             _rightOpen = true;
-            Slide(_right, 260);
+            Slide(_right, RightPane);
             ShowRight(mode);
         }
     }
@@ -246,7 +248,7 @@ public sealed partial class CodeEditorWindow
     void ToggleRight()
     {
         _rightOpen = !_rightOpen;
-        Slide(_right, _rightOpen ? 260 : 0);
+        Slide(_right, _rightOpen ? RightPane : 0);
     }
 
     void ToggleBars()
@@ -265,6 +267,17 @@ public sealed partial class CodeEditorWindow
         _status.Text = _zen ? "Дзен. Escape или F11 возвращает панели." : _status.Text;
         if (!_zen)
             RefreshStatus();
+    }
+
+    static void WrapProblems(ListBox list)
+    {
+        var text = new FrameworkElementFactory(typeof(TextBlock));
+        text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding());
+        text.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+        text.SetValue(TextBlock.MarginProperty, new Thickness(2, 3, 2, 3));
+        list.ItemTemplate = new DataTemplate { VisualTree = text };
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Hidden);
+        ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Hidden);
     }
 
     static void Slide(Border panel, double width)
@@ -443,12 +456,12 @@ public sealed partial class CodeEditorWindow
             }
             _hitsList.Tag = hits;
             _rightOpen = true;
-            Slide(_right, 260);
+            Slide(_right, RightPane);
             ShowRight("hits");
         }
         catch (Exception ex)
         {
-            _status.Text = "Выражение: " + ex.Message;
+            _status.Text = "Выражение: " + CodeSay.From(ex);
         }
     }
 
@@ -522,6 +535,8 @@ public sealed partial class CodeEditorWindow
         Add("Несколько замен", "Ctrl Shift F", ToggleMany);
         Add("Формат документа", "", FormatDoc);
         Add("Проверить", "", RunCheck);
+        Add("Следующая ошибка", "F8", () => JumpIssue(1));
+        Add("Предыдущая ошибка", "Shift F8", () => JumpIssue(-1));
         Add("Перенос строк", "", ToggleWrap);
         Add("Следующее вхождение", "Ctrl D", () => _multi.AddNextOccurrence());
         Add("Все вхождения слова", "Ctrl Shift L", () => _multi.SelectAllOccurrences());
@@ -665,7 +680,7 @@ public sealed partial class CodeEditorWindow
                 "Ctrl Alt вверх или вниз: курсор на соседней строке.",
                 "Alt и протяжка: прямоугольное выделение столбца.",
                 "Ctrl B и Ctrl J: левая и правая панели.",
-                "Ctrl Shift P: все команды. F11: дзен. Escape снимает лишние курсоры."
+                "Ctrl Shift P: все команды. F8: следующая ошибка. F11: дзен. Escape снимает лишние курсоры."
             })
         };
         _help.Child = new Border
@@ -692,7 +707,7 @@ public sealed partial class CodeEditorWindow
         if (!CanEditText())
             return;
         try { _edit.Document.Text = op(_edit.Text); }
-        catch (Exception ex) { _status.Text = ex.Message; }
+        catch (Exception ex) { _status.Text = CodeSay.From(ex); }
     }
 
     void TransformSel(Func<string, string> op)
@@ -706,7 +721,7 @@ public sealed partial class CodeEditorWindow
             else
                 _edit.Document.Text = op(_edit.Text);
         }
-        catch (Exception ex) { _status.Text = ex.Message; }
+        catch (Exception ex) { _status.Text = CodeSay.From(ex); }
     }
 
     string Safe64(string text)

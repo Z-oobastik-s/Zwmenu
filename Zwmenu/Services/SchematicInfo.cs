@@ -30,7 +30,7 @@ public static class SchematicInfo
         }
         catch (Exception ex)
         {
-            return "Не удалось прочитать схему.\n" + ex.Message;
+            return "Не удалось прочитать схему.\n" + CodeSay.From(ex);
         }
     }
 

@@ -163,7 +163,7 @@ public static class TextFileService
             // JsonException.LineNumber / BytePositionInLine — 0-based.
             int line = (int)(ex.LineNumber ?? 0) + 1;
             int col = (int)(ex.BytePositionInLine ?? 0) + 1;
-            string tip = ExplainJson(ex.Message);
+            string tip = CodeSay.Json(ex.Message);
             string snip = Snippet(text, line, col);
             return new(false, $"{name}: JSON битый\nстрока {line}, позиция {col}\n{tip}{snip}");
         }
@@ -199,13 +199,13 @@ public static class TextFileService
             if (better != null)
                 return new(false, $"{name}: YAML битый\n{better}");
 
-            string tip = ExplainYaml(ex.Message);
+            string tip = CodeSay.Yaml(ex.Message);
             string snip = Snippet(text, line, col);
             return new(false, $"{name}: YAML битый\nстрока {line}, позиция {col}\n{tip}{snip}");
         }
         catch (Exception ex)
         {
-            string tip = ExplainYaml(ex.Message);
+            string tip = CodeSay.From(ex);
             return new(false, $"{name}: YAML битый\n{tip}");
         }
     }
@@ -314,7 +314,7 @@ public static class TextFileService
                            Snippet(text, i + 1, 1);
                 }
                 // Первая содержательная строка после ложного указателя
-                return $"строка {i + 1}\n{ExplainYaml(msg)}" + Snippet(text, i + 1, 1);
+                return $"строка {i + 1}\n{CodeSay.Yaml(msg)}" + Snippet(text, i + 1, 1);
             }
         }
 
@@ -339,7 +339,7 @@ public static class TextFileService
         {
             int line = Math.Max(1, ex.LineNumber);
             int col = Math.Max(1, ex.LinePosition);
-            string tip = ExplainXml(ex.Message);
+            string tip = CodeSay.Xml(ex.Message);
             string snip = Snippet(text, line, col);
             return new(false, $"{name}: XML битый\nстрока {line}, позиция {col}\n{tip}{snip}");
         }

@@ -175,6 +175,7 @@ public sealed partial class CodeEditorWindow : Window
         CompareWindow.HideBars(_plain);
 
         _problems.MouseLeftButtonUp += (_, _) => JumpProblem();
+        WrapProblems(_problems);
         CompareWindow.HideBars(_problems);
 
         _hintList.MaxHeight = 188;
@@ -341,7 +342,7 @@ public sealed partial class CodeEditorWindow : Window
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не открылось: " + ex.Message, "Редактор");
+                MessageBox.Show(this, "Не открылось: " + CodeSay.File(ex), "Редактор");
                 return;
             }
         }
@@ -535,7 +536,7 @@ public sealed partial class CodeEditorWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Не сохранилось: " + ex.Message, "Редактор");
+            MessageBox.Show(this, "Не сохранилось: " + CodeSay.File(ex), "Редактор");
             return false;
         }
     }
@@ -653,7 +654,7 @@ public sealed partial class CodeEditorWindow : Window
         }
         catch (Exception ex)
         {
-            _status.Text = "Выражение: " + ex.Message;
+            _status.Text = "Выражение: " + CodeSay.From(ex);
             _status.Foreground = TemplateTheme.Brush(TemplateTheme.Danger);
         }
         _edit.TextArea.TextView.Redraw();
@@ -676,7 +677,7 @@ public sealed partial class CodeEditorWindow : Window
         try { hits = Hits(); }
         catch (Exception ex)
         {
-            _status.Text = "Выражение: " + ex.Message;
+            _status.Text = "Выражение: " + CodeSay.From(ex);
             return;
         }
         if (hits.Count == 0)
@@ -731,7 +732,7 @@ public sealed partial class CodeEditorWindow : Window
             }
             catch (Exception ex)
             {
-                _status.Text = "Выражение: " + ex.Message;
+                _status.Text = "Выражение: " + CodeSay.From(ex);
                 return;
             }
         }
@@ -755,7 +756,7 @@ public sealed partial class CodeEditorWindow : Window
         }
         catch (Exception ex)
         {
-            _status.Text = "Выражение: " + ex.Message;
+            _status.Text = "Выражение: " + CodeSay.From(ex);
         }
     }
 
@@ -798,7 +799,7 @@ public sealed partial class CodeEditorWindow : Window
         foreach (var issue in issues)
         {
             _marks.Add(issue);
-            _problems.Items.Add("Строка " + issue.Line + ": " + issue.Message);
+            _problems.Items.Add("Строка " + issue.Line + ", столбец " + issue.Column + ": " + issue.Message);
         }
         _problems.Tag = issues;
         _problems.Visibility = Visibility.Visible;
@@ -819,6 +820,60 @@ public sealed partial class CodeEditorWindow : Window
         _edit.CaretOffset = offset;
         _edit.ScrollTo(issue.Line, issue.Column);
         _edit.Focus();
+    }
+
+    void JumpIssue(int dir)
+    {
+        if (_problems.Tag is not IReadOnlyList<CodeIssue> issues || issues.Count == 0)
+        {
+            _status.Text = "Ошибок нет.";
+            return;
+        }
+        int line = _edit.TextArea.Caret.Line;
+        int col = _edit.TextArea.Caret.Column;
+        CodeIssue pick = issues[0];
+        bool found = false;
+        if (dir > 0)
+        {
+            foreach (var issue in issues)
+            {
+                if (issue.Line > line || (issue.Line == line && issue.Column > col))
+                {
+                    pick = issue;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                pick = issues[0];
+        }
+        else
+        {
+            pick = issues[^1];
+            for (int i = issues.Count - 1; i >= 0; i--)
+            {
+                var issue = issues[i];
+                if (issue.Line < line || (issue.Line == line && issue.Column < col))
+                {
+                    pick = issue;
+                    break;
+                }
+            }
+        }
+        int index = 0;
+        for (int i = 0; i < issues.Count; i++)
+        {
+            if (issues[i].Line == pick.Line && issues[i].Column == pick.Column && issues[i].Message == pick.Message)
+            {
+                index = i;
+                break;
+            }
+        }
+        _problems.SelectedIndex = index;
+        JumpProblem();
+        _rightOpen = true;
+        Slide(_right, RightPane);
+        ShowRight("problems");
     }
 
     void FormatDoc()
@@ -848,7 +903,7 @@ public sealed partial class CodeEditorWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Сначала исправьте ошибки.\n" + ex.Message, "Редактор");
+            MessageBox.Show(this, "Сначала исправьте ошибки.\n" + CodeSay.From(ex), "Редактор");
         }
     }
 
@@ -960,6 +1015,7 @@ public sealed partial class CodeEditorWindow : Window
         else if (e.Key == Key.OemQuestion && Keyboard.Modifiers == ModifierKeys.Control) { ToggleComment(); e.Handled = true; }
         else if (e.Key == Key.Oem2 && Keyboard.Modifiers == ModifierKeys.Control) { ToggleComment(); e.Handled = true; }
         else if (e.Key == Key.F3) { FindStep(Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1); e.Handled = true; }
+        else if (e.Key == Key.F8) { JumpIssue(Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1); e.Handled = true; }
         else if (e.Key == Key.Enter && _goto.IsKeyboardFocusWithin) { JumpGoto(); e.Handled = true; }
         else if (e.Key == Key.Escape)
         {

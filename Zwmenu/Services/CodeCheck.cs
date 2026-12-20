@@ -173,7 +173,7 @@ public static class CodeCheck
         {
             int line = (int)(ex.LineNumber ?? 0) + 1;
             int col = (int)(ex.BytePositionInLine ?? 0) + 1;
-            issues.Add(new CodeIssue(line, col, 1, "JSON: " + Clean(ex.Message), true));
+            issues.Add(new CodeIssue(line, col, 1, "JSON: " + CodeSay.Json(ex.Message), true));
         }
     }
 
@@ -181,6 +181,7 @@ public static class CodeCheck
     {
         if (string.IsNullOrWhiteSpace(text))
             return;
+        ScanYamlObvious(text, issues);
         try
         {
             var yaml = new YamlStream();
@@ -188,11 +189,18 @@ public static class CodeCheck
         }
         catch (YamlException ex)
         {
-            issues.Add(new CodeIssue(Math.Max(1, (int)ex.Start.Line), Math.Max(1, (int)ex.Start.Column), 1, "YAML: " + Clean(ex.Message), true));
+            int line = Math.Max(1, (int)ex.Start.Line);
+            int col = Math.Max(1, (int)ex.Start.Column);
+            string say = CodeSay.Yaml(ex.Message);
+            bool sameLine = issues.Any(i => i.Error && i.Line == line);
+            bool sameTab = say.Contains("таб", StringComparison.Ordinal) && issues.Any(i => i.Message.Contains("таб", StringComparison.Ordinal));
+            if (!sameLine && !sameTab)
+                issues.Add(new CodeIssue(line, col, 1, "YAML: " + say, true));
         }
         catch (Exception ex)
         {
-            issues.Add(new CodeIssue(1, 1, 1, "YAML: " + Clean(ex.Message), true));
+            if (!issues.Any(i => i.Error))
+                issues.Add(new CodeIssue(1, 1, 1, "YAML: " + CodeSay.From(ex), true));
         }
     }
 
@@ -206,7 +214,7 @@ public static class CodeCheck
         }
         catch (XmlException ex)
         {
-            issues.Add(new CodeIssue(Math.Max(1, ex.LineNumber), Math.Max(1, ex.LinePosition), 1, "XML: " + Clean(ex.Message), true));
+            issues.Add(new CodeIssue(Math.Max(1, ex.LineNumber), Math.Max(1, ex.LinePosition), 1, "XML: " + CodeSay.Xml(ex.Message), true));
         }
     }
 
@@ -383,14 +391,71 @@ public static class CodeCheck
         return text[j] is '\n' or ':' or '-' or '[' or ',' or '{' or '?';
     }
 
+    static void ScanYamlObvious(string text, List<CodeIssue> issues)
+    {
+        string[] lines = Split(text);
+        bool inBlock = false;
+        int blockIndent = -1;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string raw = lines[i];
+            string trim = raw.Trim();
+            int indent = 0;
+            while (indent < raw.Length && raw[indent] == ' ')
+                indent++;
+
+            if (inBlock)
+            {
+                if (trim.Length == 0 || trim.StartsWith('#'))
+                    continue;
+                if (indent > blockIndent)
+                    continue;
+                inBlock = false;
+            }
+
+            if (trim.Length == 0 || trim.StartsWith('#'))
+                continue;
+
+            if (indent < raw.Length && raw[indent] == '\t')
+            {
+                issues.Add(new CodeIssue(i + 1, indent + 1, 1, "В отступе таб. В YAML отступ только пробелами.", true));
+                continue;
+            }
+
+            if (StartsYamlBlock(trim))
+            {
+                inBlock = true;
+                blockIndent = indent;
+                continue;
+            }
+
+            if (MissingColon(trim))
+                issues.Add(new CodeIssue(i + 1, 1, Math.Max(1, raw.Length), "После ключа нет двоеточия. Нужно ключ: значение.", true));
+        }
+    }
+
+    static bool StartsYamlBlock(string trim)
+    {
+        string value = trim;
+        int colon = trim.IndexOf(':');
+        if (colon >= 0)
+            value = trim[(colon + 1)..].Trim();
+        return Regex.IsMatch(value, @"^[|>][+-]?\d*\s*(#.*)?$");
+    }
+
+    static bool MissingColon(string trim)
+    {
+        if (trim.StartsWith("- ") || trim == "-" || trim.StartsWith("---") || trim.StartsWith("..."))
+            return false;
+        if (trim.Contains(':'))
+            return false;
+        if (trim.StartsWith('{') || trim.StartsWith('[') || trim.StartsWith('|') || trim.StartsWith('>'))
+            return false;
+        return Regex.IsMatch(trim, @"^([A-Za-z_][\w]*)\s+(\S.+)$");
+    }
+
     static string[] Split(string text) =>
         (text ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-
-    static string Clean(string message)
-    {
-        string text = (message ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
-        return text.Length <= 160 ? text : text[..160];
-    }
 
     public static void SelfCheck()
     {
@@ -414,5 +479,42 @@ public static class CodeCheck
         var rx = FindHits("aa 12 bb 34", @"\d+", matchCase: true, wholeWord: false, regex: true);
         if (rx.Count != 2)
             throw new InvalidOperationException("выражение");
+
+        var demo = Inspect("name: ZwmenuDemo\nenabled: true\nmessage: \"Строка без закрытия\nitems:\n  - apple\n  - banana\n", "yaml");
+        if (demo.Count == 0)
+            throw new InvalidOperationException("yaml демо");
+        foreach (var issue in demo)
+        {
+            if (CodeSay.LooksEnglish(issue.Message) || issue.Message.Contains("While", StringComparison.Ordinal) || issue.Message.Contains("scanning", StringComparison.Ordinal))
+                throw new InvalidOperationException("yaml английский");
+        }
+        if (!demo.Any(i => i.Message.Contains("Кавычка", StringComparison.Ordinal) || i.Message.Contains("YAML", StringComparison.Ordinal)))
+            throw new InvalidOperationException("yaml текст");
+
+        var jsonBad = Inspect("{ \"a\": \"нет }", "json");
+        if (jsonBad.Any(i => CodeSay.LooksEnglish(i.Message)))
+            throw new InvalidOperationException("json английский");
+        var xmlBad = Inspect("<a><b></a>", "xml");
+        if (xmlBad.Count == 0 || xmlBad.Any(i => CodeSay.LooksEnglish(i.Message)))
+            throw new InvalidOperationException("xml английский");
+        if (!xmlBad.Any(i => i.Message.Contains("не совпадает", StringComparison.Ordinal)))
+            throw new InvalidOperationException("xml тег");
+
+        string yamlSay = CodeSay.Yaml("While scanning a multi-line double-quoted scalar, found wrong indentation.");
+        if (CodeSay.LooksEnglish(yamlSay) || !CodeSay.HasRu(yamlSay))
+            throw new InvalidOperationException("перевод yaml");
+        string jsonSay = CodeSay.Json("Expected end of string, but instead reached end of data. LineNumber: 0 | BytePositionInLine: 16.");
+        if (CodeSay.LooksEnglish(jsonSay) || !jsonSay.Contains("Кавычка", StringComparison.Ordinal))
+            throw new InvalidOperationException("перевод json");
+        try { _ = new Regex("["); }
+        catch (Exception ex)
+        {
+            string rxSay = CodeSay.Pattern(ex.Message);
+            if (CodeSay.LooksEnglish(rxSay) || !CodeSay.HasRu(rxSay))
+                throw new InvalidOperationException("перевод выражения");
+        }
+        var tab = Inspect("a: 1\n\tb: 2\n", "yaml");
+        if (!tab.Any(i => i.Message.Contains("таб", StringComparison.Ordinal)))
+            throw new InvalidOperationException("yaml таб");
     }
 }
