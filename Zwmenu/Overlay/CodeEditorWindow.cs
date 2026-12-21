@@ -44,6 +44,7 @@ public sealed partial class CodeEditorWindow : Window
     readonly Border _findBar;
     readonly Border _manyBar;
     readonly Border _gotoBar;
+    DockPanel _replaceRow = new();
     readonly Popup _hint = new();
     readonly ListBox _hintList = TemplateTheme.DarkList();
     readonly Popup _recentPop = new();
@@ -70,8 +71,8 @@ public sealed partial class CodeEditorWindow : Window
     int _findAt = -1;
     double _font = 14;
     bool _zen;
-    bool _leftOpen = true;
-    bool _rightOpen = true;
+    bool _leftOpen;
+    bool _rightOpen;
     bool _barOpen = true;
 
     public static void ShowFile(string path)
@@ -120,9 +121,9 @@ public sealed partial class CodeEditorWindow : Window
         Title = "Zwmenu: редактор";
         Width = 1180;
         Height = 760;
-        MinWidth = 860;
-        MinHeight = 540;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        MinWidth = 720;
+        MinHeight = 480;
+        WindowStartupLocation = WindowStartupLocation.Manual;
         TemplateTheme.ApplyChrome(this);
         AppChrome.ApplyWindowIcon(this);
 
@@ -233,36 +234,74 @@ public sealed partial class CodeEditorWindow : Window
             if (ReferenceEquals(_open, this))
                 _open = null;
         };
-        _check.Tick += (_, _) => { _check.Stop(); RunCheck(); };
+        _check.Tick += (_, _) => { _check.Stop(); ScanCheck(false); };
         _foldWait.Tick += (_, _) => { _foldWait.Stop(); RefreshFolds(); };
         _watchWait.Tick += (_, _) => { _watchWait.Stop(); ReloadFromDisk(); };
         LoadRecent();
-        Loaded += (_, _) => CompareWindow.HideBars(_edit);
+        SourceInitialized += (_, _) => PlaceOnUserScreen();
+        Loaded += (_, _) =>
+        {
+            CompareWindow.HideBars(_edit);
+            PlaceOnUserScreen();
+        };
     }
 
     Border BuildFindBar()
     {
-        var row = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        row.Children.Add(Label("Найти"));
-        _find.Width = 190;
-        _find.Margin = new Thickness(0, 0, 6, 6);
+        _find.MinWidth = 180;
+        _find.Margin = new Thickness(0, 0, 8, 0);
+        _find.VerticalAlignment = VerticalAlignment.Center;
         _find.TextChanged += (_, _) => RefreshHits();
-        row.Children.Add(_find);
-        row.Children.Add(TemplateTheme.Pill("Дальше", () => FindStep(1), hint: "F3"));
-        row.Children.Add(TemplateTheme.Pill("Назад", () => FindStep(-1), hint: "Shift F3"));
-        row.Children.Add(Label("Заменить"));
-        _replace.Width = 170;
-        _replace.Margin = new Thickness(0, 0, 6, 6);
-        row.Children.Add(_replace);
-        row.Children.Add(TemplateTheme.Pill("Это", ReplaceOne));
-        row.Children.Add(TemplateTheme.Pill("Все", ReplaceAll));
-        row.Children.Add(_matchCase);
-        row.Children.Add(_whole);
-        row.Children.Add(_regex);
-        row.Children.Add(_inSel);
-        row.Children.Add(TemplateTheme.Pill("Все совпадения", ShowAllHits));
-        row.Children.Add(TemplateTheme.Pill("Закрыть", HideFind));
-        return new Border { Child = row };
+        _replace.MinWidth = 180;
+        _replace.Margin = new Thickness(0, 0, 8, 0);
+        _replace.VerticalAlignment = VerticalAlignment.Center;
+        foreach (var tick in new[] { _matchCase, _whole, _regex, _inSel })
+        {
+            tick.Margin = new Thickness(0, 0, 10, 0);
+            tick.VerticalAlignment = VerticalAlignment.Center;
+        }
+
+        var findRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 6) };
+        var findBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        findBtns.Children.Add(TemplateTheme.Pill("Назад", () => FindStep(-1), hint: "Предыдущее совпадение. Shift F3"));
+        findBtns.Children.Add(TemplateTheme.Pill("Дальше", () => FindStep(1), hint: "Следующее совпадение. F3"));
+        findBtns.Children.Add(TemplateTheme.Pill("Закрыть", HideFind, hint: "Спрятать поиск. Escape"));
+        DockPanel.SetDock(findBtns, Dock.Right);
+        var findLabel = Label("Найти");
+        findLabel.VerticalAlignment = VerticalAlignment.Center;
+        findLabel.Margin = new Thickness(0, 0, 8, 0);
+        DockPanel.SetDock(findLabel, Dock.Left);
+        findRow.Children.Add(findBtns);
+        findRow.Children.Add(findLabel);
+        findRow.Children.Add(_find);
+
+        _replaceRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 6) };
+        var replaceRow = _replaceRow;
+        var replaceBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        replaceBtns.Children.Add(TemplateTheme.Pill("Это", ReplaceOne, hint: "Заменить текущее совпадение"));
+        replaceBtns.Children.Add(TemplateTheme.Pill("Все", ReplaceAll, hint: "Заменить все совпадения в файле"));
+        replaceBtns.Children.Add(TemplateTheme.Pill("Список", ShowAllHits, hint: "Показать все совпадения справа"));
+        DockPanel.SetDock(replaceBtns, Dock.Right);
+        var replaceLabel = Label("Заменить");
+        replaceLabel.VerticalAlignment = VerticalAlignment.Center;
+        replaceLabel.Margin = new Thickness(0, 0, 8, 0);
+        DockPanel.SetDock(replaceLabel, Dock.Left);
+        replaceRow.Children.Add(replaceBtns);
+        replaceRow.Children.Add(replaceLabel);
+        replaceRow.Children.Add(_replace);
+
+        var opts = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+        opts.Children.Add(_matchCase);
+        opts.Children.Add(_whole);
+        opts.Children.Add(_regex);
+        opts.Children.Add(_inSel);
+
+        var stack = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        stack.Children.Add(findRow);
+        stack.Children.Add(replaceRow);
+        stack.Children.Add(opts);
+        _replaceRow.Visibility = Visibility.Collapsed;
+        return new Border { Child = stack };
     }
 
     Border BuildManyBar()
@@ -395,7 +434,7 @@ public sealed partial class CodeEditorWindow : Window
         _loading = false;
         PaintTabs();
         RefreshHits();
-        RunCheck();
+        ScanCheck(false);
         RefreshStatus();
         Watch(doc);
         _multi.Clear();
@@ -645,7 +684,7 @@ public sealed partial class CodeEditorWindow : Window
     void ShowFind(bool replace)
     {
         _findBar.Visibility = Visibility.Visible;
-        _replace.Visibility = replace ? Visibility.Visible : Visibility.Collapsed;
+        _replaceRow.Visibility = replace ? Visibility.Visible : Visibility.Collapsed;
         _find.Focus();
         _find.SelectAll();
         if (_edit.SelectionLength > 0 && _doc is { Schematic: false })
@@ -861,7 +900,9 @@ public sealed partial class CodeEditorWindow : Window
         _status.Text = "Замен: " + hits;
     }
 
-    void RunCheck()
+    void RunCheck() => ScanCheck(true);
+
+    void ScanCheck(bool loud)
     {
         _marks.Clear();
         _problems.Items.Clear();
@@ -869,6 +910,8 @@ public sealed partial class CodeEditorWindow : Window
         {
             _problems.Visibility = Visibility.Collapsed;
             RefreshStatus();
+            if (loud)
+                ShowToast("Этот файл проверять не нужно.");
             return;
         }
         var issues = CodeCheck.Inspect(_edit.Text, _doc.Lang);
@@ -882,6 +925,17 @@ public sealed partial class CodeEditorWindow : Window
         _edit.TextArea.TextView.Redraw();
         RefreshSide();
         RefreshStatus();
+        if (!loud)
+            return;
+        if (issues.Count == 0)
+            ShowToast("Ошибок нет.");
+        else
+        {
+            ShowToast("Найдено ошибок: " + issues.Count + ". F8 ведёт к следующей.");
+            _rightOpen = true;
+            Slide(_right, RightPane);
+            ShowRight("problems");
+        }
     }
 
     void JumpProblem()
@@ -955,7 +1009,10 @@ public sealed partial class CodeEditorWindow : Window
     void FormatDoc()
     {
         if (_doc == null || _doc.Schematic || _doc.PlainOnly)
+        {
+            ShowToast("Этот файл нельзя выровнять.");
             return;
+        }
         try
         {
             if (_doc.Lang == "json")
@@ -974,8 +1031,10 @@ public sealed partial class CodeEditorWindow : Window
             }
             else
             {
-                _status.Text = "Формат есть для JSON, YAML и XML.";
+                ShowToast("Выровнять можно JSON, YAML и XML.");
+                return;
             }
+            ShowToast("Текст выровнен.");
         }
         catch (Exception ex)
         {
@@ -1080,6 +1139,7 @@ public sealed partial class CodeEditorWindow : Window
         else if (e.Key == Key.P && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { ShowPalette(); e.Handled = true; }
         else if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.Control) { ToggleLeft(); e.Handled = true; }
         else if (e.Key == Key.J && Keyboard.Modifiers == ModifierKeys.Control) { ToggleRight(); e.Handled = true; }
+        else if (e.Key == Key.B && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { ToggleBars(); e.Handled = true; }
         else if (e.Key == Key.F11) { ToggleZen(); e.Handled = true; }
         else if (e.Key == Key.F1) { ShowHelp(); e.Handled = true; }
         else if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.Control) { ToggleBookmark(); e.Handled = true; }
@@ -1379,7 +1439,7 @@ public sealed partial class CodeEditorWindow : Window
             _edit.Document = _doc.Document;
             _loading = false;
             BindFolds();
-            RunCheck();
+            ScanCheck(false);
             RefreshStatus();
         }
         catch

@@ -4,8 +4,11 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using Zwmenu.Services;
 using ListBox = System.Windows.Controls.ListBox;
+using MouseEventArgs = System.Windows.Input.MouseEventArgs;
+using Orientation = System.Windows.Controls.Orientation;
 using TextBox = System.Windows.Controls.TextBox;
 
 namespace Zwmenu.Overlay;
@@ -18,6 +21,10 @@ public sealed partial class CodeEditorWindow
     readonly Border _activity = new();
     readonly Border _palette = new();
     readonly Border _help = new();
+    readonly Border _restoreBar = new();
+    readonly Border _toast = new();
+    readonly TextBlock _toastText = new();
+    readonly DispatcherTimer _toastWait = new() { Interval = TimeSpan.FromSeconds(3.4) };
     readonly ListBox _files = TemplateTheme.DarkList();
     readonly ListBox _outline = TemplateTheme.DarkList();
     readonly ListBox _bookmarks = TemplateTheme.DarkList();
@@ -28,39 +35,67 @@ public sealed partial class CodeEditorWindow
     readonly TextBox _folderFind = TemplateTheme.Field();
     readonly TextBlock _leftTitle = new();
     readonly TextBlock _rightTitle = new();
-    readonly StackPanel _leftBody = new();
-    readonly StackPanel _rightBody = new();
+    readonly TextBlock _leftNote = new();
+    readonly TextBlock _rightNote = new();
+    readonly TextBlock _paletteHint = new();
+    readonly DockPanel _leftDock = new();
+    readonly DockPanel _rightDock = new();
+    readonly Grid _leftHost = new();
+    readonly Grid _rightHost = new();
+    readonly Grid _folderFindRow = new();
     readonly HashSet<int> _marksOn = new();
-    readonly List<(string Title, string Keys, Action Run)> _commands = new();
-    const double RightPane = 340;
+    readonly List<(string Title, string Keys, string Hint, Action Run)> _commands = new();
+    readonly Dictionary<string, Border> _acts = new();
+    const double LeftPane = 260;
+    const double RightPane = 320;
     string _leftMode = "files";
     string _rightMode = "problems";
     readonly List<string> _closed = new();
 
     UIElement BuildShell()
     {
-        Width = 1280;
-        Height = 800;
-        MinWidth = 900;
-        MinHeight = 560;
+        Width = 1180;
+        Height = 760;
+        MinWidth = 720;
+        MinHeight = 480;
         BuildCommands();
 
         _topBar.Child = BuildTop();
-        _topBar.Padding = new Thickness(8, 8, 8, 0);
+        _topBar.Padding = new Thickness(8, 8, 8, 4);
 
-        _activity.Width = 58;
+        _restoreBar.Visibility = Visibility.Collapsed;
+        _restoreBar.Padding = new Thickness(8, 6, 8, 6);
+        _restoreBar.Background = TemplateTheme.Brush(TemplateTheme.BgPanel);
+        _restoreBar.BorderBrush = TemplateTheme.Brush(TemplateTheme.Border);
+        _restoreBar.BorderThickness = new Thickness(0, 0, 0, 1);
+        var restoreRow = new DockPanel();
+        var restoreBtn = IconBtn(Glyph("E89F"), "Вернуть верхнюю ленту. Ctrl Shift B", ToggleBars);
+        DockPanel.SetDock(restoreBtn, Dock.Left);
+        restoreRow.Children.Add(restoreBtn);
+        restoreRow.Children.Add(new TextBlock
+        {
+            Text = "Лента скрыта. Нажмите Ctrl Shift B или эту кнопку, чтобы вернуть.",
+            Foreground = TemplateTheme.Brush(TemplateTheme.Fg),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0)
+        });
+        _restoreBar.Child = restoreRow;
+
+        _activity.Width = 46;
         _activity.Background = TemplateTheme.Brush(TemplateTheme.BgPanel);
         _activity.BorderBrush = TemplateTheme.Brush(TemplateTheme.Border);
         _activity.BorderThickness = new Thickness(0, 0, 1, 0);
         _activity.Child = BuildActivity();
 
-        _left.Width = 230;
+        _left.Width = 0;
+        _left.Visibility = Visibility.Collapsed;
         _left.Background = TemplateTheme.Brush(TemplateTheme.BgPanel);
         _left.BorderBrush = TemplateTheme.Brush(TemplateTheme.Border);
         _left.BorderThickness = new Thickness(0, 0, 1, 0);
         _left.Child = BuildLeft();
 
-        _right.Width = RightPane;
+        _right.Width = 0;
+        _right.Visibility = Visibility.Collapsed;
         _right.Background = TemplateTheme.Brush(TemplateTheme.BgPanel);
         _right.BorderBrush = TemplateTheme.Brush(TemplateTheme.Border);
         _right.BorderThickness = new Thickness(1, 0, 0, 0);
@@ -100,85 +135,141 @@ public sealed partial class CodeEditorWindow
         work.Children.Add(center);
 
         var bottom = BuildBottom();
-        var root = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var chrome = new DockPanel();
         DockPanel.SetDock(_topBar, Dock.Top);
+        DockPanel.SetDock(_restoreBar, Dock.Top);
+        chrome.Children.Add(_topBar);
+        chrome.Children.Add(_restoreBar);
+
+        var root = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        DockPanel.SetDock(chrome, Dock.Top);
         DockPanel.SetDock(bottom, Dock.Bottom);
-        root.Children.Add(_topBar);
+        root.Children.Add(chrome);
         root.Children.Add(bottom);
         root.Children.Add(work);
 
         BuildPalette();
         BuildHelp();
+        BuildToast();
+        _toastWait.Tick += (_, _) =>
+        {
+            _toastWait.Stop();
+            _toast.Visibility = Visibility.Collapsed;
+        };
+
         var host = new Grid();
         host.Children.Add(root);
         host.Children.Add(_palette);
         host.Children.Add(_help);
-        ShowLeft("files");
-        ShowRight("problems");
+        host.Children.Add(_toast);
         return host;
     }
 
-    WrapPanel BuildTop()
+    StackPanel BuildTop()
     {
-        var row = new WrapPanel();
-        row.Children.Add(TemplateTheme.Pill("Открыть", OpenDialog, hint: "Ctrl O"));
-        row.Children.Add(TemplateTheme.Pill("Сохранить", () => Save(false), accent: true, hint: "Ctrl S"));
-        row.Children.Add(TemplateTheme.Pill("Найти", () => ShowFind(false), hint: "Ctrl F"));
-        row.Children.Add(TemplateTheme.Pill("Заменить", () => ShowFind(true), hint: "Ctrl H"));
-        row.Children.Add(TemplateTheme.Pill("Команды", ShowPalette, hint: "Ctrl Shift P"));
-        row.Children.Add(TemplateTheme.Pill("Формат", FormatDoc));
-        row.Children.Add(TemplateTheme.Pill("Проверить", RunCheck));
-        row.Children.Add(TemplateTheme.Pill("Панели", ToggleBars, hint: "Спрятать или вернуть верхнюю ленту"));
-        row.Children.Add(TemplateTheme.Pill("Дзен", ToggleZen, hint: "F11"));
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(IconBtn(Glyph("E8E5"), "Открыть файл. Ctrl O", OpenDialog));
+        row.Children.Add(IconBtn(Glyph("E74E", accent: true), "Сохранить файл. Ctrl S", () => Save(false), accent: true));
+        row.Children.Add(IconBtn(Glyph("E721"), "Найти в этом файле. Ctrl F", () => ShowFind(false)));
+        row.Children.Add(IconBtn(Glyph("E8AB"), "Найти и заменить. Ctrl H", () => ShowFind(true)));
+        row.Children.Add(IconBtn(Glyph("E700"), "Все команды редактора. Ctrl Shift P", ShowPalette));
+        row.Children.Add(IconBtn(Glyph("E8E4"), "Выровнять JSON, YAML или XML", FormatDoc));
+        row.Children.Add(IconBtn(Glyph("E73E"), "Проверить файл на ошибки", RunCheck));
+        row.Children.Add(IconBtn(Glyph("E89F"), "Спрятать или вернуть верхнюю ленту. Ctrl Shift B", ToggleBars));
+        row.Children.Add(IconBtn(Glyph("E740"), "Спрятать панели и оставить только текст. F11", ToggleZen));
         return row;
     }
 
     StackPanel BuildActivity()
     {
         var col = new StackPanel { Margin = new Thickness(4, 8, 4, 8) };
-        col.Children.Add(Act("Файлы", () => ToggleLeftMode("files")));
-        col.Children.Add(Act("Узлы", () => ToggleLeftMode("outline")));
-        col.Children.Add(Act("Папка", () => ToggleLeftMode("folder")));
-        col.Children.Add(Act("Ошибки", () => ToggleRightMode("problems")));
-        col.Children.Add(Act("Поиск", () => ToggleRightMode("hits")));
-        col.Children.Add(Act("Метки", () => ToggleRightMode("marks")));
-        col.Children.Add(Act("Ещё", ShowPalette));
+        col.Children.Add(Act("files", Glyph("ED25"), "Файлы этой папки", () => ToggleLeftMode("files")));
+        col.Children.Add(Act("outline", Glyph("E8FD"), "Структура файла: разделы, ключи, заголовки", () => ToggleLeftMode("outline")));
+        col.Children.Add(Act("folder", Glyph("E773"), "Поиск слова во всех файлах этой папки", () => ToggleLeftMode("folder")));
+        col.Children.Add(Act("problems", Glyph("E7BA"), "Список ошибок проверки", () => ToggleRightMode("problems")));
+        col.Children.Add(Act("hits", Glyph("E721"), "Все совпадения поиска в этом файле", ShowFindHits));
+        col.Children.Add(Act("marks", Glyph("E81B"), "Закладки. Ctrl F2 ставит метку на строку", () => ToggleRightMode("marks")));
         return col;
     }
 
-    Border Act(string text, Action click)
+    Border Act(string key, UIElement icon, string hint, Action click)
     {
-        var label = new TextBlock
-        {
-            Text = text,
-            FontSize = 10,
-            Foreground = TemplateTheme.Brush(TemplateTheme.Fg),
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap
-        };
+        var box = IconBtn(icon, hint, click);
+        box.Width = 36;
+        box.Height = 36;
+        box.Margin = new Thickness(0, 0, 0, 6);
+        box.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+        _acts[key] = box;
+        return box;
+    }
+
+    Border IconBtn(UIElement icon, string hint, Action click, bool accent = false)
+    {
+        var fill = accent ? TemplateTheme.Accent : TemplateTheme.BtnBg;
+        var hover = accent ? TemplateTheme.AccentHover : TemplateTheme.BtnHover;
         var box = new Border
         {
-            Child = label,
-            Margin = new Thickness(0, 0, 0, 6),
-            Padding = new Thickness(2, 6, 2, 6),
-            CornerRadius = new CornerRadius(6),
-            Background = TemplateTheme.Brush(TemplateTheme.BtnBg),
-            Cursor = Cursors.Hand
+            Width = 34,
+            Height = 34,
+            Margin = new Thickness(0, 0, 6, 0),
+            CornerRadius = new CornerRadius(8),
+            Background = TemplateTheme.Brush(fill),
+            BorderBrush = TemplateTheme.Brush(TemplateTheme.Border),
+            BorderThickness = new Thickness(1),
+            Cursor = Cursors.Hand,
+            Child = icon
+        };
+        if (icon is FrameworkElement fe)
+        {
+            fe.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+            fe.VerticalAlignment = VerticalAlignment.Center;
+        }
+        box.Tag = fill;
+        box.MouseEnter += (_, _) => box.Background = TemplateTheme.Brush(hover);
+        box.MouseLeave += (_, _) =>
+        {
+            if (_acts.ContainsValue(box))
+                PaintActs();
+            else if (box.Tag is Color rest)
+                box.Background = TemplateTheme.Brush(rest);
         };
         box.MouseLeftButtonUp += (_, _) => click();
+        Tip(box, hint);
         return box;
+    }
+
+    void PaintActs()
+    {
+        foreach (var pair in _acts)
+        {
+            bool on = pair.Key is "files" or "outline" or "folder"
+                ? _leftOpen && _leftMode == pair.Key
+                : _rightOpen && _rightMode == pair.Key;
+            pair.Value.Background = TemplateTheme.Brush(on ? TemplateTheme.AccentSoft : TemplateTheme.BtnBg);
+        }
+    }
+
+    static void Tip(FrameworkElement el, string text)
+    {
+        TemplateTheme.Hint(el, text);
+        ToolTipService.SetInitialShowDelay(el, 350);
+        ToolTipService.SetBetweenShowDelay(el, 80);
+        ToolTipService.SetShowDuration(el, 8000);
     }
 
     DockPanel BuildLeft()
     {
-        var dock = new DockPanel { Margin = new Thickness(8) };
+        var dock = _leftDock;
+        dock.Margin = new Thickness(8);
+        dock.LastChildFill = true;
         _leftTitle.Foreground = TemplateTheme.Brush(TemplateTheme.Fg);
         _leftTitle.FontWeight = FontWeights.SemiBold;
         _leftTitle.Margin = new Thickness(0, 0, 0, 8);
         DockPanel.SetDock(_leftTitle, Dock.Top);
-        _folderFind.Margin = new Thickness(0, 0, 0, 6);
-        _folderFind.Visibility = Visibility.Collapsed;
-        DockPanel.SetDock(_folderFind, Dock.Top);
+
+        _folderFind.Margin = new Thickness(0);
+        _folderFind.VerticalAlignment = VerticalAlignment.Center;
+        Tip(_folderFind, "Слово для поиска в файлах этой папки");
         _folderFind.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -187,32 +278,101 @@ public sealed partial class CodeEditorWindow
                 e.Handled = true;
             }
         };
-        _files.MouseLeftButtonUp += (_, _) => OpenListed(_files);
+        var findBtn = TemplateTheme.Pill("Найти", SearchFolder, accent: true, hint: "Искать это слово в папке");
+        findBtn.Margin = new Thickness(6, 0, 0, 0);
+        findBtn.VerticalAlignment = VerticalAlignment.Center;
+        Tip(findBtn, "Искать это слово в файлах текущей папки");
+        _folderFindRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _folderFindRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _folderFindRow.Margin = new Thickness(0, 0, 0, 8);
+        _folderFindRow.Visibility = Visibility.Collapsed;
+        Grid.SetColumn(_folderFind, 0);
+        Grid.SetColumn(findBtn, 1);
+        _folderFindRow.Children.Add(_folderFind);
+        _folderFindRow.Children.Add(findBtn);
+        DockPanel.SetDock(_folderFindRow, Dock.Top);
+
+        _leftNote.Foreground = TemplateTheme.Brush(TemplateTheme.FgDim);
+        _leftNote.TextWrapping = TextWrapping.Wrap;
+        _leftNote.Margin = new Thickness(2, 4, 2, 8);
+        _leftNote.Visibility = Visibility.Collapsed;
+
+        _files.MouseLeftButtonUp += (_, _) => OpenListed();
         _outline.MouseLeftButtonUp += (_, _) => JumpOutline();
         _folderHits.MouseLeftButtonUp += (_, _) => OpenFolderHit();
+        StretchList(_files);
+        StretchList(_outline);
+        StretchList(_folderHits);
         CompareWindow.HideBars(_files);
         CompareWindow.HideBars(_outline);
         CompareWindow.HideBars(_folderHits);
+
+        DockPanel.SetDock(_leftNote, Dock.Top);
         dock.Children.Add(_leftTitle);
-        dock.Children.Add(_folderFind);
-        dock.Children.Add(_leftBody);
+        dock.Children.Add(_folderFindRow);
+        dock.Children.Add(_leftNote);
         return dock;
     }
 
     DockPanel BuildRight()
     {
-        var dock = new DockPanel { Margin = new Thickness(8) };
+        var dock = _rightDock;
+        dock.Margin = new Thickness(8);
+        dock.LastChildFill = true;
         _rightTitle.Foreground = TemplateTheme.Brush(TemplateTheme.Fg);
         _rightTitle.FontWeight = FontWeights.SemiBold;
         _rightTitle.Margin = new Thickness(0, 0, 0, 8);
         DockPanel.SetDock(_rightTitle, Dock.Top);
+        _rightNote.Foreground = TemplateTheme.Brush(TemplateTheme.FgDim);
+        _rightNote.TextWrapping = TextWrapping.Wrap;
+        _rightNote.Margin = new Thickness(2, 4, 2, 8);
+        _rightNote.Visibility = Visibility.Collapsed;
         _hitsList.MouseLeftButtonUp += (_, _) => JumpHit();
         _bookmarks.MouseLeftButtonUp += (_, _) => JumpMarkItem();
+        StretchList(_hitsList);
+        StretchList(_bookmarks);
+        StretchList(_problems);
         CompareWindow.HideBars(_hitsList);
         CompareWindow.HideBars(_bookmarks);
+        DockPanel.SetDock(_rightNote, Dock.Top);
         dock.Children.Add(_rightTitle);
-        dock.Children.Add(_rightBody);
+        dock.Children.Add(_rightNote);
         return dock;
+    }
+
+    static void StretchList(ListBox list)
+    {
+        list.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
+        list.VerticalAlignment = VerticalAlignment.Stretch;
+        list.MinHeight = 120;
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Hidden);
+        ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Hidden);
+    }
+
+    void PutLeft(UIElement? body)
+    {
+        for (int i = _leftDock.Children.Count - 1; i >= 0; i--)
+        {
+            var child = _leftDock.Children[i];
+            if (!ReferenceEquals(child, _leftTitle) && !ReferenceEquals(child, _folderFindRow) && !ReferenceEquals(child, _leftNote))
+                _leftDock.Children.RemoveAt(i);
+        }
+        if (body == null)
+            return;
+        _leftDock.Children.Add(body);
+    }
+
+    void PutRight(UIElement? body)
+    {
+        for (int i = _rightDock.Children.Count - 1; i >= 0; i--)
+        {
+            var child = _rightDock.Children[i];
+            if (!ReferenceEquals(child, _rightTitle) && !ReferenceEquals(child, _rightNote))
+                _rightDock.Children.RemoveAt(i);
+        }
+        if (body == null)
+            return;
+        _rightDock.Children.Add(body);
     }
 
     void ToggleLeftMode(string mode)
@@ -222,9 +382,10 @@ public sealed partial class CodeEditorWindow
         else
         {
             _leftOpen = true;
-            Slide(_left, 230);
+            Slide(_left, LeftPane);
             ShowLeft(mode);
         }
+        PaintActs();
     }
 
     void ToggleRightMode(string mode)
@@ -237,35 +398,47 @@ public sealed partial class CodeEditorWindow
             Slide(_right, RightPane);
             ShowRight(mode);
         }
+        PaintActs();
     }
 
     void ToggleLeft()
     {
         _leftOpen = !_leftOpen;
-        Slide(_left, _leftOpen ? 230 : 0);
+        if (_leftOpen)
+            ShowLeft(_leftMode);
+        Slide(_left, _leftOpen ? LeftPane : 0);
+        PaintActs();
     }
 
     void ToggleRight()
     {
         _rightOpen = !_rightOpen;
+        if (_rightOpen)
+            ShowRight(_rightMode);
         Slide(_right, _rightOpen ? RightPane : 0);
+        PaintActs();
     }
 
     void ToggleBars()
     {
         _barOpen = !_barOpen;
         _topBar.Visibility = _barOpen ? Visibility.Visible : Visibility.Collapsed;
+        _restoreBar.Visibility = !_barOpen && !_zen ? Visibility.Visible : Visibility.Collapsed;
+        if (!_barOpen)
+            ShowToast("Лента скрыта. Нажмите Ctrl Shift B, чтобы вернуть.");
     }
 
     void ToggleZen()
     {
         _zen = !_zen;
         _activity.Visibility = _zen ? Visibility.Collapsed : Visibility.Visible;
-        _left.Visibility = _zen ? Visibility.Collapsed : Visibility.Visible;
-        _right.Visibility = _zen ? Visibility.Collapsed : Visibility.Visible;
+        _left.Visibility = _zen || !_leftOpen ? Visibility.Collapsed : Visibility.Visible;
+        _right.Visibility = _zen || !_rightOpen ? Visibility.Collapsed : Visibility.Visible;
         _topBar.Visibility = _zen || !_barOpen ? Visibility.Collapsed : Visibility.Visible;
-        _status.Text = _zen ? "Дзен. Escape или F11 возвращает панели." : _status.Text;
-        if (!_zen)
+        _restoreBar.Visibility = !_zen && !_barOpen ? Visibility.Visible : Visibility.Collapsed;
+        if (_zen)
+            ShowToast("Только текст. Escape или F11 возвращает панели.");
+        else
             RefreshStatus();
     }
 
@@ -300,101 +473,173 @@ public sealed partial class CodeEditorWindow
     void ShowLeft(string mode)
     {
         _leftMode = mode;
-        _leftBody.Children.Clear();
-        _folderFind.Visibility = mode == "folder" ? Visibility.Visible : Visibility.Collapsed;
+        _folderFindRow.Visibility = mode == "folder" ? Visibility.Visible : Visibility.Collapsed;
+        _leftNote.Visibility = Visibility.Collapsed;
         if (mode == "files")
         {
-            _leftTitle.Text = "Файлы";
             FillFiles();
-            _leftBody.Children.Add(_files);
+            PutLeft(_files.Items.Count == 0 ? null : _files);
         }
         else if (mode == "outline")
         {
             _leftTitle.Text = "Структура";
             RefreshOutline();
-            _leftBody.Children.Add(_outline);
         }
         else
         {
             _leftTitle.Text = "Поиск в папке";
-            _leftBody.Children.Add(_folderHits);
+            if (_folderHits.Items.Count == 0)
+            {
+                _leftNote.Text = "Введите слово и нажмите Найти. Поиск идёт по файлам папки открытого файла.";
+                _leftNote.Visibility = Visibility.Visible;
+            }
+            PutLeft(_folderHits);
+            _folderFind.Focus();
         }
+        PaintActs();
     }
 
     void ShowRight(string mode)
     {
         _rightMode = mode;
-        _rightBody.Children.Clear();
+        _rightNote.Visibility = Visibility.Collapsed;
         if (mode == "problems")
         {
             _rightTitle.Text = "Проверка";
-            _rightBody.Children.Add(_problems);
+            if (_problems.Items.Count == 0)
+            {
+                _rightNote.Text = "Нажмите кнопку проверки сверху. Если ошибок нет, список останется пустым.";
+                _rightNote.Visibility = Visibility.Visible;
+                PutRight(null);
+            }
+            else
+                PutRight(_problems);
         }
         else if (mode == "hits")
         {
             _rightTitle.Text = "Совпадения";
-            _rightBody.Children.Add(_hitsList);
+            FillHitsQuiet();
         }
         else
         {
             _rightTitle.Text = "Закладки";
             FillMarks();
-            _rightBody.Children.Add(_bookmarks);
         }
+        PaintActs();
     }
 
     void RefreshSide()
     {
-        FillFiles();
-        RefreshOutline();
+        if (_leftOpen)
+            ShowLeft(_leftMode);
         FillMarks();
-        if (_problems.Items.Count == 0 && _rightMode == "problems")
-            _problems.Items.Add("Ошибок нет");
+        if (_rightOpen && _rightMode == "problems")
+            ShowRight("problems");
+        if (_rightOpen && _rightMode == "hits")
+            FillHitsQuiet();
+        if (_rightOpen && _rightMode == "marks")
+            FillMarks();
     }
 
     void FillFiles()
     {
         _files.Items.Clear();
-        foreach (var doc in _docs)
+        var paths = new List<string>();
+        string? dir = _doc != null && !string.IsNullOrWhiteSpace(_doc.Path) ? System.IO.Path.GetDirectoryName(_doc.Path) : null;
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
         {
-            string name = string.IsNullOrWhiteSpace(doc.Path) ? "Новый файл" : Path.GetFileName(doc.Path);
-            if (doc.Dirty)
-                name += " *";
-            _files.Items.Add(name);
+            _leftTitle.Text = "Файлы";
+            foreach (var doc in _docs)
+            {
+                string name = string.IsNullOrWhiteSpace(doc.Path) ? "Новый файл" : System.IO.Path.GetFileName(doc.Path);
+                if (doc.Dirty)
+                    name += " *";
+                _files.Items.Add(name);
+                paths.Add(doc.Path);
+            }
+            _files.Tag = paths;
+            if (_files.Items.Count == 0)
+            {
+                _leftNote.Text = "Откройте файл, чтобы увидеть остальные файлы его папки.";
+                _leftNote.Visibility = Visibility.Visible;
+            }
+            return;
         }
-        foreach (string path in _recent.Where(File.Exists).Take(12))
+
+        _leftTitle.Text = System.IO.Path.GetFileName(dir.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
+        try
         {
-            if (_docs.Any(d => string.Equals(d.Path, path, StringComparison.OrdinalIgnoreCase)))
-                continue;
-            _files.Items.Add(Path.GetFileName(path));
+            foreach (string path in Directory.EnumerateFiles(dir).OrderBy(p => System.IO.Path.GetFileName(p), StringComparer.CurrentCultureIgnoreCase))
+            {
+                string name = System.IO.Path.GetFileName(path);
+                var open = _docs.FirstOrDefault(d => string.Equals(d.Path, path, StringComparison.OrdinalIgnoreCase));
+                if (open is { Dirty: true })
+                    name += " *";
+                _files.Items.Add(name);
+                paths.Add(path);
+                if (paths.Count >= 500)
+                    break;
+            }
         }
-        _files.Tag = _docs.Select(d => d.Path).Concat(_recent.Where(File.Exists)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        catch
+        {
+            _leftNote.Text = "Папку прочитать не удалось.";
+            _leftNote.Visibility = Visibility.Visible;
+        }
+        _files.Tag = paths;
+        int at = paths.FindIndex(p => _doc != null && string.Equals(p, _doc.Path, StringComparison.OrdinalIgnoreCase));
+        if (at >= 0)
+            _files.SelectedIndex = at;
+        if (_files.Items.Count == 0)
+        {
+            _leftNote.Text = "В этой папке нет файлов.";
+            _leftNote.Visibility = Visibility.Visible;
+        }
     }
 
-    void OpenListed(ListBox list)
+    void OpenListed()
     {
-        if (list.SelectedIndex < 0)
+        if (_files.SelectedIndex < 0 || _files.Tag is not List<string> paths)
             return;
-        if (list.SelectedIndex < _docs.Count)
+        if (_files.SelectedIndex >= paths.Count)
+            return;
+        string path = paths[_files.SelectedIndex];
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+        if (!CodeFiles.CanEdit(path))
         {
-            ShowDoc(_docs[list.SelectedIndex]);
+            ShowToast("Этот файл редактор не открывает.");
             return;
         }
-        string? name = list.SelectedItem as string;
-        string? path = _recent.FirstOrDefault(p => Path.GetFileName(p) == name);
-        if (path != null)
-            OpenPath(path);
+        OpenPath(path);
     }
 
     void RefreshOutline()
     {
-        if (_leftMode != "outline" || _doc == null || _doc.Schematic || _doc.PlainOnly)
+        if (!_leftOpen || _leftMode != "outline")
             return;
-        var items = CodeOutline.Build(_edit.Text, _doc.Lang);
         _outline.Items.Clear();
+        _outline.Tag = null;
+        if (_doc == null || _doc.Schematic || _doc.PlainOnly)
+        {
+            _leftNote.Text = "Для этого файла структура недоступна.";
+            _leftNote.Visibility = Visibility.Visible;
+            PutLeft(null);
+            return;
+        }
+        var items = CodeOutline.Build(_edit.Text, _doc.Lang);
         foreach (var item in items)
             _outline.Items.Add(new string(' ', item.Depth * 2) + item.Title + "   " + item.Line);
         _outline.Tag = items;
+        if (items.Count == 0)
+        {
+            _leftNote.Text = "В этом файле нет разделов. Структура видит ключи JSON и YAML, теги, заголовки и строки вида === Имя ===.";
+            _leftNote.Visibility = Visibility.Visible;
+            PutLeft(null);
+            return;
+        }
+        _leftNote.Visibility = Visibility.Collapsed;
+        PutLeft(_outline);
     }
 
     void JumpOutline()
@@ -418,18 +663,32 @@ public sealed partial class CodeEditorWindow
 
     void SearchFolder()
     {
-        string? dir = _doc != null && !string.IsNullOrWhiteSpace(_doc.Path) ? Path.GetDirectoryName(_doc.Path) : null;
+        string? dir = _doc != null && !string.IsNullOrWhiteSpace(_doc.Path) ? System.IO.Path.GetDirectoryName(_doc.Path) : null;
         if (string.IsNullOrWhiteSpace(dir))
         {
-            _status.Text = "Сначала откройте файл из папки.";
+            ShowToast("Сначала откройте файл из папки.");
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_folderFind.Text))
+        {
+            ShowToast("Введите слово для поиска в папке.");
+            _folderFind.Focus();
             return;
         }
         var hits = CodeEditOps.FindInFolder(dir, _folderFind.Text, _matchCase.IsChecked == true);
         _folderHits.Items.Clear();
         foreach (var hit in hits)
-            _folderHits.Items.Add(Path.GetFileName(hit.Path) + ":" + hit.Line + "  " + hit.Text);
+            _folderHits.Items.Add(System.IO.Path.GetFileName(hit.Path) + ":" + hit.Line + "  " + hit.Text);
         _folderHits.Tag = hits;
-        _status.Text = "В папке найдено: " + hits.Count;
+        if (hits.Count == 0)
+        {
+            _leftNote.Text = "В этой папке такого слова нет.";
+            _leftNote.Visibility = Visibility.Visible;
+        }
+        else
+            _leftNote.Visibility = Visibility.Collapsed;
+        PutLeft(_folderHits);
+        ShowToast(hits.Count == 0 ? "В папке ничего не найдено." : "В папке найдено: " + hits.Count);
     }
 
     void OpenFolderHit()
@@ -443,25 +702,66 @@ public sealed partial class CodeEditorWindow
         JumpLine(hit.Line);
     }
 
+    void ShowFindHits()
+    {
+        ShowFind(false);
+        _rightOpen = true;
+        Slide(_right, RightPane);
+        ShowRight("hits");
+    }
+
     void ShowAllHits()
     {
         try
         {
-            var hits = Hits();
-            _hitsList.Items.Clear();
-            foreach (var hit in hits.Take(400))
-            {
-                var line = _edit.Document.GetLineByOffset(hit.At);
-                _hitsList.Items.Add("Строка " + line.LineNumber + ": " + _edit.Document.GetText(line).Trim());
-            }
-            _hitsList.Tag = hits;
+            FillHitsQuiet();
             _rightOpen = true;
             Slide(_right, RightPane);
             ShowRight("hits");
         }
         catch (Exception ex)
         {
-            _status.Text = "Выражение: " + CodeSay.From(ex);
+            ShowToast("Выражение: " + CodeSay.From(ex));
+        }
+    }
+
+    void FillHitsQuiet()
+    {
+        _hitsList.Items.Clear();
+        _hitsList.Tag = null;
+        if (string.IsNullOrEmpty(_find.Text))
+        {
+            _rightNote.Text = "Откройте поиск сверху или Ctrl F и введите слово. Здесь появятся все совпадения.";
+            _rightNote.Visibility = Visibility.Visible;
+            PutRight(null);
+            return;
+        }
+        try
+        {
+            var hits = Hits();
+            foreach (var hit in hits.Take(400))
+            {
+                var line = _edit.Document.GetLineByOffset(hit.At);
+                _hitsList.Items.Add("Строка " + line.LineNumber + ": " + _edit.Document.GetText(line).Trim());
+            }
+            _hitsList.Tag = hits;
+            if (hits.Count == 0)
+            {
+                _rightNote.Text = "Совпадений нет.";
+                _rightNote.Visibility = Visibility.Visible;
+                PutRight(null);
+            }
+            else
+            {
+                _rightNote.Visibility = Visibility.Collapsed;
+                PutRight(_hitsList);
+            }
+        }
+        catch (Exception ex)
+        {
+            _rightNote.Text = "Выражение: " + CodeSay.From(ex);
+            _rightNote.Visibility = Visibility.Visible;
+            PutRight(null);
         }
     }
 
@@ -485,7 +785,7 @@ public sealed partial class CodeEditorWindow
         if (!_marksOn.Add(line))
             _marksOn.Remove(line);
         FillMarks();
-        _status.Text = _marksOn.Contains(line) ? "Закладка на строке " + line : "Закладка снята";
+        ShowToast(_marksOn.Contains(line) ? "Закладка на строке " + line : "Закладка снята");
     }
 
     void JumpBookmark(int dir)
@@ -510,6 +810,19 @@ public sealed partial class CodeEditorWindow
                 text = _edit.Document.GetText(_edit.Document.GetLineByNumber(line)).Trim();
             _bookmarks.Items.Add(line + "  " + text);
         }
+        if (!_rightOpen || _rightMode != "marks")
+            return;
+        if (_bookmarks.Items.Count == 0)
+        {
+            _rightNote.Text = "Закладок пока нет. Поставьте курсор на строку и нажмите Ctrl F2.";
+            _rightNote.Visibility = Visibility.Visible;
+            PutRight(null);
+        }
+        else
+        {
+            _rightNote.Visibility = Visibility.Collapsed;
+            PutRight(_bookmarks);
+        }
     }
 
     void JumpMarkItem()
@@ -524,65 +837,67 @@ public sealed partial class CodeEditorWindow
     void BuildCommands()
     {
         _commands.Clear();
-        void Add(string title, string keys, Action run) => _commands.Add((title, keys, run));
-        Add("Открыть", "Ctrl O", OpenDialog);
-        Add("Новый файл", "Ctrl N", NewDoc);
-        Add("Сохранить", "Ctrl S", () => Save(false));
-        Add("Сохранить как", "Ctrl Shift S", () => Save(true));
-        Add("Сохранить все", "Ctrl Alt S", SaveAll);
-        Add("Перечитать с диска", "F5", ReloadNow);
-        Add("Сохранять в UTF 8", "", () => SetEncoding("UTF 8"));
-        Add("Сохранять в Windows 1251", "", () => SetEncoding("Windows 1251"));
-        Add("Переводы строк LF", "", () => SetNewLine("\n"));
-        Add("Переводы строк CRLF", "", () => SetNewLine("\r\n"));
-        Add("К строке", "Ctrl G", ShowGoto);
-        Add("Найти", "Ctrl F", () => ShowFind(false));
-        Add("Заменить", "Ctrl H", () => ShowFind(true));
-        Add("Несколько замен", "Ctrl Shift F", ToggleMany);
-        Add("Формат документа", "", FormatDoc);
-        Add("Проверить", "", RunCheck);
-        Add("Следующая ошибка", "F8", () => JumpIssue(1));
-        Add("Предыдущая ошибка", "Shift F8", () => JumpIssue(-1));
-        Add("Перенос строк", "", ToggleWrap);
-        Add("Следующее вхождение", "Ctrl D", () => _multi.AddNextOccurrence());
-        Add("Все вхождения слова", "Ctrl Shift L", () => _multi.SelectAllOccurrences());
-        Add("Курсор строкой выше", "Ctrl Alt Up", () => _multi.AddVertical(-1));
-        Add("Курсор строкой ниже", "Ctrl Alt Down", () => _multi.AddVertical(1));
-        Add("Дублировать строку", "Ctrl Shift D", DuplicateLine);
-        Add("Строку вверх", "Alt Up", () => MoveLine(-1));
-        Add("Строку вниз", "Alt Down", () => MoveLine(1));
-        Add("Комментарий строки", "Ctrl /", ToggleComment);
-        Add("Сортировать строки А Я", "", () => Transform(t => CodeEditOps.SortLines(t, false)));
-        Add("Сортировать строки Я А", "", () => Transform(t => CodeEditOps.SortLines(t, true)));
-        Add("Уникальные строки", "", () => Transform(CodeEditOps.UniqueLines));
-        Add("Перевернуть строки", "", () => Transform(CodeEditOps.ReverseLines));
-        Add("Убрать пустые строки", "", () => Transform(CodeEditOps.DropEmpty));
-        Add("Обрезать пробелы справа", "", () => Transform(CodeEditOps.TrimRight));
-        Add("Склеить строки", "", () => Transform(CodeEditOps.JoinLines));
-        Add("Верхний регистр", "", () => TransformSel(CodeEditOps.Upper));
-        Add("Нижний регистр", "", () => TransformSel(CodeEditOps.Lower));
-        Add("Как заголовок", "", () => TransformSel(CodeEditOps.Title));
-        Add("Табы в пробелы", "", () => Transform(t => CodeEditOps.TabsToSpaces(t, _edit.Options.IndentationSize)));
-        Add("Пробелы в табы", "", () => Transform(t => CodeEditOps.SpacesToTabs(t, _edit.Options.IndentationSize)));
-        Add("Сжать JSON", "", MinifyJson);
-        Add("Кодировать Base64", "", () => TransformSel(CodeEditOps.ToBase64));
-        Add("Раскодировать Base64", "", () => TransformSel(Safe64));
-        Add("Кодировать адрес", "", () => TransformSel(CodeEditOps.UrlEncode));
-        Add("Раскодировать адрес", "", () => TransformSel(CodeEditOps.UrlDecode));
-        Add("Кодировать HTML", "", () => TransformSel(CodeEditOps.HtmlEncode));
-        Add("Раскодировать HTML", "", () => TransformSel(CodeEditOps.HtmlDecode));
-        Add("Показать пробелы", "", ToggleSpaces);
-        Add("Закладка", "Ctrl F2", ToggleBookmark);
-        Add("К парной скобке", "Ctrl ]", JumpBracket);
-        Add("Статистика", "", ShowStats);
-        Add("Копировать путь", "", CopyPath);
-        Add("Открыть папку файла", "", Reveal);
-        Add("Закрыть другие вкладки", "", CloseOthers);
-        Add("Вернуть закрытую вкладку", "", ReopenClosed);
-        Add("Поиск в папке", "", () => ToggleLeftMode("folder"));
-        Add("Структура файла", "", () => ToggleLeftMode("outline"));
-        Add("Справка по клавишам", "F1", ShowHelp);
-        Add("Режим дзен", "F11", ToggleZen);
+        void Add(string title, string keys, string hint, Action run) => _commands.Add((title, keys, hint, run));
+        Add("Открыть", "Ctrl O", "Открыть файл с диска.", OpenDialog);
+        Add("Новый файл", "Ctrl N", "Создать пустую вкладку.", NewDoc);
+        Add("Сохранить", "Ctrl S", "Записать текущий файл.", () => Save(false));
+        Add("Сохранить как", "Ctrl Shift S", "Записать файл под новым именем.", () => Save(true));
+        Add("Сохранить все", "Ctrl Alt S", "Записать все открытые вкладки.", SaveAll);
+        Add("Перечитать с диска", "F5", "Заново открыть файл, если его изменили снаружи.", ReloadNow);
+        Add("Сохранять в UTF 8", "", "Дальше сохранять этот файл в UTF 8.", () => SetEncoding("UTF 8"));
+        Add("Сохранять в Windows 1251", "", "Дальше сохранять этот файл в Windows 1251.", () => SetEncoding("Windows 1251"));
+        Add("Переводы строк LF", "", "При сохранении ставить переводы строк LF.", () => SetNewLine("\n"));
+        Add("Переводы строк CRLF", "", "При сохранении ставить переводы строк CRLF.", () => SetNewLine("\r\n"));
+        Add("К строке", "Ctrl G", "Перейти к номеру строки.", ShowGoto);
+        Add("Найти", "Ctrl F", "Найти слово в этом файле.", () => ShowFind(false));
+        Add("Заменить", "Ctrl H", "Найти слово и заменить его.", () => ShowFind(true));
+        Add("Несколько замен", "Ctrl Shift F", "Заменить сразу несколько пар было и стало.", ToggleMany);
+        Add("Формат документа", "", "Выровнять отступы JSON, YAML или XML.", FormatDoc);
+        Add("Проверить", "", "Проверить файл и показать ошибки.", RunCheck);
+        Add("Следующая ошибка", "F8", "Перейти к следующей ошибке проверки.", () => JumpIssue(1));
+        Add("Предыдущая ошибка", "Shift F8", "Перейти к предыдущей ошибке проверки.", () => JumpIssue(-1));
+        Add("Перенос строк", "", "Включить или выключить перенос длинных строк.", ToggleWrap);
+        Add("Следующее вхождение", "Ctrl D", "Добавить курсор на следующее такое же слово.", () => _multi.AddNextOccurrence());
+        Add("Все вхождения слова", "Ctrl Shift L", "Выделить все такие же слова.", () => _multi.SelectAllOccurrences());
+        Add("Курсор строкой выше", "Ctrl Alt Up", "Добавить курсор на строку выше.", () => _multi.AddVertical(-1));
+        Add("Курсор строкой ниже", "Ctrl Alt Down", "Добавить курсор на строку ниже.", () => _multi.AddVertical(1));
+        Add("Дублировать строку", "Ctrl Shift D", "Скопировать текущую строку ниже.", DuplicateLine);
+        Add("Строку вверх", "Alt Up", "Поднять текущую строку.", () => MoveLine(-1));
+        Add("Строку вниз", "Alt Down", "Опустить текущую строку.", () => MoveLine(1));
+        Add("Комментарий строки", "Ctrl /", "Закомментировать или открыть текущую строку.", ToggleComment);
+        Add("Сортировать строки А Я", "", "Отсортировать строки по алфавиту.", () => Transform(t => CodeEditOps.SortLines(t, false)));
+        Add("Сортировать строки Я А", "", "Отсортировать строки в обратном порядке.", () => Transform(t => CodeEditOps.SortLines(t, true)));
+        Add("Уникальные строки", "", "Убрать повторяющиеся строки.", () => Transform(CodeEditOps.UniqueLines));
+        Add("Перевернуть строки", "", "Развернуть порядок строк.", () => Transform(CodeEditOps.ReverseLines));
+        Add("Убрать пустые строки", "", "Удалить пустые строки.", () => Transform(CodeEditOps.DropEmpty));
+        Add("Обрезать пробелы справа", "", "Убрать пробелы в конце строк.", () => Transform(CodeEditOps.TrimRight));
+        Add("Склеить строки", "", "Склеить текст в одну строку.", () => Transform(CodeEditOps.JoinLines));
+        Add("Верхний регистр", "", "Сделать выделенный текст заглавным.", () => TransformSel(CodeEditOps.Upper));
+        Add("Нижний регистр", "", "Сделать выделенный текст строчным.", () => TransformSel(CodeEditOps.Lower));
+        Add("Как заголовок", "", "Сделать первые буквы слов заглавными.", () => TransformSel(CodeEditOps.Title));
+        Add("Табы в пробелы", "", "Заменить табы пробелами.", () => Transform(t => CodeEditOps.TabsToSpaces(t, _edit.Options.IndentationSize)));
+        Add("Пробелы в табы", "", "Заменить ведущие пробелы табами.", () => Transform(t => CodeEditOps.SpacesToTabs(t, _edit.Options.IndentationSize)));
+        Add("Сжать JSON", "", "Убрать лишние пробелы в JSON.", MinifyJson);
+        Add("Кодировать Base64", "", "Закодировать выделенный текст в Base64.", () => TransformSel(CodeEditOps.ToBase64));
+        Add("Раскодировать Base64", "", "Раскодировать выделенный текст из Base64.", () => TransformSel(Safe64));
+        Add("Кодировать адрес", "", "Закодировать выделенный текст для адреса.", () => TransformSel(CodeEditOps.UrlEncode));
+        Add("Раскодировать адрес", "", "Раскодировать выделенный адрес.", () => TransformSel(CodeEditOps.UrlDecode));
+        Add("Кодировать HTML", "", "Заменить спецзнаки HTML на коды.", () => TransformSel(CodeEditOps.HtmlEncode));
+        Add("Раскодировать HTML", "", "Вернуть спецзнаки HTML из кодов.", () => TransformSel(CodeEditOps.HtmlDecode));
+        Add("Показать пробелы", "", "Показать или скрыть пробелы и табы.", ToggleSpaces);
+        Add("Закладка", "Ctrl F2", "Поставить или снять закладку на текущей строке.", ToggleBookmark);
+        Add("К парной скобке", "Ctrl ]", "Перейти к парной скобке.", JumpBracket);
+        Add("Статистика", "", "Показать число строк, слов и знаков.", ShowStats);
+        Add("Копировать путь", "", "Скопировать полный путь файла.", CopyPath);
+        Add("Открыть папку файла", "", "Показать файл в проводнике.", Reveal);
+        Add("Закрыть другие вкладки", "", "Оставить только текущую вкладку.", CloseOthers);
+        Add("Вернуть закрытую вкладку", "", "Снова открыть последнюю закрытую вкладку.", ReopenClosed);
+        Add("Файлы папки", "", "Показать файлы папки открытого файла.", () => ToggleLeftMode("files"));
+        Add("Поиск в папке", "", "Искать слово во всех файлах этой папки.", () => ToggleLeftMode("folder"));
+        Add("Структура файла", "", "Показать разделы и ключи текущего файла.", () => ToggleLeftMode("outline"));
+        Add("Вернуть ленту", "Ctrl Shift B", "Снова показать верхние кнопки.", ToggleBars);
+        Add("Справка по клавишам", "F1", "Показать основные сочетания клавиш.", ShowHelp);
+        Add("Режим дзен", "F11", "Оставить только текст без панелей.", ToggleZen);
     }
 
     void BuildPalette()
@@ -591,20 +906,30 @@ public sealed partial class CodeEditorWindow
         _palette.Background = TemplateTheme.Brush(Color.FromArgb(0xCC, 0x08, 0x09, 0x0B));
         var card = new Border
         {
-            Width = 520,
-            MaxHeight = 420,
+            Width = 560,
+            MaxHeight = 480,
             Background = TemplateTheme.Brush(TemplateTheme.BgPanel),
             BorderBrush = TemplateTheme.Brush(TemplateTheme.Border),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(12),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(14),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 70, 0, 0)
+            Margin = new Thickness(0, 64, 0, 0)
         };
-        var stack = new StackPanel();
-        stack.Children.Add(_paletteFind);
+        var stack = new DockPanel();
+        var title = new TextBlock
+        {
+            Text = "Команды",
+            Foreground = TemplateTheme.Brush(TemplateTheme.Fg),
+            FontWeight = FontWeights.SemiBold,
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        DockPanel.SetDock(title, Dock.Top);
         _paletteFind.Margin = new Thickness(0, 0, 0, 8);
+        Tip(_paletteFind, "Начните печатать название команды");
+        DockPanel.SetDock(_paletteFind, Dock.Top);
         _paletteFind.TextChanged += (_, _) => FillPalette();
         _paletteFind.KeyDown += (_, e) =>
         {
@@ -613,9 +938,19 @@ public sealed partial class CodeEditorWindow
             if (e.Key == Key.Up) { MovePalette(-1); e.Handled = true; }
             if (e.Key == Key.Escape) { _palette.Visibility = Visibility.Collapsed; e.Handled = true; }
         };
-        _paletteList.MaxHeight = 320;
+        _paletteHint.Foreground = TemplateTheme.Brush(TemplateTheme.FgDim);
+        _paletteHint.TextWrapping = TextWrapping.Wrap;
+        _paletteHint.Margin = new Thickness(0, 8, 0, 0);
+        _paletteHint.MinHeight = 36;
+        DockPanel.SetDock(_paletteHint, Dock.Bottom);
+        _paletteList.MaxHeight = 300;
         _paletteList.MouseLeftButtonUp += (_, _) => RunPalette();
+        _paletteList.SelectionChanged += (_, _) => ShowPaletteHint();
+        _paletteList.MouseMove += PaletteHover;
         CompareWindow.HideBars(_paletteList);
+        stack.Children.Add(title);
+        stack.Children.Add(_paletteFind);
+        stack.Children.Add(_paletteHint);
         stack.Children.Add(_paletteList);
         card.Child = stack;
         _palette.Child = card;
@@ -640,12 +975,34 @@ public sealed partial class CodeEditorWindow
         _paletteList.Items.Clear();
         foreach (var cmd in _commands)
         {
-            if (q.Length > 0 && cmd.Title.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0)
+            if (q.Length > 0
+                && cmd.Title.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0
+                && cmd.Hint.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0)
                 continue;
-            _paletteList.Items.Add(cmd.Keys.Length == 0 ? cmd.Title : cmd.Title + "    " + cmd.Keys);
+            _paletteList.Items.Add(new PaletteItem(cmd.Title, cmd.Keys, cmd.Hint));
         }
         if (_paletteList.Items.Count > 0)
             _paletteList.SelectedIndex = 0;
+        ShowPaletteHint();
+    }
+
+    void ShowPaletteHint()
+    {
+        _paletteHint.Text = _paletteList.SelectedItem is PaletteItem item
+            ? item.Hint
+            : "Выберите команду. Стрелки двигают список, Enter запускает.";
+    }
+
+    void PaletteHover(object sender, MouseEventArgs e)
+    {
+        var hit = VisualTreeHelper.HitTest(_paletteList, e.GetPosition(_paletteList));
+        DependencyObject? node = hit?.VisualHit;
+        while (node != null && node is not ListBoxItem)
+            node = VisualTreeHelper.GetParent(node);
+        if (node is ListBoxItem row && row.DataContext is PaletteItem item)
+            _paletteHint.Text = item.Hint + (item.Keys.Length == 0 ? "" : "  " + item.Keys);
+        else if (node is ListBoxItem row2 && row2.Content is PaletteItem item2)
+            _paletteHint.Text = item2.Hint + (item2.Keys.Length == 0 ? "" : "  " + item2.Keys);
     }
 
     void MovePalette(int dir)
@@ -658,9 +1015,9 @@ public sealed partial class CodeEditorWindow
 
     void RunPalette()
     {
-        if (_paletteList.SelectedItem is not string label)
+        if (_paletteList.SelectedItem is not PaletteItem item)
             return;
-        var cmd = _commands.FirstOrDefault(c => label.StartsWith(c.Title, StringComparison.Ordinal));
+        var cmd = _commands.FirstOrDefault(c => c.Title == item.Title);
         _palette.Visibility = Visibility.Collapsed;
         cmd.Run?.Invoke();
         RefreshStatus();
@@ -686,7 +1043,7 @@ public sealed partial class CodeEditorWindow
                 "Ctrl Alt вверх или вниз: курсор на соседней строке.",
                 "Alt и протяжка: прямоугольное выделение столбца.",
                 "Ctrl B и Ctrl J: левая и правая панели.",
-                "Ctrl Shift P: все команды. F8: следующая ошибка. F5: перечитать файл. F11: дзен. Escape снимает лишние курсоры."
+                "Ctrl Shift P: все команды. Ctrl Shift B: верхняя лента. F8: следующая ошибка. F5: перечитать файл. F11: только текст. Escape снимает лишние курсоры."
             })
         };
         _help.Child = new Border
@@ -706,6 +1063,58 @@ public sealed partial class CodeEditorWindow
 
     void ShowHelp() => _help.Visibility = Visibility.Visible;
 
+    void BuildToast()
+    {
+        _toast.Visibility = Visibility.Collapsed;
+        _toast.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+        _toast.VerticalAlignment = VerticalAlignment.Bottom;
+        _toast.Margin = new Thickness(16, 0, 16, 36);
+        _toast.Padding = new Thickness(14, 8, 14, 8);
+        _toast.CornerRadius = new CornerRadius(8);
+        _toast.Background = TemplateTheme.Brush(TemplateTheme.BgPanel);
+        _toast.BorderBrush = TemplateTheme.Brush(TemplateTheme.AccentText);
+        _toast.BorderThickness = new Thickness(1);
+        _toast.IsHitTestVisible = false;
+        _toastText.Foreground = TemplateTheme.Brush(TemplateTheme.Fg);
+        _toastText.FontSize = 13;
+        _toastText.TextWrapping = TextWrapping.Wrap;
+        _toastText.MaxWidth = 520;
+        _toast.Child = _toastText;
+    }
+
+    void ShowToast(string text)
+    {
+        _toastText.Text = text;
+        _toast.Visibility = Visibility.Visible;
+        _toastWait.Stop();
+        _toastWait.Start();
+        _status.Text = text;
+    }
+
+    void PlaceOnUserScreen()
+    {
+        var cursor = System.Windows.Forms.Cursor.Position;
+        var work = System.Windows.Forms.Screen.FromPoint(cursor).WorkingArea;
+        Point tl = RadialLayout.DeviceToDip(this, work.Left, work.Top);
+        Point br = RadialLayout.DeviceToDip(this, work.Right, work.Bottom);
+        double workW = Math.Max(320, br.X - tl.X);
+        double workH = Math.Max(240, br.Y - tl.Y);
+        MinWidth = Math.Min(720, Math.Max(520, workW - 16));
+        MinHeight = Math.Min(480, Math.Max(360, workH - 16));
+        Width = Math.Max(MinWidth, Math.Min(1180, workW - 36));
+        Height = Math.Max(MinHeight, Math.Min(760, workH - 28));
+        Left = tl.X + Math.Max(8, (workW - Width) / 2);
+        Top = tl.Y + Math.Max(8, (workH - Height) / 2);
+        if (Left + Width > br.X - 8)
+            Left = Math.Max(tl.X + 8, br.X - Width - 8);
+        if (Top + Height > br.Y - 8)
+            Top = Math.Max(tl.Y + 8, br.Y - Height - 8);
+        if (Left < tl.X + 8)
+            Left = tl.X + 8;
+        if (Top < tl.Y + 8)
+            Top = tl.Y + 8;
+    }
+
     bool CanEditText() => _doc != null && !_doc.Schematic && !_doc.PlainOnly;
 
     void Transform(Func<string, string> op)
@@ -713,7 +1122,7 @@ public sealed partial class CodeEditorWindow
         if (!CanEditText())
             return;
         try { _edit.Document.Text = op(_edit.Text); }
-        catch (Exception ex) { _status.Text = CodeSay.From(ex); }
+        catch (Exception ex) { ShowToast(CodeSay.From(ex)); }
     }
 
     void TransformSel(Func<string, string> op)
@@ -727,20 +1136,20 @@ public sealed partial class CodeEditorWindow
             else
                 _edit.Document.Text = op(_edit.Text);
         }
-        catch (Exception ex) { _status.Text = CodeSay.From(ex); }
+        catch (Exception ex) { ShowToast(CodeSay.From(ex)); }
     }
 
     string Safe64(string text)
     {
         try { return CodeEditOps.FromBase64(text); }
-        catch { _status.Text = "Это не Base64."; return text; }
+        catch { ShowToast("Это не Base64."); return text; }
     }
 
     void MinifyJson()
     {
         if (!CanEditText() || _doc?.Lang != "json")
         {
-            _status.Text = "Сжатие есть для JSON.";
+            ShowToast("Сжатие есть для JSON.");
             return;
         }
         Transform(CodeEditOps.MinifyJson);
@@ -807,13 +1216,13 @@ public sealed partial class CodeEditorWindow
     {
         _edit.Options.ShowSpaces = !_edit.Options.ShowSpaces;
         _edit.Options.ShowTabs = _edit.Options.ShowSpaces;
-        _status.Text = _edit.Options.ShowSpaces ? "Пробелы видны." : "Пробелы скрыты.";
+        ShowToast(_edit.Options.ShowSpaces ? "Пробелы видны." : "Пробелы скрыты.");
     }
 
     void ShowStats()
     {
         var s = CodeEditOps.Stats(_edit.Text);
-        _status.Text = "Строк: " + s.Lines + "  слов: " + s.Words + "  знаков: " + s.Chars;
+        ShowToast("Строк: " + s.Lines + ", слов: " + s.Words + ", знаков: " + s.Chars);
     }
 
     void CopyPath()
@@ -821,7 +1230,7 @@ public sealed partial class CodeEditorWindow
         if (_doc != null && !string.IsNullOrWhiteSpace(_doc.Path))
         {
             System.Windows.Clipboard.SetText(_doc.Path);
-            _status.Text = "Путь скопирован.";
+            ShowToast("Путь скопирован.");
         }
     }
 
@@ -851,5 +1260,34 @@ public sealed partial class CodeEditorWindow
         _closed.RemoveAt(0);
         if (File.Exists(path))
             OpenPath(path);
+    }
+
+    static TextBlock Glyph(string hex, bool accent = false)
+    {
+        return new TextBlock
+        {
+            Text = char.ConvertFromUtf32(Convert.ToInt32(hex, 16)),
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 16,
+            Foreground = TemplateTheme.Brush(accent ? TemplateTheme.AccentText : TemplateTheme.Fg),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+    }
+
+    sealed class PaletteItem
+    {
+        public PaletteItem(string title, string keys, string hint)
+        {
+            Title = title;
+            Keys = keys;
+            Hint = hint;
+        }
+
+        public string Title { get; }
+        public string Keys { get; }
+        public string Hint { get; }
+
+        public override string ToString() => Keys.Length == 0 ? Title : Title + "    " + Keys;
     }
 }

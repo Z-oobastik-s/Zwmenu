@@ -21,6 +21,7 @@ public static class CodeOutline
                 "xml" or "html" => Xml(text),
                 "md" => Md(text),
                 "props" or "toml" => Props(text),
+                "text" => Sections(text),
                 _ => Code(text)
             };
         }
@@ -162,7 +163,7 @@ public static class CodeOutline
 
     static List<OutlineItem> Code(string text)
     {
-        var items = new List<OutlineItem>();
+        var items = Sections(text);
         string[] lines = text.Replace("\r\n", "\n").Split('\n');
         var rx = new Regex(@"\b(class|fun|function|def|void|public|private|async)\b");
         for (int i = 0; i < lines.Length; i++)
@@ -172,6 +173,33 @@ public static class CodeOutline
                 continue;
             if (rx.IsMatch(line))
                 items.Add(new OutlineItem(line.Length > 80 ? line[..80] : line, i + 1, 0));
+        }
+        return items.Take(300).ToList();
+    }
+
+    static List<OutlineItem> Sections(string text)
+    {
+        var items = new List<OutlineItem>();
+        string[] lines = text.Replace("\r\n", "\n").Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i].Trim();
+            if (line.Length < 3)
+                continue;
+            var boxed = Regex.Match(line, @"^={2,}\s*(.+?)\s*={2,}$");
+            if (boxed.Success)
+            {
+                items.Add(new OutlineItem(boxed.Groups[1].Value.Trim(), i + 1, 0));
+                continue;
+            }
+            var dashed = Regex.Match(line, @"^-{2,}\s*(.+?)\s*-{2,}$");
+            if (dashed.Success)
+            {
+                items.Add(new OutlineItem(dashed.Groups[1].Value.Trim(), i + 1, 0));
+                continue;
+            }
+            if (line.StartsWith('[') && line.EndsWith(']') && line.Length > 2)
+                items.Add(new OutlineItem(line, i + 1, 0));
         }
         return items.Take(300).ToList();
     }
@@ -187,5 +215,8 @@ public static class CodeOutline
         var yaml = Build("root:\n  child: 1\n", "yaml");
         if (!yaml.Any(i => i.Title == "child" && i.Depth == 1))
             throw new InvalidOperationException("yaml");
+        var log = Build("=== BentoBox ===\nOK\n=== Menu ===\n", "text");
+        if (log.Count != 2 || log[0].Title != "BentoBox" || log[1].Line != 3)
+            throw new InvalidOperationException("text");
     }
 }
