@@ -188,6 +188,25 @@ static class EdgeCarryCue
     }
 
     private static int _cursorOp;
+    private static readonly object CursorGate = new();
+
+    /// <summary>Курсор сейчас уведён на второй ноутбук, местную стрелку не возвращаем.</summary>
+    public static bool Parked => Volatile.Read(ref _want) == 2;
+
+    /// <summary>Если пустая стрелка осталась после сбоя, вернуть обычные курсоры.</summary>
+    public static void EnsureNormal()
+    {
+        if (Parked)
+            return;
+        if (!_cursorSwapped && !System.IO.File.Exists(MarkerPath))
+            return;
+        lock (CursorGate)
+        {
+            if (Parked)
+                return;
+            RestoreCursor();
+        }
+    }
 
     /// <summary>
     /// Смена системной стрелки на потоке мыши подвешивает курсор на сотни миллисекунд.
@@ -200,15 +219,18 @@ static class EdgeCarryCue
 
     private static void ApplyCursor(int op)
     {
-        if (op != Volatile.Read(ref _cursorOp))
-            return;
-        int want = Volatile.Read(ref _want);
-        if (want == 2)
-            BlankCursor(op);
-        else if (want == 1)
-            SwapCursor(op);
-        else
-            RestoreCursor();
+        lock (CursorGate)
+        {
+            if (op != Volatile.Read(ref _cursorOp))
+                return;
+            int want = Volatile.Read(ref _want);
+            if (want == 2)
+                BlankCursor(op);
+            else if (want == 1)
+                SwapCursor(op);
+            else
+                RestoreCursor();
+        }
     }
 
     private static readonly uint[] ArrowIds = { 32512, 32513, 32649, 32651, 32515, 32646 };

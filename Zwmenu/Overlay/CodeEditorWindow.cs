@@ -166,6 +166,8 @@ public sealed partial class CodeEditorWindow : Window
             RefreshInk();
         };
         _edit.TextArea.TextView.MouseMove += (_, _) => EditorCursors.KeepMouse(EditorCursors.IBeam);
+        _edit.PreviewMouseLeftButtonDown += OnEditClick;
+        _plain.PreviewMouseLeftButtonDown += OnPlainClick;
         _edit.TextArea.GotKeyboardFocus += (_, _) => KeepCaret();
         Activated += (_, _) => KeepCaret();
         _edit.TextChanged += (_, _) => OnEdited();
@@ -512,6 +514,13 @@ public sealed partial class CodeEditorWindow : Window
             });
             chip.Child = line;
             BindTabDrag(chip, doc);
+            chip.MouseRightButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                ShowDoc(doc);
+                chip.ContextMenu = TabMenu(doc);
+                chip.ContextMenu.IsOpen = true;
+            };
             _tabs.Children.Add(chip);
         }
         _tabs.AllowDrop = true;
@@ -1245,8 +1254,8 @@ public sealed partial class CodeEditorWindow : Window
         else if (e.Key == Key.F1) { ShowHelp(); e.Handled = true; }
         else if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.Control) { ToggleBookmark(); e.Handled = true; }
         else if (e.Key == Key.F2) { JumpBookmark(Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1); e.Handled = true; }
-        else if (e.Key == Key.Up && Keyboard.Modifiers == ModifierKeys.Alt) { MoveLine(-1); e.Handled = true; }
-        else if (e.Key == Key.Down && Keyboard.Modifiers == ModifierKeys.Alt) { MoveLine(1); e.Handled = true; }
+        else if (e.Key == Key.Up && (Keyboard.Modifiers == ModifierKeys.Alt || Keyboard.Modifiers == ModifierKeys.Control)) { MoveLine(-1); e.Handled = true; }
+        else if (e.Key == Key.Down && (Keyboard.Modifiers == ModifierKeys.Alt || Keyboard.Modifiers == ModifierKeys.Control)) { MoveLine(1); e.Handled = true; }
         else if (e.Key == Key.Up && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt)) { _multi.AddVertical(-1); RefreshStatus(); e.Handled = true; }
         else if (e.Key == Key.Down && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt)) { _multi.AddVertical(1); RefreshStatus(); e.Handled = true; }
         else if (e.Key == Key.OemCloseBrackets && Keyboard.Modifiers == ModifierKeys.Control) { JumpBracket(); e.Handled = true; }

@@ -1,17 +1,27 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace Zwmenu.Overlay;
 
 /// <summary>
 /// На части видеокарт стрелка пропадает над окном WPF, хотя клики доходят.
-/// Пока окно открыто, просим Windows нарисовать курсор ещё раз.
+/// Пока окно открыто, возвращаем видимый курсор и заново рисуем окно, если кадр оборвался.
 /// </summary>
 static class CursorKeep
 {
+    const int WmSetCursor = 0x0020;
     const int IdcArrow = 32512;
-    static readonly DispatcherTimer Timer = new() { Interval = TimeSpan.FromMilliseconds(420) };
+    const uint RdwInvalidate = 0x0001;
+    const uint RdwAllChildren = 0x0080;
+    const uint RdwUpdateNow = 0x0100;
+    const uint RdwFrame = 0x0400;
+    const int CursorShowing = 0x0001;
+
+    static readonly DispatcherTimer Timer = new() { Interval = TimeSpan.FromMilliseconds(280) };
     static readonly HashSet<Window> Open = new();
     static readonly HashSet<Window> Watched = new();
     static IntPtr _arrow;
@@ -39,15 +49,55 @@ static class CursorKeep
         if (!Watched.Add(window))
             return;
         if (window.Cursor == null)
-            window.Cursor = System.Windows.Input.Cursors.Arrow;
+            window.Cursor = Cursors.Arrow;
+        window.SnapsToDevicePixels = true;
+        window.UseLayoutRounding = true;
+        window.QueryCursor += OnQueryCursor;
         window.IsVisibleChanged += (_, _) => Sync(window);
+        window.ContentRendered += (_, _) => Repaint(window);
+        window.Activated += (_, _) => Repaint(window);
+        window.StateChanged += (_, _) => window.Dispatcher.BeginInvoke(() => Repaint(window), DispatcherPriority.Loaded);
+        window.SizeChanged += (_, _) => Repaint(window);
         window.Closed += (_, _) =>
         {
             Watched.Remove(window);
             Open.Remove(window);
             SyncTimer();
         };
+        Hook(window);
         Sync(window);
+        Repaint(window);
+    }
+
+    static void OnQueryCursor(object sender, QueryCursorEventArgs e)
+    {
+        if (e.Cursor != null || sender is not Window window)
+            return;
+        if (window.Cursor == Cursors.None)
+            return;
+        e.Cursor = window.Cursor ?? Cursors.Arrow;
+        e.Handled = true;
+    }
+
+    static void Hook(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            window.SourceInitialized += (_, _) => Hook(window);
+            return;
+        }
+        HwndSource.FromHwnd(hwnd)?.AddHook(OnMessage);
+    }
+
+    static IntPtr OnMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmSetCursor)
+        {
+            var source = HwndSource.FromHwnd(hwnd);
+            source?.Dispatcher.BeginInvoke(Paint, DispatcherPriority.Input);
+        }
+        return IntPtr.Zero;
     }
 
     static void Sync(Window window)
@@ -93,28 +143,66 @@ static class CursorKeep
                 return;
         }
         while (Interlocked.CompareExchange(ref _suspended, now - 1, now) != now);
+        Paint();
     }
 
     static void Paint()
     {
-        if (Volatile.Read(ref _suspended) > 0)
+        if (Volatile.Read(ref _suspended) > 0 || EdgeCarryCue.Parked)
             return;
+        if (PointerHiddenByWindow())
+            return;
+
+        EdgeCarryCue.EnsureNormal();
+        if (!CursorIsShowing())
+            EnsureShown();
+
         IntPtr cursor = GetCursor();
         if (cursor == IntPtr.Zero)
         {
             if (_arrow == IntPtr.Zero)
                 _arrow = LoadCursor(IntPtr.Zero, IdcArrow);
             cursor = _arrow;
+            if (cursor != IntPtr.Zero)
+                SetCursor(cursor);
         }
+    }
 
-        if (cursor != IntPtr.Zero)
-            SetCursor(cursor);
+    static bool PointerHiddenByWindow()
+    {
+        foreach (var window in Open)
+        {
+            if (!window.IsVisible || window.Cursor != Cursors.None)
+                continue;
+            if (window.IsMouseOver || window.IsActive)
+                return true;
+        }
+        return false;
+    }
+
+    static bool CursorIsShowing()
+    {
+        var info = new CursorInfo { CbSize = Marshal.SizeOf<CursorInfo>() };
+        if (!GetCursorInfo(ref info))
+            return true;
+        return (info.Flags & CursorShowing) != 0;
+    }
+
+    static void Repaint(Window window)
+    {
+        if (!window.IsVisible)
+            return;
+        window.InvalidateVisual();
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero)
+            return;
+        RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwInvalidate | RdwAllChildren | RdwUpdateNow | RdwFrame);
     }
 
     /// <summary>Счётчик ShowCursor общий. Если ушёл ниже нуля, стрелка есть, но её не рисуют.</summary>
     public static void EnsureShown()
     {
-        if (Volatile.Read(ref _suspended) > 0)
+        if (Volatile.Read(ref _suspended) > 0 || EdgeCarryCue.Parked)
             return;
         int count = ShowCursor(true);
         int guard = 0;
@@ -135,4 +223,20 @@ static class CursorKeep
 
     [DllImport("user32.dll")]
     static extern int ShowCursor(bool show);
+
+    [DllImport("user32.dll")]
+    static extern bool GetCursorInfo(ref CursorInfo info);
+
+    [DllImport("user32.dll")]
+    static extern bool RedrawWindow(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct CursorInfo
+    {
+        public int CbSize;
+        public int Flags;
+        public IntPtr Cursor;
+        public int X;
+        public int Y;
+    }
 }

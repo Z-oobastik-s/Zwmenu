@@ -436,6 +436,119 @@ public sealed partial class CodeEditorWindow
     static Color ShowInk(byte r, byte g, byte b) =>
         r + g + b < 36 ? Color.FromRgb(0x5A, 0x5A, 0x5A) : Color.FromRgb(r, g, b);
 
+    void OnEditClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount < 2 || _edit.Document == null)
+            return;
+        if (e.ClickCount >= 4)
+        {
+            _edit.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
+        int offset = EditOffsetAt(e);
+        if (e.ClickCount == 3)
+        {
+            var line = _edit.Document.GetLineByOffset(Math.Clamp(offset, 0, _edit.Document.TextLength));
+            _edit.Select(line.Offset, line.Length);
+            e.Handled = true;
+            return;
+        }
+
+        SelectToken(_edit.Document.Text, offset, (start, len) => _edit.Select(start, len));
+        e.Handled = true;
+    }
+
+    void OnPlainClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount < 2)
+            return;
+        if (e.ClickCount >= 4)
+        {
+            _plain.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
+        int offset = _plain.GetCharacterIndexFromPoint(e.GetPosition(_plain), true);
+        if (offset < 0)
+            offset = _plain.CaretIndex;
+        if (e.ClickCount == 3)
+        {
+            int line = _plain.GetLineIndexFromCharacterIndex(offset);
+            if (line < 0)
+                return;
+            int start = _plain.GetCharacterIndexFromLineIndex(line);
+            int len = _plain.GetLineLength(line);
+            _plain.Select(start, len);
+            e.Handled = true;
+            return;
+        }
+
+        SelectToken(_plain.Text, offset, (start, len) => _plain.Select(start, len));
+        e.Handled = true;
+    }
+
+    int EditOffsetAt(MouseButtonEventArgs e)
+    {
+        var view = _edit.TextArea.TextView;
+        var pos = e.GetPosition(view);
+        var hit = view.GetPosition(pos + view.ScrollOffset);
+        if (hit == null || _edit.Document == null)
+            return _edit.CaretOffset;
+        return _edit.Document.GetOffset(hit.Value.Line, hit.Value.Column);
+    }
+
+    static void SelectToken(string text, int offset, Action<int, int> select)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+        int at = Math.Clamp(offset, 0, text.Length - 1);
+        if (char.IsWhiteSpace(text[at]) && at > 0 && !char.IsWhiteSpace(text[at - 1]))
+            at--;
+        if (char.IsWhiteSpace(text[at]))
+            return;
+        int start = at;
+        int end = at + 1;
+        while (start > 0 && !char.IsWhiteSpace(text[start - 1]))
+            start--;
+        while (end < text.Length && !char.IsWhiteSpace(text[end]))
+            end++;
+        select(start, end - start);
+    }
+
+    ContextMenu TabMenu(Doc doc)
+    {
+        var menu = new ContextMenu
+        {
+            Background = TemplateTheme.Brush(TemplateTheme.BgPanel),
+            Foreground = TemplateTheme.Brush(TemplateTheme.Fg),
+            BorderBrush = TemplateTheme.Brush(TemplateTheme.Border),
+            Padding = new Thickness(4)
+        };
+        menu.Resources[System.Windows.SystemColors.MenuBrushKey] = TemplateTheme.Brush(TemplateTheme.BgPanel);
+        menu.Resources[System.Windows.SystemColors.MenuTextBrushKey] = TemplateTheme.Brush(TemplateTheme.Fg);
+        menu.Resources[System.Windows.SystemColors.HighlightBrushKey] = TemplateTheme.Brush(TemplateTheme.AccentSoft);
+        menu.Resources[System.Windows.SystemColors.HighlightTextBrushKey] = TemplateTheme.Brush(TemplateTheme.Fg);
+        var item = MenuRow("Скопировать путь", () => CopyTabPath(doc));
+        if (string.IsNullOrWhiteSpace(doc.Path))
+            item.IsEnabled = false;
+        menu.Items.Add(item);
+        return menu;
+    }
+
+    void CopyTabPath(Doc doc)
+    {
+        if (string.IsNullOrWhiteSpace(doc.Path))
+        {
+            _status.Text = "У этого файла ещё нет пути.";
+            return;
+        }
+        System.Windows.Clipboard.SetText(doc.Path);
+        ShowToast("Путь скопирован.");
+    }
+
     string CurrentSlice(int at, int len)
     {
         string text = _plain.Visibility == Visibility.Visible ? _plain.Text : _edit.Text;
