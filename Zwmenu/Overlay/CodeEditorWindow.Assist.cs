@@ -104,13 +104,17 @@ public sealed partial class CodeEditorWindow
     Border BuildInkPreview()
     {
         _inkPreview.Visibility = Visibility.Collapsed;
-        _inkPreview.Margin = new Thickness(0, 0, 0, 6);
-        _inkPreview.Padding = new Thickness(10, 8, 10, 8);
-        _inkPreview.Background = TemplateTheme.Brush(Color.FromRgb(0x12, 0x16, 0x1C));
+        _inkPreview.Margin = new Thickness(10, 0, 10, 10);
+        _inkPreview.Padding = new Thickness(10, 6, 10, 6);
+        _inkPreview.Background = TemplateTheme.Brush(Color.FromArgb(0xF2, 0x12, 0x16, 0x1C));
         _inkPreview.BorderBrush = TemplateTheme.Brush(TemplateTheme.Border);
         _inkPreview.BorderThickness = new Thickness(1);
         _inkPreview.CornerRadius = new CornerRadius(8);
-        _inkPreviewText.TextWrapping = TextWrapping.Wrap;
+        _inkPreview.VerticalAlignment = VerticalAlignment.Bottom;
+        _inkPreview.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
+        _inkPreview.IsHitTestVisible = false;
+        _inkPreviewText.TextWrapping = TextWrapping.NoWrap;
+        _inkPreviewText.TextTrimming = TextTrimming.CharacterEllipsis;
         _inkPreviewText.FontFamily = new FontFamily("Cascadia Mono, Consolas");
         _inkPreviewText.FontSize = 14;
         _inkPreview.Child = _inkPreviewText;
@@ -273,7 +277,6 @@ public sealed partial class CodeEditorWindow
         }
         KeepInkLast();
         _ink.Rebuild(_edit.Document);
-        _edit.TextArea.TextView.Redraw();
 
         string sample = _edit.SelectedText;
         if (string.IsNullOrWhiteSpace(sample))

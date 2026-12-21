@@ -102,13 +102,11 @@ public sealed partial class CodeEditorWindow
         DockPanel.SetDock(_manyBar, Dock.Top);
         DockPanel.SetDock(_gotoBar, Dock.Top);
         DockPanel.SetDock(tabsScroll, Dock.Top);
-        var inkBar = BuildInkPreview();
-        DockPanel.SetDock(inkBar, Dock.Top);
         center.Children.Add(_findBar);
         center.Children.Add(_manyBar);
         center.Children.Add(_gotoBar);
         center.Children.Add(tabsScroll);
-        center.Children.Add(inkBar);
+        body.Children.Add(BuildInkPreview());
         center.Children.Add(body);
 
         var work = new DockPanel();

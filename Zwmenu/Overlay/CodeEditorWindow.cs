@@ -444,6 +444,8 @@ public sealed partial class CodeEditorWindow : Window
         if (!plain)
             _edit.Focus();
         RefreshInk();
+        if (!plain)
+            _edit.TextArea.TextView.Redraw();
     }
 
     void StoreCurrent()
@@ -468,6 +470,7 @@ public sealed partial class CodeEditorWindow : Window
         if (_hint.IsOpen)
             ShowHints(false);
         RefreshInk();
+        _edit.TextArea.TextView.Redraw();
     }
 
     void PaintTabs()

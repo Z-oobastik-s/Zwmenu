@@ -386,21 +386,21 @@ static class TemplateTheme
             HorizontalAlignment = System.Windows.HorizontalAlignment.Right
         };
         if (window.ShowInTaskbar && window.ResizeMode != ResizeMode.NoResize)
-            buttons.Children.Add(FrameButton(MinMark(), "????????", () => window.WindowState = WindowState.Minimized, false));
+            buttons.Children.Add(FrameButton(MinMark(), "Свернуть", () => window.WindowState = WindowState.Minimized, false));
         if (CanResize(window))
         {
-            var max = FrameButton(BoxMark(), "??????????", () =>
+            var max = FrameButton(BoxMark(), "Развернуть", () =>
             {
                 window.WindowState = window.WindowState == WindowState.Maximized
                     ? WindowState.Normal
                     : WindowState.Maximized;
             }, false);
             window.StateChanged += (_, _) =>
-                Hint(max, window.WindowState == WindowState.Maximized ? "??????? ??????" : "??????????");
+                Hint(max, window.WindowState == WindowState.Maximized ? "Вернуть размер" : "Развернуть");
             buttons.Children.Add(max);
         }
 
-        buttons.Children.Add(FrameButton(CrossMark(), "???????", window.Close, true));
+        buttons.Children.Add(FrameButton(CrossMark(), "Закрыть", window.Close, true));
 
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition());
