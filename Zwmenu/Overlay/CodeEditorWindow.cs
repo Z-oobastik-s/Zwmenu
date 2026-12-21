@@ -1000,7 +1000,12 @@ public sealed partial class CodeEditorWindow : Window
                 ShowToast("Этот файл проверять не нужно.");
             return;
         }
-        var issues = CodeCheck.Inspect(_edit.Text, _doc.Lang);
+        IReadOnlyList<CodeIssue> issues = CodeCheck.Inspect(_edit.Text, _doc.Lang);
+        if (!loud)
+        {
+            int caret = _edit.TextArea.Caret.Line;
+            issues = issues.Where(issue => issue.Line != caret || !CodeCheck.IsOpenSetting(issue)).ToList();
+        }
         foreach (var issue in issues)
         {
             _marks.Add(issue);

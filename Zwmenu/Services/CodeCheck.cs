@@ -44,6 +44,12 @@ public static class CodeCheck
             .ToList();
     }
 
+    /// <summary>Строка ещё может стать настройкой: пока курсор на ней, не красим красным.</summary>
+    public static bool IsOpenSetting(CodeIssue issue) =>
+        issue.Message == "Нужна строка ключ=значение"
+        || issue.Message == "В TOML нужна строка ключ = значение"
+        || issue.Message.Contains("нет двоеточия", StringComparison.Ordinal);
+
     public static string ReplaceMany(string text, IReadOnlyList<(string From, string To)> pairs, bool matchCase, out int hits)
     {
         hits = 0;
@@ -221,13 +227,22 @@ public static class CodeCheck
     static void ParseProps(string text, List<CodeIssue> issues)
     {
         string[] lines = Split(text);
+        bool carried = false;
         for (int i = 0; i < lines.Length; i++)
         {
-            string line = lines[i].Trim();
+            string raw = lines[i];
+            string line = raw.Trim();
+            bool continued = carried;
+            carried = Continues(raw);
+            if (continued)
+                continue;
             if (line.Length == 0 || line.StartsWith('#') || line.StartsWith('!') || line.StartsWith(';') || line.StartsWith('['))
                 continue;
-            if (!line.Contains('=') && !line.Contains(':'))
-                issues.Add(new CodeIssue(i + 1, 1, Math.Max(1, lines[i].Length), "Нужна строка ключ=значение", true));
+            if (line.Contains('=') || line.Contains(':'))
+                continue;
+            if (!LooksLikeSetting(line))
+                continue;
+            issues.Add(new CodeIssue(i + 1, 1, Math.Max(1, raw.Length), "Нужна строка ключ=значение", true));
         }
     }
 
@@ -241,9 +256,29 @@ public static class CodeCheck
                 continue;
             if (line.StartsWith('[') && line.EndsWith(']'))
                 continue;
-            if (!line.Contains('='))
-                issues.Add(new CodeIssue(i + 1, 1, Math.Max(1, lines[i].Length), "В TOML нужна строка ключ = значение", true));
+            if (line.Contains('='))
+                continue;
+            if (!LooksLikeSetting(line))
+                continue;
+            issues.Add(new CodeIssue(i + 1, 1, Math.Max(1, lines[i].Length), "В TOML нужна строка ключ = значение", true));
         }
+    }
+
+    static bool LooksLikeSetting(string line)
+    {
+        if (line.Length == 0)
+            return false;
+        char first = line[0];
+        return first is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '.' or '$';
+    }
+
+    static bool Continues(string raw)
+    {
+        string line = raw.TrimEnd();
+        int n = 0;
+        for (int i = line.Length - 1; i >= 0 && line[i] == '\\'; i--)
+            n++;
+        return (n % 2) == 1;
     }
 
     static void ScanPairs(string text, string lang, List<CodeIssue> issues)
@@ -516,5 +551,21 @@ public static class CodeCheck
         var tab = Inspect("a: 1\n\tb: 2\n", "yaml");
         if (!tab.Any(i => i.Message.Contains("таб", StringComparison.Ordinal)))
             throw new InvalidOperationException("yaml таб");
+
+        var hello = Inspect("привет привет привет\n", "props");
+        if (hello.Any(i => i.Error))
+            throw new InvalidOperationException("параметры слово");
+        var miss = Inspect("enable true\n", "props");
+        if (!miss.Any(i => i.Message.Contains("ключ", StringComparison.Ordinal)))
+            throw new InvalidOperationException("параметры ключ");
+        var propsOk = Inspect("enable=true\n", "props");
+        if (propsOk.Any(i => i.Error))
+            throw new InvalidOperationException("параметры ок");
+        var carried = Inspect("name=hello \\\nworld\n", "props");
+        if (carried.Any(i => i.Error))
+            throw new InvalidOperationException("параметры перенос");
+        var tomlWord = Inspect("привет\n", "toml");
+        if (tomlWord.Any(i => i.Error))
+            throw new InvalidOperationException("toml слово");
     }
 }
