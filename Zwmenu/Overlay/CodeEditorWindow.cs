@@ -15,8 +15,10 @@ using ICSharpCode.AvalonEdit.Folding;
 using ICSharpCode.AvalonEdit.Rendering;
 using Zwmenu.Services;
 using CheckBox = System.Windows.Controls.CheckBox;
+using DragEventArgs = System.Windows.DragEventArgs;
 using ListBox = System.Windows.Controls.ListBox;
 using MessageBox = System.Windows.MessageBox;
+using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using Orientation = System.Windows.Controls.Orientation;
 using TextBox = System.Windows.Controls.TextBox;
 
@@ -47,6 +49,10 @@ public sealed partial class CodeEditorWindow : Window
     DockPanel _replaceRow = new();
     readonly Popup _hint = new();
     readonly ListBox _hintList = TemplateTheme.DarkList();
+    readonly TextBlock _hintHead = new();
+    readonly TextBlock _hintFoot = new();
+    readonly List<HintChoice> _hintItems = new();
+    int _hintAt;
     readonly Popup _recentPop = new();
     readonly ListBox _recentList = TemplateTheme.DarkList();
     readonly HitPainter _hits = new();
@@ -186,14 +192,7 @@ public sealed partial class CodeEditorWindow : Window
         WrapProblems(_problems);
         CompareWindow.HideBars(_problems);
 
-        _hintList.MaxHeight = 188;
-        _hintList.MinWidth = 200;
-        _hintList.MouseLeftButtonUp += (_, _) => AcceptHint();
-        CompareWindow.HideBars(_hintList);
-        _hint.Child = _hintList;
-        _hint.Placement = PlacementMode.Relative;
-        _hint.PlacementTarget = _edit;
-        _hint.StaysOpen = true;
+        BuildHintPopup();
 
         _recentList.MaxHeight = 240;
         _recentList.MinWidth = 280;
@@ -505,9 +504,14 @@ public sealed partial class CodeEditorWindow : Window
                 VerticalAlignment = VerticalAlignment.Center
             });
             chip.Child = line;
-            chip.MouseLeftButtonUp += (_, _) => ShowDoc(doc);
+            BindTabDrag(chip, doc);
             _tabs.Children.Add(chip);
         }
+        _tabs.AllowDrop = true;
+        _tabs.DragOver -= OnTabsDragOver;
+        _tabs.Drop -= OnTabsDrop;
+        _tabs.DragOver += OnTabsDragOver;
+        _tabs.Drop += OnTabsDrop;
     }
 
     void CloseDoc(Doc doc)
@@ -528,6 +532,88 @@ public sealed partial class CodeEditorWindow : Window
             return;
         }
         ShowDoc(_docs[Math.Clamp(at, 0, _docs.Count - 1)]);
+    }
+
+    void BindTabDrag(Border chip, Doc doc)
+    {
+        Point start = default;
+        bool armed = false;
+        chip.AllowDrop = true;
+        chip.Cursor = Cursors.Hand;
+        chip.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (e.OriginalSource is TextBlock mark && mark.Text == "\u00D7")
+                return;
+            start = e.GetPosition(chip);
+            armed = true;
+        };
+        chip.PreviewMouseMove += (_, e) =>
+        {
+            if (!armed || e.LeftButton != MouseButtonState.Pressed)
+                return;
+            Point now = e.GetPosition(chip);
+            if (Math.Abs(now.X - start.X) < 6 && Math.Abs(now.Y - start.Y) < 6)
+                return;
+            armed = false;
+            chip.Opacity = 0.55;
+            try { DragDrop.DoDragDrop(chip, doc, System.Windows.DragDropEffects.Move); }
+            finally { chip.Opacity = 1; PaintTabs(); }
+        };
+        chip.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            if (!armed)
+                return;
+            armed = false;
+            if (e.OriginalSource is TextBlock mark && mark.Text == "\u00D7")
+                return;
+            ShowDoc(doc);
+        };
+        chip.DragOver += (_, e) =>
+        {
+            e.Effects = e.Data.GetDataPresent(typeof(Doc)) ? System.Windows.DragDropEffects.Move : System.Windows.DragDropEffects.None;
+            e.Handled = true;
+            chip.BorderBrush = TemplateTheme.Brush(TemplateTheme.AccentText);
+        };
+        chip.DragLeave += (_, _) => PaintTabs();
+        chip.Drop += (_, e) =>
+        {
+            e.Handled = true;
+            if (e.Data.GetData(typeof(Doc)) is Doc moving)
+                MoveTab(moving, doc, e.GetPosition(chip).X > chip.ActualWidth / 2);
+        };
+    }
+
+    void OnTabsDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(Doc)) ? System.Windows.DragDropEffects.Move : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    void OnTabsDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(Doc)) is not Doc moving || _docs.Count == 0)
+            return;
+        MoveTab(moving, _docs[^1], true);
+        e.Handled = true;
+    }
+
+    void MoveTab(Doc moving, Doc target, bool after)
+    {
+        int from = _docs.IndexOf(moving);
+        int to = _docs.IndexOf(target);
+        if (from < 0 || to < 0 || ReferenceEquals(moving, target))
+        {
+            PaintTabs();
+            return;
+        }
+        _docs.RemoveAt(from);
+        if (from < to)
+            to--;
+        if (after)
+            to++;
+        to = Math.Clamp(to, 0, _docs.Count);
+        _docs.Insert(to, moving);
+        PaintTabs();
     }
 
     bool AskSave(Doc doc)
@@ -1228,6 +1314,90 @@ public sealed partial class CodeEditorWindow : Window
         e.Handled = true;
     }
 
+    void BuildHintPopup()
+    {
+        _hintList.MaxHeight = 196;
+        _hintList.MinWidth = 240;
+        _hintList.BorderThickness = new Thickness(0);
+        _hintList.Background = Brushes.Transparent;
+        _hintList.Padding = new Thickness(0);
+        _hintList.Focusable = false;
+        _hintList.MouseLeftButtonUp += (_, _) => AcceptHint();
+        _hintList.MouseMove += HintHover;
+        CompareWindow.HideBars(_hintList);
+        StyleHintList();
+
+        _hintHead.Foreground = TemplateTheme.Brush(TemplateTheme.FgDim);
+        _hintHead.FontSize = 11;
+        _hintHead.Margin = new Thickness(10, 8, 10, 4);
+        _hintFoot.Foreground = TemplateTheme.Brush(TemplateTheme.FgDim);
+        _hintFoot.FontSize = 11;
+        _hintFoot.Margin = new Thickness(10, 4, 10, 8);
+        _hintFoot.Text = "Enter вставить. Стрелки выбрать. Escape закрыть.";
+
+        var stack = new DockPanel();
+        DockPanel.SetDock(_hintHead, Dock.Top);
+        DockPanel.SetDock(_hintFoot, Dock.Bottom);
+        stack.Children.Add(_hintHead);
+        stack.Children.Add(_hintFoot);
+        stack.Children.Add(_hintList);
+
+        _hint.AllowsTransparency = true;
+        _hint.PopupAnimation = PopupAnimation.Fade;
+        _hint.Child = new Border
+        {
+            Background = TemplateTheme.Brush(TemplateTheme.BgPanel),
+            BorderBrush = TemplateTheme.Brush(TemplateTheme.AccentText),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            MinWidth = 260,
+            MaxWidth = 420,
+            Child = stack
+        };
+        _hint.Placement = PlacementMode.Relative;
+        _hint.PlacementTarget = _edit;
+        _hint.StaysOpen = true;
+    }
+
+    void StyleHintList()
+    {
+        var row = new FrameworkElementFactory(typeof(DockPanel));
+        row.SetValue(DockPanel.LastChildFillProperty, true);
+        row.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 4, 8, 4));
+
+        var count = new FrameworkElementFactory(typeof(TextBlock));
+        count.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(HintChoice.CountText)));
+        count.SetValue(TextBlock.ForegroundProperty, TemplateTheme.Brush(TemplateTheme.FgDim));
+        count.SetValue(TextBlock.FontSizeProperty, 11.0);
+        count.SetValue(DockPanel.DockProperty, Dock.Right);
+        count.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 0, 0, 0));
+        count.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+        var word = new FrameworkElementFactory(typeof(TextBlock));
+        word.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(HintChoice.Word)));
+        word.SetValue(TextBlock.ForegroundProperty, TemplateTheme.Brush(TemplateTheme.Fg));
+        word.SetValue(TextBlock.FontFamilyProperty, new FontFamily("Cascadia Mono, Consolas"));
+        word.SetValue(TextBlock.FontSizeProperty, 13.0);
+        word.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+
+        row.AppendChild(count);
+        row.AppendChild(word);
+        _hintList.ItemTemplate = new DataTemplate { VisualTree = row };
+
+        var item = new Style(typeof(ListBoxItem));
+        item.Setters.Add(new Setter(System.Windows.Controls.Control.PaddingProperty, new Thickness(2, 1, 2, 1)));
+        item.Setters.Add(new Setter(System.Windows.Controls.Control.BackgroundProperty, Brushes.Transparent));
+        item.Setters.Add(new Setter(System.Windows.Controls.Control.BorderThicknessProperty, new Thickness(0)));
+        item.Setters.Add(new Setter(System.Windows.Controls.Control.ForegroundProperty, TemplateTheme.Brush(TemplateTheme.Fg)));
+        var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
+        selected.Setters.Add(new Setter(System.Windows.Controls.Control.BackgroundProperty, TemplateTheme.Brush(TemplateTheme.AccentSoft)));
+        item.Triggers.Add(selected);
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(System.Windows.Controls.Control.BackgroundProperty, TemplateTheme.Brush(TemplateTheme.BtnHover)));
+        item.Triggers.Add(hover);
+        _hintList.ItemContainerStyle = item;
+    }
+
     void ShowHints(bool force)
     {
         if (_doc == null || _doc.Schematic)
@@ -1241,32 +1411,70 @@ public sealed partial class CodeEditorWindow : Window
         var words = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (string word in CodeHighlight.Words(_doc.Lang))
             words[word] = 0;
-        foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(_edit.Text, @"[\p{L}_][\p{L}\p{N}_]{1,}"))
+        foreach (Match match in Regex.Matches(_edit.Text, @"[\p{L}_][\p{L}\p{N}_]{1,}"))
         {
             words.TryGetValue(match.Value, out int n);
             words[match.Value] = n + 1;
         }
-        var list = words
+        _hintItems.Clear();
+        foreach (var pair in words
             .Where(p => p.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !p.Key.Equals(prefix, StringComparison.Ordinal))
-            .OrderByDescending(p => p.Value)
+            .OrderByDescending(p => p.Key.StartsWith(prefix, StringComparison.Ordinal))
+            .ThenByDescending(p => p.Value)
             .ThenBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
-            .Take(14)
-            .Select(p => p.Key)
-            .ToList();
-        if (list.Count == 0)
+            .Take(12))
+        {
+            _hintItems.Add(new HintChoice(pair.Key, pair.Value, prefix));
+        }
+        if (_hintItems.Count == 0)
         {
             _hint.IsOpen = false;
             return;
         }
-        _hintList.ItemsSource = list;
+        _hintAt = 0;
+        _hintHead.Text = _hintItems.Count == 1
+            ? "Подсказка из файла"
+            : "Подсказки: " + _hintItems.Count;
+        _hintList.ItemsSource = null;
+        _hintList.ItemsSource = _hintItems;
         _hintList.SelectedIndex = 0;
+        PlaceHint();
+        _hint.IsOpen = true;
+    }
+
+    void PlaceHint()
+    {
         var view = _edit.TextArea.TextView;
         var caret = _edit.TextArea.Caret.Position;
-        var visual = view.GetVisualPosition(new TextViewPosition(caret.Line, caret.Column), VisualYPosition.LineBottom);
+        var visual = view.GetVisualPosition(new TextViewPosition(caret.Line, Math.Max(1, caret.Column - CurrentPrefix().Length)), VisualYPosition.LineBottom);
         var local = visual - view.ScrollOffset;
-        _hint.HorizontalOffset = local.X + 48;
-        _hint.VerticalOffset = local.Y + 8;
-        _hint.IsOpen = true;
+        double gutter = _edit.ShowLineNumbers ? 52 : 8;
+        double x = Math.Max(8, local.X + gutter);
+        double y = local.Y + 6;
+        double room = _edit.ActualHeight - y - 12;
+        if (room < 120)
+            y = Math.Max(8, local.Y - 28 - Math.Min(196, 28 + _hintItems.Count * 26));
+        if (x + 260 > _edit.ActualWidth)
+            x = Math.Max(8, _edit.ActualWidth - 268);
+        _hint.HorizontalOffset = x;
+        _hint.VerticalOffset = y;
+    }
+
+    void HintHover(object sender, MouseEventArgs e)
+    {
+        var hit = VisualTreeHelper.HitTest(_hintList, e.GetPosition(_hintList));
+        DependencyObject? node = hit?.VisualHit;
+        while (node != null && node is not ListBoxItem)
+            node = VisualTreeHelper.GetParent(node);
+        if (node is ListBoxItem row)
+        {
+            int at = _hintList.ItemContainerGenerator.IndexFromContainer(row);
+            if (at >= 0)
+            {
+                _hintAt = at;
+                _hintList.SelectedIndex = at;
+            }
+        }
     }
 
     string CurrentPrefix()
@@ -1284,13 +1492,15 @@ public sealed partial class CodeEditorWindow : Window
         if (_hintList.Items.Count == 0)
             return;
         int next = Math.Clamp(_hintList.SelectedIndex + dir, 0, _hintList.Items.Count - 1);
+        _hintAt = next;
         _hintList.SelectedIndex = next;
         _hintList.ScrollIntoView(_hintList.SelectedItem);
     }
 
     void AcceptHint()
     {
-        if (_hintList.SelectedItem is not string word)
+        string? word = _hintList.SelectedItem is HintChoice choice ? choice.Word : _hintList.SelectedItem as string;
+        if (string.IsNullOrEmpty(word))
             return;
         string prefix = CurrentPrefix();
         int start = _edit.CaretOffset - prefix.Length;
@@ -1490,6 +1700,32 @@ public sealed partial class CodeEditorWindow : Window
         VerticalAlignment = VerticalAlignment.Center,
         Margin = new Thickness(0, 0, 6, 6)
     };
+
+    sealed class HintChoice
+    {
+        public HintChoice(string word, int count, string prefix)
+        {
+            Word = word;
+            Count = count;
+            Prefix = prefix;
+        }
+
+        public string Word { get; }
+        public int Count { get; }
+        public string Prefix { get; }
+        public string CountText => Count <= 0 ? "слово языка" : Count + " " + Raz(Count);
+
+        static string Raz(int n)
+        {
+            int n10 = n % 10;
+            int n100 = n % 100;
+            if (n10 == 1 && n100 != 11)
+                return "раз";
+            if (n10 is >= 2 and <= 4 && n100 is < 12 or > 14)
+                return "раза";
+            return "раз";
+        }
+    }
 
     sealed class Doc
     {

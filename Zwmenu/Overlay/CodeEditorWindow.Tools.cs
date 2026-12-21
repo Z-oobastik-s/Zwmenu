@@ -21,7 +21,6 @@ public sealed partial class CodeEditorWindow
     readonly Border _activity = new();
     readonly Border _palette = new();
     readonly Border _help = new();
-    readonly Border _restoreBar = new();
     readonly Border _toast = new();
     readonly TextBlock _toastText = new();
     readonly DispatcherTimer _toastWait = new() { Interval = TimeSpan.FromSeconds(3.4) };
@@ -62,24 +61,6 @@ public sealed partial class CodeEditorWindow
 
         _topBar.Child = BuildTop();
         _topBar.Padding = new Thickness(8, 8, 8, 4);
-
-        _restoreBar.Visibility = Visibility.Collapsed;
-        _restoreBar.Padding = new Thickness(8, 6, 8, 6);
-        _restoreBar.Background = TemplateTheme.Brush(TemplateTheme.BgPanel);
-        _restoreBar.BorderBrush = TemplateTheme.Brush(TemplateTheme.Border);
-        _restoreBar.BorderThickness = new Thickness(0, 0, 0, 1);
-        var restoreRow = new DockPanel();
-        var restoreBtn = IconBtn(Glyph("E89F"), "Вернуть верхнюю ленту. Ctrl Shift B", ToggleBars);
-        DockPanel.SetDock(restoreBtn, Dock.Left);
-        restoreRow.Children.Add(restoreBtn);
-        restoreRow.Children.Add(new TextBlock
-        {
-            Text = "Лента скрыта. Нажмите Ctrl Shift B или эту кнопку, чтобы вернуть.",
-            Foreground = TemplateTheme.Brush(TemplateTheme.Fg),
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0, 0, 0)
-        });
-        _restoreBar.Child = restoreRow;
 
         _activity.Width = 46;
         _activity.Background = TemplateTheme.Brush(TemplateTheme.BgPanel);
@@ -137,9 +118,7 @@ public sealed partial class CodeEditorWindow
         var bottom = BuildBottom();
         var chrome = new DockPanel();
         DockPanel.SetDock(_topBar, Dock.Top);
-        DockPanel.SetDock(_restoreBar, Dock.Top);
         chrome.Children.Add(_topBar);
-        chrome.Children.Add(_restoreBar);
 
         var root = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         DockPanel.SetDock(chrome, Dock.Top);
@@ -423,9 +402,8 @@ public sealed partial class CodeEditorWindow
     {
         _barOpen = !_barOpen;
         _topBar.Visibility = _barOpen ? Visibility.Visible : Visibility.Collapsed;
-        _restoreBar.Visibility = !_barOpen && !_zen ? Visibility.Visible : Visibility.Collapsed;
         if (!_barOpen)
-            ShowToast("Лента скрыта. Нажмите Ctrl Shift B, чтобы вернуть.");
+            ShowToast("Лента скрыта. Ctrl Shift B возвращает её.");
     }
 
     void ToggleZen()
@@ -435,7 +413,6 @@ public sealed partial class CodeEditorWindow
         _left.Visibility = _zen || !_leftOpen ? Visibility.Collapsed : Visibility.Visible;
         _right.Visibility = _zen || !_rightOpen ? Visibility.Collapsed : Visibility.Visible;
         _topBar.Visibility = _zen || !_barOpen ? Visibility.Collapsed : Visibility.Visible;
-        _restoreBar.Visibility = !_zen && !_barOpen ? Visibility.Visible : Visibility.Collapsed;
         if (_zen)
             ShowToast("Только текст. Escape или F11 возвращает панели.");
         else
