@@ -163,6 +163,7 @@ public sealed partial class CodeEditorWindow : Window
             RefreshStatus();
             _braces.Update(_edit);
             _edit.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
+            RefreshInk();
         };
         _edit.TextArea.TextView.MouseMove += (_, _) => EditorCursors.KeepMouse(EditorCursors.IBeam);
         _edit.TextArea.GotKeyboardFocus += (_, _) => KeepCaret();
@@ -193,6 +194,7 @@ public sealed partial class CodeEditorWindow : Window
         CompareWindow.HideBars(_problems);
 
         BuildHintPopup();
+        BindAssist();
 
         _recentList.MaxHeight = 240;
         _recentList.MinWidth = 280;
@@ -441,6 +443,7 @@ public sealed partial class CodeEditorWindow : Window
         Title = "Zwmenu: редактор" + (string.IsNullOrWhiteSpace(doc.Path) ? "" : "  " + Path.GetFileName(doc.Path));
         if (!plain)
             _edit.Focus();
+        RefreshInk();
     }
 
     void StoreCurrent()
@@ -464,6 +467,7 @@ public sealed partial class CodeEditorWindow : Window
         RefreshOutline();
         if (_hint.IsOpen)
             ShowHints(false);
+        RefreshInk();
     }
 
     void PaintTabs()
@@ -1214,7 +1218,10 @@ public sealed partial class CodeEditorWindow : Window
 
     void OnWindowKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control) { Save(false); e.Handled = true; }
+        if (e.Key == Key.Z && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { RedoEdit(); e.Handled = true; }
+        else if (e.Key == Key.Y && Keyboard.Modifiers == ModifierKeys.Control) { RedoEdit(); e.Handled = true; }
+        else if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control) { UndoEdit(); e.Handled = true; }
+        else if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control) { Save(false); e.Handled = true; }
         else if (e.Key == Key.S && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { Save(true); e.Handled = true; }
         else if (e.Key == Key.S && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt)) { SaveAll(); e.Handled = true; }
         else if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control) { OpenDialog(); e.Handled = true; }
@@ -1249,6 +1256,7 @@ public sealed partial class CodeEditorWindow : Window
         else if (e.Key == Key.Escape)
         {
             if (_hint.IsOpen) { _hint.IsOpen = false; e.Handled = true; }
+            else if (_assist.Visibility == Visibility.Visible) { HideAssist(); e.Handled = true; }
             else if (_findBar.Visibility == Visibility.Visible) { HideFind(); e.Handled = true; }
             else if (_gotoBar.Visibility == Visibility.Visible) { _gotoBar.Visibility = Visibility.Collapsed; e.Handled = true; }
             else if (_manyBar.Visibility == Visibility.Visible) { _manyBar.Visibility = Visibility.Collapsed; e.Handled = true; }

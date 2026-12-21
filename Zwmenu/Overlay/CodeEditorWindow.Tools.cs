@@ -74,6 +74,7 @@ public sealed partial class CodeEditorWindow
         _left.BorderBrush = TemplateTheme.Brush(TemplateTheme.Border);
         _left.BorderThickness = new Thickness(0, 0, 1, 0);
         _left.Child = BuildLeft();
+        WrapPane(_left, left: true);
 
         _right.Width = 0;
         _right.Visibility = Visibility.Collapsed;
@@ -81,6 +82,7 @@ public sealed partial class CodeEditorWindow
         _right.BorderBrush = TemplateTheme.Brush(TemplateTheme.Border);
         _right.BorderThickness = new Thickness(1, 0, 0, 0);
         _right.Child = BuildRight();
+        WrapPane(_right, left: false);
 
         var tabsScroll = new ScrollViewer
         {
@@ -100,10 +102,13 @@ public sealed partial class CodeEditorWindow
         DockPanel.SetDock(_manyBar, Dock.Top);
         DockPanel.SetDock(_gotoBar, Dock.Top);
         DockPanel.SetDock(tabsScroll, Dock.Top);
+        var inkBar = BuildInkPreview();
+        DockPanel.SetDock(inkBar, Dock.Top);
         center.Children.Add(_findBar);
         center.Children.Add(_manyBar);
         center.Children.Add(_gotoBar);
         center.Children.Add(tabsScroll);
+        center.Children.Add(inkBar);
         center.Children.Add(body);
 
         var work = new DockPanel();
@@ -130,6 +135,7 @@ public sealed partial class CodeEditorWindow
         BuildPalette();
         BuildHelp();
         BuildToast();
+        BuildAssist();
         _toastWait.Tick += (_, _) =>
         {
             _toastWait.Stop();
@@ -140,6 +146,7 @@ public sealed partial class CodeEditorWindow
         host.Children.Add(root);
         host.Children.Add(_palette);
         host.Children.Add(_help);
+        host.Children.Add(_assist);
         host.Children.Add(_toast);
         return host;
     }
@@ -282,6 +289,7 @@ public sealed partial class CodeEditorWindow
         StretchList(_files);
         StretchList(_outline);
         StretchList(_folderHits);
+        WrapHits(_folderHits);
         CompareWindow.HideBars(_files);
         CompareWindow.HideBars(_outline);
         CompareWindow.HideBars(_folderHits);
@@ -317,6 +325,15 @@ public sealed partial class CodeEditorWindow
         dock.Children.Add(_rightTitle);
         dock.Children.Add(_rightNote);
         return dock;
+    }
+
+    static void WrapHits(ListBox list)
+    {
+        var text = new FrameworkElementFactory(typeof(TextBlock));
+        text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding());
+        text.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+        text.SetValue(TextBlock.MarginProperty, new Thickness(2, 3, 2, 3));
+        list.ItemTemplate = new DataTemplate { VisualTree = text };
     }
 
     static void StretchList(ListBox list)
@@ -361,7 +378,7 @@ public sealed partial class CodeEditorWindow
         else
         {
             _leftOpen = true;
-            Slide(_left, LeftPane);
+            Slide(_left, _leftWidth);
             ShowLeft(mode);
         }
         PaintActs();
@@ -374,7 +391,7 @@ public sealed partial class CodeEditorWindow
         else
         {
             _rightOpen = true;
-            Slide(_right, RightPane);
+            Slide(_right, _rightWidth);
             ShowRight(mode);
         }
         PaintActs();
@@ -385,7 +402,7 @@ public sealed partial class CodeEditorWindow
         _leftOpen = !_leftOpen;
         if (_leftOpen)
             ShowLeft(_leftMode);
-        Slide(_left, _leftOpen ? LeftPane : 0);
+        Slide(_left, _leftOpen ? _leftWidth : 0);
         PaintActs();
     }
 
@@ -394,7 +411,7 @@ public sealed partial class CodeEditorWindow
         _rightOpen = !_rightOpen;
         if (_rightOpen)
             ShowRight(_rightMode);
-        Slide(_right, _rightOpen ? RightPane : 0);
+        Slide(_right, _rightOpen ? _rightWidth : 0);
         PaintActs();
     }
 
@@ -683,7 +700,7 @@ public sealed partial class CodeEditorWindow
     {
         ShowFind(false);
         _rightOpen = true;
-        Slide(_right, RightPane);
+        Slide(_right, _rightWidth);
         ShowRight("hits");
     }
 
@@ -693,7 +710,7 @@ public sealed partial class CodeEditorWindow
         {
             FillHitsQuiet();
             _rightOpen = true;
-            Slide(_right, RightPane);
+            Slide(_right, _rightWidth);
             ShowRight("hits");
         }
         catch (Exception ex)
@@ -1020,7 +1037,8 @@ public sealed partial class CodeEditorWindow
                 "Ctrl Alt вверх или вниз: курсор на соседней строке.",
                 "Alt и протяжка: прямоугольное выделение столбца.",
                 "Ctrl B и Ctrl J: левая и правая панели.",
-                "Ctrl Shift P: все команды. Ctrl Shift B: верхняя лента. F8: следующая ошибка. F5: перечитать файл. F11: только текст. Escape снимает лишние курсоры."
+                "Ctrl Shift P: все команды. Ctrl Shift B: верхняя лента. Ctrl Z отменяет. Ctrl Shift Z или Ctrl Y повторяет. F8: следующая ошибка. F5: перечитать файл. F11: только текст. Escape снимает лишние курсоры.",
+                "Край панели можно потянуть мышью. Правая кнопка в тексте открывает перевод и объяснение параметра."
             })
         };
         _help.Child = new Border

@@ -48,6 +48,8 @@ public partial class App: Application
                 CodeOpen.SelfCheck();
                 CodeCodec.SelfCheck();
                 CodeCheck.SelfCheck();
+                McInk.SelfCheck();
+                CodeExplain.SelfCheck();
                 CodeHighlight.SelfCheck();
                 CodeEditOps.SelfCheck();
                 CodeOutline.SelfCheck();

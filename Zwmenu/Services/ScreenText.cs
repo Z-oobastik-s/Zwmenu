@@ -147,6 +147,24 @@ public static class ScreenText
         return await TryTranslate(text, MemoryAsync, ct).ConfigureAwait(false) ?? "";
     }
 
+    /// <summary>Перевод для редактора: русский текст уходит на английский, остальной на русский.</summary>
+    public static async Task<string> TranslateEditorAsync(string text, CancellationToken ct)
+    {
+        text = (text ?? "").Trim();
+        if (text.Length == 0)
+            return "";
+        if (text.Length > 4000)
+            text = text[..4000];
+        string target = IsMostlyCyrillic(text) ? "en" : "ru";
+        string? google = await TryTranslate(text, (part, token) => GoogleToAsync(part, target, token), ct).ConfigureAwait(false);
+        if (!string.IsNullOrEmpty(google))
+            return google;
+        if (ct.IsCancellationRequested)
+            throw new OperationCanceledException(ct);
+        string pair = target == "en" ? "ru|en" : "en|ru";
+        return await TryTranslate(text, (part, token) => MemoryPairAsync(part, pair, token), ct).ConfigureAwait(false) ?? "";
+    }
+
     private static async Task<string?> TryTranslate(string text, Func<string, CancellationToken, Task<string>> call, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -184,9 +202,12 @@ public static class ScreenText
         return letters > 0 && cyr * 2 >= letters;
     }
 
-    private static async Task<string> GoogleAsync(string text, CancellationToken ct)
+    private static Task<string> GoogleAsync(string text, CancellationToken ct) =>
+        GoogleToAsync(text, "ru", ct);
+
+    private static async Task<string> GoogleToAsync(string text, string target, CancellationToken ct)
     {
-        string url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t&q="
+        string url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" + target + "&dt=t&q="
             + Uri.EscapeDataString(text);
         string json = await Http.GetStringAsync(url, ct).ConfigureAwait(false);
         using var doc = JsonDocument.Parse(json);
@@ -202,9 +223,12 @@ public static class ScreenText
         return sb.ToString().Trim();
     }
 
-    private static async Task<string> MemoryAsync(string text, CancellationToken ct)
+    private static Task<string> MemoryAsync(string text, CancellationToken ct) =>
+        MemoryPairAsync(text, "en|ru", ct);
+
+    private static async Task<string> MemoryPairAsync(string text, string pair, CancellationToken ct)
     {
-        string url = "https://api.mymemory.translated.net/get?langpair=en|ru&q=" + Uri.EscapeDataString(text);
+        string url = "https://api.mymemory.translated.net/get?langpair=" + pair + "&q=" + Uri.EscapeDataString(text);
         string json = await Http.GetStringAsync(url, ct).ConfigureAwait(false);
         using var doc = JsonDocument.Parse(json);
         string value = doc.RootElement.GetProperty("responseData").GetProperty("translatedText").GetString() ?? "";
