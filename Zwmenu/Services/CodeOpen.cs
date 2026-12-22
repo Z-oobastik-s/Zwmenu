@@ -1,8 +1,10 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
+using Zwmenu.Thumbs;
 
 namespace Zwmenu.Services;
 
@@ -18,25 +20,36 @@ public static class CodeOpen
 
     public static bool TakeRequest(string[] args)
     {
-        if (!TryArg(args, out string path))
+        bool empty = WantsEmpty(args);
+        if (!empty && !TryArg(args, out _))
             return false;
+        string path = "";
+        if (!empty)
+            TryArg(args, out path);
         if (!SeatLock.Allowed())
         {
             Environment.Exit(0);
             return true;
         }
         WindowFront.AllowOthers();
-        if (!TrySend(path))
+        if (!HandOff(path))
             return false;
         Environment.Exit(0);
         return true;
     }
 
+    public static void StartListen()
+    {
+        if (_cts != null)
+            return;
+        _cts = new CancellationTokenSource();
+        _ = Listen(_cts.Token);
+    }
+
     public static void StartServer()
     {
         Install();
-        _cts = new CancellationTokenSource();
-        _ = Listen(_cts.Token);
+        StartListen();
     }
 
     public static void StopServer()
@@ -49,9 +62,13 @@ public static class CodeOpen
     {
         if (!SeatLock.Allowed())
             return;
-        if (!TryArg(args, out string path))
+        if (TryArg(args, out string path))
+        {
+            Zwmenu.Overlay.CodeEditorWindow.ShowFile(path);
             return;
-        Zwmenu.Overlay.CodeEditorWindow.ShowFile(path);
+        }
+        if (WantsEmpty(args))
+            Zwmenu.Overlay.CodeEditorWindow.ShowEmpty();
     }
 
     public static void Install()
@@ -61,12 +78,16 @@ public static class CodeOpen
             string? exe = Environment.ProcessPath;
             if (string.IsNullOrWhiteSpace(exe))
                 return;
-            string command = Command(exe);
+            string? dir = Path.GetDirectoryName(exe);
+            string editor = string.IsNullOrEmpty(dir) ? "" : Path.Combine(dir, "ZwmenuEditor.exe");
+            bool hasEditor = editor.Length > 0 && File.Exists(editor);
+            string command = hasEditor ? "\"" + editor + "\" \"%1\"" : Command(exe);
+            string icon = hasEditor ? editor + ",0" : exe + ",0";
             bool changed = false;
             using (var prog = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + ProgId))
             {
                 changed |= Set(prog, "", "Редактор Zwmenu");
-                changed |= Set(prog, "DefaultIcon", exe + ",0");
+                changed |= Set(prog, "DefaultIcon", icon);
                 using var open = prog?.CreateSubKey(@"shell\open\command");
                 changed |= Set(open, "", command);
             }
@@ -77,6 +98,17 @@ public static class CodeOpen
                 using var types = app?.CreateSubKey("SupportedTypes");
                 foreach (string ext in CodeFiles.Extensions)
                     changed |= Set(types, ext, "");
+            }
+
+            if (hasEditor)
+            {
+                using var editorApp = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\ZwmenuEditor.exe");
+                changed |= Set(editorApp, "FriendlyAppName", "Редактор Zwmenu");
+                using var editorTypes = editorApp?.CreateSubKey("SupportedTypes");
+                foreach (string ext in CodeFiles.Extensions)
+                    changed |= Set(editorTypes, ext, "");
+                using var editorOpen = editorApp?.CreateSubKey(@"shell\open\command");
+                changed |= Set(editorOpen, "", "\"" + editor + "\" \"%1\"");
             }
 
             foreach (string ext in CodeFiles.Extensions)
@@ -109,6 +141,11 @@ public static class CodeOpen
     {
         if (!Command("C:\\Zwmenu\\Zwmenu.exe").Contains("--edit", StringComparison.Ordinal))
             throw new InvalidOperationException("команда");
+        string sample = WriteTemp(".txt", "ok");
+        if (!TryArg(new[] { sample }, out string loose) || !string.Equals(loose, Path.GetFullPath(sample), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("путь");
+        if (!WantsEmpty(new[] { "--editor" }))
+            throw new InvalidOperationException("пустой");
         if (!CodeFiles.CanOpen(WriteTemp(".yml", "ok: true")))
             throw new InvalidOperationException("yml");
         if (CodeFiles.LanguageOf("plugin.yml") != "yaml" || CodeFiles.LanguageOf("a.litematic") != "litematic")
@@ -124,6 +161,20 @@ public static class CodeOpen
         return path;
     }
 
+    public static bool Wants(string[] args) => WantsEmpty(args) || TryArg(args, out _);
+
+    public static bool WantsEmpty(string[] args)
+    {
+        if (TryArg(args, out _))
+            return false;
+        foreach (string arg in args)
+        {
+            if (string.Equals(arg, "--editor", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
     public static bool TryArg(string[] args, out string path)
     {
         path = "";
@@ -134,7 +185,68 @@ public static class CodeOpen
             if (i + 1 >= args.Length)
                 return false;
             path = string.Join(" ", args.Skip(i + 1)).Trim().Trim('"');
-            return path.Length > 0 && File.Exists(path);
+            return path.Length > 0;
+        }
+
+        var loose = args.Where(a => a.Length > 0 && !a.StartsWith('-')).Select(a => a.Trim().Trim('"')).ToList();
+        if (loose.Count == 0)
+            return false;
+        string joined = string.Join(" ", loose);
+        if (AcceptLoose(joined))
+        {
+            path = Path.GetFullPath(joined);
+            return true;
+        }
+        foreach (string one in loose)
+        {
+            if (!AcceptLoose(one))
+                continue;
+            path = Path.GetFullPath(one);
+            return true;
+        }
+        return false;
+    }
+
+    static bool AcceptLoose(string candidate)
+    {
+        if (candidate.Length == 0 || !File.Exists(candidate))
+            return false;
+        if (PhotoCodec.IsImagePath(candidate) || VideoOpen.IsVideoPath(candidate) || MusicOpen.IsMusicPath(candidate))
+            return false;
+        return true;
+    }
+
+    static bool HandOff(string path)
+    {
+        if (TrySend(path))
+            return true;
+        if (!OtherHostRunning())
+            return false;
+        for (int i = 0; i < 80; i++)
+        {
+            Thread.Sleep(150);
+            if (TrySend(path))
+                return true;
+            if (!OtherHostRunning())
+                return false;
+        }
+        return false;
+    }
+
+    static bool OtherHostRunning()
+    {
+        int self = Environment.ProcessId;
+        foreach (var proc in Process.GetProcessesByName("Zwmenu"))
+        {
+            try
+            {
+                if (proc.Id != self)
+                    return true;
+            }
+            finally
+            {
+                proc.Dispose();
+            }
         }
         return false;
     }
@@ -151,7 +263,9 @@ public static class CodeOpen
                 if (!pipe.IsConnected)
                     continue;
                 string path = ReadPacket(pipe);
-                if (File.Exists(path))
+                if (path.Length == 0)
+                    Zwmenu.Overlay.CodeEditorWindow.ShowEmpty();
+                else
                     Zwmenu.Overlay.CodeEditorWindow.ShowFile(path);
             }
             catch (OperationCanceledException)

@@ -346,6 +346,9 @@ public static class AppUpdate
         VerifyStage(stage, files);
         if (!File.Exists(Path.Combine(stage, "Zwmenu.exe")) || !File.Exists(Path.Combine(stage, "Zwmenu.dll")))
             throw new InvalidDataException("zip");
+        if (files.Any(f => string.Equals(f.Path, "ZwmenuEditor.exe", StringComparison.OrdinalIgnoreCase))
+            && !File.Exists(Path.Combine(stage, "ZwmenuEditor.exe")))
+            throw new InvalidDataException("zip");
 
         WriteApplyScript(stage, install);
     }
@@ -453,6 +456,8 @@ public static class AppUpdate
         text.AppendLine("if errorlevel 8 goto fail");
         text.Append("if not exist \"").Append(Path.Combine(toDir, "Zwmenu.exe")).AppendLine("\" goto fail");
         text.Append("if not exist \"").Append(Path.Combine(toDir, "Zwmenu.dll")).AppendLine("\" goto fail");
+        text.Append("if exist \"").Append(Path.Combine(fromDir, "ZwmenuEditor.exe")).Append("\" if not exist \"")
+            .Append(Path.Combine(toDir, "ZwmenuEditor.exe")).AppendLine("\" goto fail");
         text.Append("start \"\" \"").Append(exe).AppendLine("\" --updated");
         text.AppendLine("goto done");
         text.AppendLine(":fail");

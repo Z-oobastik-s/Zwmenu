@@ -13,7 +13,7 @@
     <ApplicationIcon>Assets\zwmenu.ico</ApplicationIcon>
     <RootNamespace>Zwmenu</RootNamespace>
     <AssemblyName>Zwmenu</AssemblyName>
-    <Version>1.4.49</Version>
+    <Version>1.4.50</Version>
     <Product>Zwmenu</Product>
     <Description>Desktop radial action menu for Windows</Description>
   </PropertyGroup>
@@ -42,6 +42,15 @@
   <ItemGroup>
     <ProjectReference Include="..\Zwmenu.Thumbs\Zwmenu.Thumbs.csproj" />
   </ItemGroup>
+
+  <!-- Отдельный exe в корне: FileZilla и похожие программы выбирают его как редактор. -->
+  <Target Name="BuildEditorExe" AfterTargets="Build">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\scripts\build-editor.ps1&quot; -OutDir &quot;$(OutDir.TrimEnd('\'))&quot; -Version $(Version)" />
+  </Target>
+
+  <Target Name="PublishEditorExe" AfterTargets="Publish">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\scripts\build-editor.ps1&quot; -OutDir &quot;$(PublishDir.TrimEnd('\'))&quot; -Version $(Version)" />
+  </Target>
 
   <!-- dllhost грузит эскизы отдельно от Zwmenu.exe: рядом Thumbs.runtimeconfig и deps. -->
   <Target Name="CopyThumbsComHost" AfterTargets="Build">

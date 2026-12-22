@@ -3,7 +3,7 @@
 ; Настройки остаются в %LOCALAPPDATA%\Zwmenu и при переустановке не затираются.
 
 #define MyAppName "Zwmenu"
-#define MyAppVersion "1.4.49"
+#define MyAppVersion "1.4.50"
 #define MyAppExeName "Zwmenu.exe"
 #define PublishDir "..\publish\win-x64"
 
@@ -29,7 +29,7 @@ CloseApplications=force
 RestartApplications=no
 VersionInfoProductName=Zwmenu
 VersionInfoDescription=Установщик Zwmenu
-VersionInfoVersion=1.4.49.0
+VersionInfoVersion=1.4.50.0
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
@@ -48,6 +48,7 @@ Source: "{#PublishDir}\Data\*"; DestDir: "{app}\Data"; Flags: ignoreversion recu
 
 [Icons]
 Name: "{autoprograms}\Zwmenu"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
+Name: "{autoprograms}\Редактор Zwmenu"; Filename: "{app}\ZwmenuEditor.exe"; IconFilename: "{app}\ZwmenuEditor.exe"
 Name: "{autodesktop}\Zwmenu"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
@@ -59,6 +60,7 @@ var
   ResultCode: Integer;
 begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Zwmenu.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ZwmenuEditor.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(400);
 end;
 

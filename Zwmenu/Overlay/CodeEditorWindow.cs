@@ -91,7 +91,9 @@ public sealed partial class CodeEditorWindow : Window
             app.Dispatcher.BeginInvoke(() => ShowFile(path));
             return;
         }
-        Ensure().OpenPath(path);
+        var win = Ensure();
+        win.OpenPath(path);
+        WindowFront.Bring(win);
     }
 
     public static void ShowEmpty()
@@ -107,6 +109,7 @@ public sealed partial class CodeEditorWindow : Window
         var win = Ensure();
         if (win._docs.Count == 0)
             win.NewDoc();
+        WindowFront.Bring(win);
     }
 
     static CodeEditorWindow Ensure()

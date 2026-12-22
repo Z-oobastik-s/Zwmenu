@@ -24,6 +24,8 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $exe = Join-Path $root "publish\win-x64\Zwmenu.exe"
 $fileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion
 if ($fileVersion -ne "${version}.0") { throw "V programme versiya $fileVersion, a v proekte $version" }
+$editorExe = Join-Path $root "publish\win-x64\ZwmenuEditor.exe"
+if (-not (Test-Path -LiteralPath $editorExe)) { throw "Net publish\win-x64\ZwmenuEditor.exe" }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $root "dist") | Out-Null
 $pub = Join-Path $root "publish\win-x64"
@@ -131,7 +133,7 @@ if ($null -ne $prevText -and "$prevText".Trim().StartsWith("{")) {
 }
 
 if (-not $FullOnly -and $changed.Count -gt 0) {
-  $must = @("Zwmenu.exe", "Zwmenu.dll")
+  $must = @("Zwmenu.exe", "Zwmenu.dll", "ZwmenuEditor.exe")
   foreach ($name in $must) {
     if (-not ($changed | Where-Object { $_.path -eq $name })) {
       $row = $manifestObj.files | Where-Object { $_.path -eq $name } | Select-Object -First 1
@@ -185,6 +187,7 @@ if (-not $FullOnly -and $changed.Count -gt 0) {
         if (-not $names.ContainsKey("Zwmenu.patch.json")) { throw "V zaplate net Zwmenu.patch.json" }
         if (-not $names.ContainsKey("Zwmenu.exe")) { throw "V zaplate net Zwmenu.exe" }
         if (-not $names.ContainsKey("Zwmenu.dll")) { throw "V zaplate net Zwmenu.dll" }
+        if (-not $names.ContainsKey("ZwmenuEditor.exe")) { throw "V zaplate net ZwmenuEditor.exe" }
         foreach ($f in $patchFiles) {
           if (-not $names.ContainsKey($f.path)) { throw "V zaplate net $($f.path)" }
         }

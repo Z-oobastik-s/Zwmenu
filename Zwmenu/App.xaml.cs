@@ -160,6 +160,7 @@ public partial class App: Application
             ExitApp(fromWindows: true);
         };
         AutostartService.RepairStoredPath();
+        try { CodeOpen.StartListen(); } catch { /* файл откроется, когда поднимется сервер */ }
         try { SnippetStore.Load(); } catch { /* шаблоны подтянутся при открытии окна */ }
         UiSounds.HookGlobal();
         EdgeChime.Warm();
@@ -244,7 +245,9 @@ public partial class App: Application
             string.Equals(a, "--photo", StringComparison.OrdinalIgnoreCase)
             || string.Equals(a, "--video", StringComparison.OrdinalIgnoreCase)
             || string.Equals(a, "--music", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(a, "--edit", StringComparison.OrdinalIgnoreCase));
+            || string.Equals(a, "--edit", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(a, "--editor", StringComparison.OrdinalIgnoreCase))
+            || CodeOpen.Wants(e.Args);
         if (openMedia)
         {
             PrintPeer.StartServer();
