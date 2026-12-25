@@ -14,6 +14,7 @@ public sealed class TrayMenuWindow : Window
     public static event Action? ExitRequested;
 
     static TrayMenuWindow? _open;
+    static TrayMenuWindow? _kept;
     readonly StackPanel _main = new();
     readonly StackPanel _voicePage = new()
     {
@@ -34,9 +35,12 @@ public sealed class TrayMenuWindow : Window
     long _shownAt;
     bool _inside;
     bool _ready;
+    int _clipPhase;
+    string _shotKey = "";
 
     TrayMenuWindow(int clipPhase)
     {
+        _clipPhase = clipPhase;
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
@@ -64,6 +68,7 @@ public sealed class TrayMenuWindow : Window
                 CloseMenu();
         };
         _main.Children.Add(Head(clipPhase));
+        _shotKey = ShotStamp();
         _main.Children.Add(ForgeChrome.Card(Shots(), new Thickness(8, 8, 8, 8)));
         _main.Children.Add(ForgeChrome.Section("Связь"));
         _main.Children.Add(EdgeRow());
@@ -114,14 +119,25 @@ public sealed class TrayMenuWindow : Window
             return;
         if (!app.Dispatcher.CheckAccess())
         {
-            app.Dispatcher.BeginInvoke(() => ShowAt(x, y, clipPhase));
+            app.Dispatcher.BeginInvoke(() => ShowAt(x, y, clipPhase), System.Windows.Threading.DispatcherPriority.Input);
             return;
         }
 
         BootSound.StopStartup();
         GuideWindow.CloseGuide();
         CloseMenu();
-        var menu = new TrayMenuWindow(clipPhase);
+        TrayMenuWindow menu;
+        if (_kept != null)
+        {
+            menu = _kept;
+            menu.Reuse(clipPhase);
+        }
+        else
+        {
+            menu = new TrayMenuWindow(clipPhase);
+            _kept = menu;
+        }
+
         _open = menu;
         menu._ax = x;
         menu._ay = y;
@@ -144,8 +160,41 @@ public sealed class TrayMenuWindow : Window
         if (menu == null)
             return;
         TrayDismiss.Disarm(menu);
-        try { menu.Close(); } catch { /* уже закрыто */ }
+        try { menu.Hide(); } catch { /* уже закрыто */ }
         TrayIconService.ReleaseTip();
+    }
+
+    void Reuse(int clipPhase)
+    {
+        ShowList();
+        if (clipPhase != _clipPhase)
+        {
+            _clipPhase = clipPhase;
+            _main.Children[0] = Head(clipPhase);
+        }
+
+        RefreshShots();
+        if (_main.Children.Count > 3)
+            _main.Children[3] = EdgeRow();
+        _voicePage.Children.Clear();
+        _inside = false;
+        _ready = false;
+    }
+
+    static string ShotStamp()
+    {
+        var paths = ShotHistory.Paths();
+        return paths.Count == 0 ? "" : string.Join("|", paths);
+    }
+
+    void RefreshShots()
+    {
+        string stamp = ShotStamp();
+        if (stamp == _shotKey)
+            return;
+        _shotKey = stamp;
+        if (_main.Children.Count > 1)
+            _main.Children[1] = ForgeChrome.Card(Shots(), new Thickness(8, 8, 8, 8));
     }
 
     public static bool IsOpen => _open is { IsVisible: true };
@@ -177,8 +226,7 @@ public sealed class TrayMenuWindow : Window
 
     void ShowVoice()
     {
-        if (_voicePage.Children.Count == 0)
-            FillVoice();
+        FillVoice();
         _mainScroll.Visibility = Visibility.Collapsed;
         _voiceScroll.Visibility = Visibility.Visible;
         Width = 504;
@@ -220,6 +268,8 @@ public sealed class TrayMenuWindow : Window
     {
         if (ReferenceEquals(_open, this))
             _open = null;
+        if (ReferenceEquals(_kept, this))
+            _kept = null;
         ShotPeek.ClosePeek();
         TrayDismiss.Disarm(this);
         VoiceShiftLive.Shared.Changed -= OnVoiceLive;

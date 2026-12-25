@@ -125,6 +125,7 @@ public sealed class MouseHook : IDisposable
     public bool ReportOtherButtons { get; set; }
     public MiddleButtonMode Mode { get; set; } = MiddleButtonMode.Hold;
     public long LastCallbackTick { get; private set; }
+    public long LastMiddleDownTick { get; private set; }
 
     public MouseHook() => _proc = HookCallback;
 
@@ -216,6 +217,7 @@ public sealed class MouseHook : IDisposable
             }
 
             _swallowArmed = true;
+            LastMiddleDownTick = Environment.TickCount64;
             SafeInvoke(() => MiddleDown?.Invoke(this, pt));
             return Handled;
         }

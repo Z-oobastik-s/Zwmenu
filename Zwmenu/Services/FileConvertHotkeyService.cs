@@ -41,7 +41,10 @@ public sealed class FileConvertHotkeyService : IDisposable
         _mouse = mouse;
         _dispatcher = dispatcher;
         _isMenuOpen = isMenuOpen;
-        _holdTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(HoldMs) };
+        _holdTimer = new DispatcherTimer(DispatcherPriority.Input, dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(HoldMs)
+        };
         _holdTimer.Tick += OnHoldTick;
 
         _keyboard.CtrlAlonePressed += OnCtrlPressed;
@@ -99,7 +102,7 @@ public sealed class FileConvertHotkeyService : IDisposable
             _cancelled = false;
             _holdTimer.Stop();
             _holdTimer.Start();
-        });
+        }, DispatcherPriority.Input);
     }
 
     private void OnCtrlReleased(object? sender, EventArgs e)

@@ -44,7 +44,15 @@ public partial class RadialMenuWindow: Window
     private bool _skinActive;
     private bool _buttonsBuilt;
     private readonly List<RingSlot> _slots = new();
-    private readonly Dictionary<MenuAction, FrameworkElement> _keptFlyouts = new();
+    private readonly Dictionary<MenuAction, KeptFlyout> _keptFlyouts = new();
+    private List<FrameworkElement>? _lastMountParts;
+    private bool _preparingFlyouts;
+    private bool _flyoutPrepQueued;
+    private int _flyoutPrepIndex;
+    private double _placedCx = double.NaN;
+    private double _placedCy = double.NaN;
+    private double _placedW;
+    private double _placedH;
     private int _peekSchedule;
     private double _orbitRadius = OrbitRadius;
     private double _slotSize = ButtonSize;
@@ -66,8 +74,23 @@ public partial class RadialMenuWindow: Window
         public FrameworkElement? Chevron { get; set; }
     }
 
+    private sealed class KeptFlyout
+    {
+        public required FrameworkElement Panel { get; init; }
+        public required List<FrameworkElement> Parts { get; init; }
+        public required List<FrameworkElement> Owned { get; init; }
+        public Rect Cluster { get; init; }
+        public double Cx { get; init; }
+        public double Cy { get; init; }
+        public double W { get; init; }
+        public double H { get; init; }
+    }
+
     public event EventHandler<MenuAction>? ActionChosen;
     public event EventHandler? Dismissed;
+
+    /// <summary>Окно может оставаться Visible за экраном. Для кликов и закрытия смотрим этот флаг.</summary>
+    public bool IsMenuOpen { get; private set; }
 
     public RadialMenuWindow(IReadOnlyList<MenuAction> actions)
     {
@@ -104,22 +127,48 @@ public partial class RadialMenuWindow: Window
         if (_cachedFit != null)
             ApplyRingSkin(_ringCx, _ringCy, _cachedFit.ClearRadius, _cachedFit);
         UpdateLayout();
-        PrepareFlyouts();
     }
 
-    /// <summary>Выезды групп собираются до первого наведения, потом только показываются.</summary>
-    private void PrepareFlyouts()
+    /// <summary>Выезды групп собираются после показа кольца, по одной группе за кадр.</summary>
+    private void QueuePrepareFlyouts()
     {
-        foreach (var slot in _slots)
+        if (_flyoutPrepQueued || !IsMenuOpen)
+            return;
+        _flyoutPrepQueued = true;
+        _flyoutPrepIndex = 0;
+        Dispatcher.BeginInvoke(PrepareFlyoutStep, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void PrepareFlyoutStep()
+    {
+        _flyoutPrepQueued = false;
+        if (!IsMenuOpen || _flyoutPanel != null)
+            return;
+
+        while (_flyoutPrepIndex < _slots.Count)
         {
-            if (slot.IsCenter || slot.Action.Kind != ActionKind.Group || slot.Action.IsProcessGroup)
+            var slot = _slots[_flyoutPrepIndex++];
+            if (slot.IsCenter || !CanKeepFlyout(slot.Action))
                 continue;
-            if (slot.Action.Children.Count == 0)
+            if (KeptStillValid(slot.Action))
                 continue;
-            ShowFlyout(slot.Button, slot.Action);
+
+            _preparingFlyouts = true;
+            try
+            {
+                ShowFlyout(slot.Button, slot.Action);
+                RememberFlyout(slot.Action);
+                DetachFlyout(destroyDynamic: false);
+            }
+            finally
+            {
+                _preparingFlyouts = false;
+            }
+
+            _flyoutPrepQueued = true;
+            Dispatcher.BeginInvoke(PrepareFlyoutStep, System.Windows.Threading.DispatcherPriority.Loaded);
+            return;
         }
-        ClearFlyout();
-        HideHintImmediate();
     }
 
     public void ShowAt(int screenX, int screenY)
@@ -137,15 +186,49 @@ public partial class RadialMenuWindow: Window
 
         // Компактное окно у курсора: без растягивания на весь монитор (это и давало лаг).
         PlaceCompactWindow(screenX, screenY);
-        MoveRingToCenter();
+        bool layoutSame = !double.IsNaN(_placedCx)
+            && Math.Abs(_placedCx - _ringCx) < 0.5
+            && Math.Abs(_placedCy - _ringCy) < 0.5
+            && Math.Abs(_placedW - _lastWinW) < 0.5
+            && Math.Abs(_placedH - _lastWinH) < 0.5;
+        if (!layoutSame)
+        {
+            InvalidateKeptFlyouts();
+            MoveRingToCenter();
+            _placedCx = _ringCx;
+            _placedCy = _ringCy;
+            _placedW = _lastWinW;
+            _placedH = _lastWinH;
+        }
 
         BeginAnimation(OpacityProperty, null);
         Opacity = 1;
+        IsHitTestVisible = true;
+        IsMenuOpen = true;
 
         if (!IsVisible)
             Show();
         else
             Visibility = Visibility.Visible;
+
+        CursorKeep.Note(this);
+        QueuePrepareFlyouts();
+    }
+
+    /// <summary>Убрать кольцо с экрана, не уничтожая layered HWND: следующий СКМ не ждёт Show.</summary>
+    public void Park()
+    {
+        IsMenuOpen = false;
+        _flyoutPrepQueued = false;
+        ClearFlyout();
+        HideHintImmediate();
+        ResetHoverVisuals();
+        BeginAnimation(OpacityProperty, null);
+        Opacity = 0;
+        IsHitTestVisible = false;
+        Left = -10000;
+        Top = -10000;
+        CursorKeep.Note(this);
     }
 
     private void ResetHoverVisuals()
@@ -262,7 +345,8 @@ public partial class RadialMenuWindow: Window
             return;
 
         ClearFlyout();
-        _keptFlyouts.Clear();
+        DropAllKeptFlyouts();
+        _placedCx = double.NaN;
 
         var (radius, slotSize, fit) = ComputeOrbitLayout();
         _orbitRadius = radius;
@@ -955,7 +1039,9 @@ public partial class RadialMenuWindow: Window
 
         _switchButton = btn;
         _switchAction = action;
-        _switchTimer ??= new System.Windows.Threading.DispatcherTimer();
+        _switchTimer ??= new System.Windows.Threading.DispatcherTimer(
+            System.Windows.Threading.DispatcherPriority.Input,
+            Dispatcher);
         _switchTimer.Interval = TimeSpan.FromMilliseconds(320);
         _switchTimer.Stop();
         _switchTimer.Tick -= OnFlyoutSwitchTick;
@@ -1004,6 +1090,9 @@ public partial class RadialMenuWindow: Window
         if (ReferenceEquals(_flyoutParent, parent) && _flyoutPanel != null)
             return;
 
+        if (TryShowKeptFlyout(parent, action))
+            return;
+
         ClearFlyout();
 
         if (action.IsProcessGroup)
@@ -1033,6 +1122,7 @@ public partial class RadialMenuWindow: Window
         }
 
         ShowItemsForm(parent, action, action.Children.ToList());
+        RememberFlyout(action);
     }
 
     private void ShowItemsForm(Button parent, MenuAction action, IReadOnlyList<MenuAction> children)
@@ -1085,6 +1175,7 @@ public partial class RadialMenuWindow: Window
         ApplyMount(mount);
         if (_peekPanel != null)
             LayoutPeekBesideCluster();
+        RememberFlyout(action);
     }
 
     private void ShowFoldersDock(Button parent, MenuAction action)
@@ -1105,6 +1196,7 @@ public partial class RadialMenuWindow: Window
             MountDenseForm(parent, action.Label, MakeHiddenScroll(list, h), 180, h, "dock");
         else
             MountDenseForm(parent, action.Label, list, 180, h, "dock");
+        RememberFlyout(action);
     }
 
     private void WireFolderPeek(FrameworkElement tile, MenuAction child)
@@ -1140,6 +1232,7 @@ public partial class RadialMenuWindow: Window
     private void ApplyMount(FlyoutMount mount)
     {
         _flyoutPanel = mount.Root;
+        _lastMountParts = mount.Parts;
         if (double.IsNaN(Canvas.GetLeft(mount.Root)))
             Canvas.SetLeft(mount.Root, 0);
         if (double.IsNaN(Canvas.GetTop(mount.Root)))
@@ -1147,6 +1240,8 @@ public partial class RadialMenuWindow: Window
         _formCluster = mount.Cluster;
         _clusterRect = mount.Cluster;
         Panel.SetZIndex(mount.Root, 50);
+        if (_preparingFlyouts)
+            mount.Root.Opacity = 0;
         if (!RingCanvas.Children.Contains(mount.Root))
             RingCanvas.Children.Add(mount.Root);
         if (!_flyout.Contains(mount.Root))
@@ -1446,7 +1541,20 @@ public partial class RadialMenuWindow: Window
 
         // Кнопки только если локальные координаты центра изменились (рост влево/вверх).
         if (growLeft >= 0.5 || growUp >= 0.5)
+        {
+            InvalidateKeptFlyouts();
             MoveRingToCenter();
+            _placedCx = _ringCx;
+            _placedCy = _ringCy;
+            _placedW = _lastWinW;
+            _placedH = _lastWinH;
+        }
+        else if (Math.Abs(_lastWinW - newW) > 0.5 || Math.Abs(_lastWinH - newH) > 0.5)
+        {
+            InvalidateKeptFlyouts();
+            _placedW = _lastWinW;
+            _placedH = _lastWinH;
+        }
     }
 
     private int _processGen;
@@ -2023,7 +2131,9 @@ public partial class RadialMenuWindow: Window
         CancelHideFlyout();
         _pendingPeekPath = folderPath;
         _pendingPeekReset = resetStack;
-        _peekDebounce ??= new System.Windows.Threading.DispatcherTimer();
+        _peekDebounce ??= new System.Windows.Threading.DispatcherTimer(
+            System.Windows.Threading.DispatcherPriority.Input,
+            Dispatcher);
         _peekDebounce.Interval = TimeSpan.FromMilliseconds(Math.Max(40, delayMs));
         _peekDebounce.Stop();
         _peekDebounce.Tick -= OnPeekDebounceTick;
@@ -2582,7 +2692,9 @@ public partial class RadialMenuWindow: Window
 
     private void ScheduleHideFlyout()
     {
-        _hideFlyoutTimer ??= new System.Windows.Threading.DispatcherTimer();
+        _hideFlyoutTimer ??= new System.Windows.Threading.DispatcherTimer(
+            System.Windows.Threading.DispatcherPriority.Input,
+            Dispatcher);
         // Пульт с ползунками: дольше держим, иначе щель до панели убивает выезд.
         bool desk = _flyoutIsDesk;
         _hideFlyoutTimer.Interval = TimeSpan.FromMilliseconds(desk ? 700 : 640);
@@ -2643,6 +2755,125 @@ public partial class RadialMenuWindow: Window
         }
     }
 
+    private static bool CanKeepFlyout(MenuAction action) =>
+        action.Kind == ActionKind.Group
+        && !action.IsProcessGroup
+        && !action.IsDeskPanel
+        && action.Children.Count > 0;
+
+    private bool KeptPanel(FrameworkElement panel)
+    {
+        foreach (var kept in _keptFlyouts.Values)
+        {
+            if (ReferenceEquals(kept.Panel, panel))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool KeptStillValid(MenuAction action)
+    {
+        if (!_keptFlyouts.TryGetValue(action, out var kept))
+            return false;
+        return Math.Abs(kept.Cx - _ringCx) < 0.5
+            && Math.Abs(kept.Cy - _ringCy) < 0.5
+            && Math.Abs(kept.W - RingCanvas.Width) < 0.5
+            && Math.Abs(kept.H - RingCanvas.Height) < 0.5;
+    }
+
+    private void RememberFlyout(MenuAction action)
+    {
+        if (!CanKeepFlyout(action) || _flyoutPanel == null || _lastMountParts == null)
+            return;
+
+        _keptFlyouts[action] = new KeptFlyout
+        {
+            Panel = _flyoutPanel,
+            Parts = _lastMountParts,
+            Owned = new List<FrameworkElement>(_flyout),
+            Cluster = _formCluster,
+            Cx = _ringCx,
+            Cy = _ringCy,
+            W = RingCanvas.Width,
+            H = RingCanvas.Height
+        };
+    }
+
+    private bool TryShowKeptFlyout(Button parent, MenuAction action)
+    {
+        if (!CanKeepFlyout(action))
+            return false;
+        if (!_keptFlyouts.TryGetValue(action, out var kept))
+            return false;
+        if (!KeptStillValid(action))
+        {
+            DropKeptFlyout(action);
+            return false;
+        }
+
+        ClearFlyout();
+        _flyoutParent = parent;
+        _flyoutIsDesk = false;
+        _foldersGroupAction = action.IsFoldersGroup ? action : null;
+        _foldersCompact = action.IsFoldersGroup;
+        _flyoutPanel = kept.Panel;
+        _formCluster = kept.Cluster;
+        _clusterRect = kept.Cluster;
+        _lastMountParts = kept.Parts;
+        foreach (var el in kept.Owned)
+            _flyout.Add(el);
+        Panel.SetZIndex(kept.Panel, 50);
+        kept.Panel.Opacity = 1;
+        if (!RingCanvas.Children.Contains(kept.Panel))
+            RingCanvas.Children.Add(kept.Panel);
+        foreach (var part in kept.Parts)
+        {
+            part.MouseEnter -= FlyoutKeepAliveEnter;
+            part.MouseLeave -= FlyoutKeepAliveLeave;
+            part.MouseEnter += FlyoutKeepAliveEnter;
+            part.MouseLeave += FlyoutKeepAliveLeave;
+        }
+
+        if (!_preparingFlyouts)
+            FlyoutForms.Replay(kept.Panel, kept.Parts, _ringCx, _ringCy);
+        PlaceHintCard();
+        return true;
+    }
+
+    private void InvalidateKeptFlyouts()
+    {
+        if (_keptFlyouts.Count == 0)
+            return;
+        ClearFlyout();
+        DropAllKeptFlyouts();
+    }
+
+    private void DropKeptFlyout(MenuAction action)
+    {
+        if (!_keptFlyouts.Remove(action, out var kept))
+            return;
+        if (RingCanvas.Children.Contains(kept.Panel))
+            RingCanvas.Children.Remove(kept.Panel);
+        foreach (var el in kept.Owned)
+        {
+            if (el is Button b)
+            {
+                _restFills.Remove(b);
+                _hoverFills.Remove(b);
+            }
+        }
+    }
+
+    private void DropAllKeptFlyouts()
+    {
+        if (_keptFlyouts.Count == 0)
+            return;
+        var keys = new List<MenuAction>(_keptFlyouts.Keys);
+        foreach (var key in keys)
+            DropKeptFlyout(key);
+    }
+
     private void ClearFlyout() => DetachFlyout(destroyDynamic: true);
 
     /// <summary>Снять выезд с холста. Собранные группы не уничтожаем: следующее наведение их только ставит.</summary>
@@ -2656,7 +2887,7 @@ public partial class RadialMenuWindow: Window
         _formCluster = Rect.Empty;
         _flyoutIsDesk = false;
         ClearPeek();
-        bool keep = _flyoutPanel != null && _keptFlyouts.ContainsValue(_flyoutPanel);
+        bool keep = _flyoutPanel != null && KeptPanel(_flyoutPanel);
         if (_flyoutPanel != null)
             RingCanvas.Children.Remove(_flyoutPanel);
         if (destroyDynamic && !keep)
@@ -2673,6 +2904,9 @@ public partial class RadialMenuWindow: Window
         _flyout.Clear();
         _flyoutPanel = null;
         _flyoutParent = null;
+        _lastMountParts = null;
+        if (!_preparingFlyouts && IsMenuOpen)
+            QueuePrepareFlyouts();
     }
 
     private void OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -2751,23 +2985,27 @@ public partial class RadialMenuWindow: Window
     {
         CancelHint();
         _hintAction = action;
-        _hintTimer = new System.Windows.Threading.DispatcherTimer
+        _hintTimer ??= new System.Windows.Threading.DispatcherTimer(
+            System.Windows.Threading.DispatcherPriority.Input,
+            Dispatcher)
         {
             Interval = TimeSpan.FromSeconds(3)
         };
-        _hintTimer.Tick += (_, _) =>
-        {
-            _hintTimer?.Stop();
-            if (_hintAction != null)
-                ShowHint(_hintAction);
-        };
+        _hintTimer.Tick -= OnHintTick;
+        _hintTimer.Tick += OnHintTick;
         _hintTimer.Start();
+    }
+
+    void OnHintTick(object? sender, EventArgs e)
+    {
+        _hintTimer?.Stop();
+        if (_hintAction != null)
+            ShowHint(_hintAction);
     }
 
     void CancelHint()
     {
         _hintTimer?.Stop();
-        _hintTimer = null;
         _hintAction = null;
         HideHintImmediate();
     }

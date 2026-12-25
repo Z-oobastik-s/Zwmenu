@@ -97,12 +97,17 @@ public partial class MediaMenuWindow : Window, IRequestClose
 
     public void ShowAtScreen(int screenX, int screenY)
     {
-        Left = -4000;
-        Top = -4000;
         Width = CanvasSize;
         Height = CanvasSize;
-        Show();
-        UpdateLayout();
+        if (!IsVisible)
+        {
+            Left = -4000;
+            Top = -4000;
+            Show();
+        }
+
+        if (ActualWidth < 1)
+            UpdateLayout();
         RadialLayout.PlaceNearScreen(this, CanvasSize, screenX, screenY);
     }
 

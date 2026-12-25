@@ -291,7 +291,7 @@ public partial class App: Application
             {
                 try { DeskPetWindow.Restore(); } catch { /* зверёк необязателен */ }
             }),
-            (8.0, 24.0, () => _launcher?.BeginWarmup()),
+            (3.4, 12.0, () => _launcher?.BeginWarmup()),
             (9.0, 26.0, () =>
             {
                 try { PresenceService.Start(); } catch { /* счётчик необязателен */ }

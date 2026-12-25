@@ -675,6 +675,10 @@ public static class FlyoutForms
         return geo;
     }
 
+    /// <summary>Повтор анимации уже собранного выезда. Сами плитки не пересоздаём.</summary>
+    public static void Replay(FrameworkElement host, List<FrameworkElement> parts, double cx, double cy) =>
+        Play(host, parts, "orbit", cx, cy);
+
     static void Play(FrameworkElement host, List<FrameworkElement> parts, string motionId, double cx, double cy)
     {
         string id = AppearanceStore.Current.FlyoutMotion;

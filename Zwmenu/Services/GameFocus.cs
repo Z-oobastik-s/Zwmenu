@@ -27,6 +27,7 @@ static class GameFocus
         "obs", "obs64", "powerpnt", "winword", "excel", "acrord32"
     };
 
+    private static readonly object Gate = new();
     private static HashSet<string> _catalog = new(StringComparer.OrdinalIgnoreCase);
     private static int _warm;
     private static IntPtr _hwnd;
@@ -52,12 +53,17 @@ static class GameFocus
         {
             IntPtr hwnd = GetForegroundWindow();
             long now = Environment.TickCount64;
-            if (!fresh && hwnd == _hwnd && now < _until)
+            lock (Gate)
+            {
+                // Тот же передний план: не открываем процесс на каждом клике колеса.
+                // Смена окна сразу даёт новый ответ, даже если просили свежую проверку.
+                if (hwnd == _hwnd && now < _until)
+                    return _playing;
+                _hwnd = hwnd;
+                _until = now + 350;
+                _playing = Resolve(hwnd);
                 return _playing;
-            _hwnd = hwnd;
-            _until = now + 350;
-            _playing = Resolve(hwnd);
-            return _playing;
+            }
         }
         catch
         {

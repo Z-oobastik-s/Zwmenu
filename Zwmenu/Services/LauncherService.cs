@@ -27,6 +27,7 @@ public sealed class LauncherService: IDisposable
     private MouseHook.ScreenPoint _middleDownPt;
     private bool _middleHoldArmed;
     private bool _middleOpenedMenu;
+    private long _middleDownTick;
     private ScreenshotOverlayWindow? _shot;
     private bool _shotOpening;
     private bool _shotCancel;
@@ -52,7 +53,7 @@ public sealed class LauncherService: IDisposable
     {
         ApplyConfig(MenuStore.Load(prepareIcons: false));
         _dispatcher = Dispatcher.CurrentDispatcher;
-        MenuStore.Changed += () => _dispatcher.BeginInvoke(ReloadFromDisk);
+        MenuStore.Changed += () => _dispatcher.BeginInvoke(ReloadFromDisk, DispatcherPriority.Input);
         _mouse = new MouseHook();
         _keyboard = new KeyboardHook
         {
@@ -66,7 +67,7 @@ public sealed class LauncherService: IDisposable
 
                 _fileConvert?.ClosePopup();
                 CloseMenu();
-            }),
+            }, DispatcherPriority.Input),
             SwallowKeyDown = OnSwallowKey
         };
         _keyboard.KeyNoted = (vk, scan) =>
@@ -91,7 +92,10 @@ public sealed class LauncherService: IDisposable
                 });
             }
         };
-        _middleHoldTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+        _middleHoldTimer = new DispatcherTimer(DispatcherPriority.Input, _dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(220)
+        };
         _middleHoldTimer.Tick += OnMiddleHoldTick;
 
         _dictation = new DictationService(_dispatcher);
@@ -207,7 +211,7 @@ public sealed class LauncherService: IDisposable
                 _keyboard,
                 _mouse,
                 _dispatcher,
-                () => _menu is { IsVisible: true } || _shot != null || _shotOpening);
+                () => _menu is { IsMenuOpen: true } || _shot != null || _shotOpening);
         }
     }
 
@@ -222,6 +226,7 @@ public sealed class LauncherService: IDisposable
             return;
         }
 
+        _warming = true;
         _ = WarmupAsync();
     }
 
@@ -231,11 +236,41 @@ public sealed class LauncherService: IDisposable
     }
 
     /// <summary>
-    /// Иконки и Shell — в фоне. Окно колеса и первый кадр layered-HWND — на UI до клика.
-    /// Если СКМ пришёл раньше, показ откладывается до конца прогрева, а не строится в клике.
+    /// Сначала окно колеса на UI, иконки и папки потом в фоне.
+    /// Клик не ждёт диск: кнопки умеют показать знак, пока иконка догружается.
     /// </summary>
     private async Task WarmupAsync()
     {
+        try
+        {
+            AppearanceStore.Reload();
+            RingImageCache.WarmActiveSkin();
+            RingImageCache.WarmActions(_actions);
+            EnsureMenuBuilt();
+        }
+        catch (Exception ex)
+        {
+            ActionFailed?.Invoke(this, "Не удалось подготовить колесо: " + ex.Message);
+        }
+        finally
+        {
+            _warming = false;
+            _warmReady = true;
+        }
+
+        if (_pendingOpen is { } pending)
+        {
+            _pendingOpen = null;
+            if (!GameFocus.IsPlaying(fresh: true))
+            {
+                try { OpenMenu(pending.X, pending.Y); }
+                catch (Exception ex)
+                {
+                    ActionFailed?.Invoke(this, "Колесо не открылось: " + ex.Message);
+                }
+            }
+        }
+
         var actions = _actions;
         try
         {
@@ -257,41 +292,11 @@ public sealed class LauncherService: IDisposable
         }
         catch
         {
-            // колесо откроется и без кэша иконок
+            // колесо уже открывается и без кэша иконок
         }
 
         if (_disposed)
             return;
-
-        _warming = true;
-        try
-        {
-            AppearanceStore.Reload();
-            RingImageCache.WarmActiveSkin();
-            RingImageCache.WarmActions(_actions);
-            EnsureMenuBuilt();
-        }
-        catch (Exception ex)
-        {
-            ActionFailed?.Invoke(this, "Не удалось подготовить колесо: " + ex.Message);
-        }
-        finally
-        {
-            _warming = false;
-            _warmReady = true;
-        }
-
-        if (_pendingOpen is { } pending)
-        {
-            _pendingOpen = null;
-            if (GameFocus.IsPlaying(fresh: true))
-                return;
-            try { OpenMenu(pending.X, pending.Y); }
-            catch (Exception ex)
-            {
-                ActionFailed?.Invoke(this, "Колесо не открылось: " + ex.Message);
-            }
-        }
 
         // Кодировщик нужен только к записи. Модель фона поднимается в момент «Фон».
         double encDelay = BootPace.SoftLogin ? 45 : 18;
@@ -391,12 +396,26 @@ public sealed class LauncherService: IDisposable
                 ApplyMiddleClickSettings();
                 _middleDownPt = pt;
                 _middleOpenedMenu = false;
+                _middleDownTick = _mouse.LastMiddleDownTick != 0
+                    ? _mouse.LastMiddleDownTick
+                    : Environment.TickCount64;
 
                 if (_mouse.Mode == MiddleButtonMode.Hold)
                 {
                     // Ждём удержание: короткий клик потом отдадим системе.
+                    // Пауза очереди UI входит в уже прошедшие миллисекунды, а не сверху.
                     _middleHoldArmed = true;
                     _middleHoldTimer.Stop();
+                    int hold = AppearanceStore.GetMiddleHoldMs();
+                    int waited = (int)Math.Clamp(Environment.TickCount64 - _middleDownTick, 0, hold);
+                    int left = hold - waited;
+                    if (left <= 0)
+                    {
+                        OnMiddleHoldTick(null, EventArgs.Empty);
+                        return;
+                    }
+
+                    _middleHoldTimer.Interval = TimeSpan.FromMilliseconds(left);
                     _middleHoldTimer.Start();
                     return;
                 }
@@ -409,7 +428,7 @@ public sealed class LauncherService: IDisposable
             {
                 ActionFailed?.Invoke(this, "Колесо не открылось: " + ex.Message);
             }
-        });
+        }, DispatcherPriority.Input);
     }
 
     private void OnMiddleUp(object? sender, MouseHook.ScreenPoint pt)
@@ -426,10 +445,26 @@ public sealed class LauncherService: IDisposable
             if (_middleOpenedMenu)
                 return;
 
+            // Таймер мог опоздать: если держали достаточно, колесо всё равно открываем.
+            int hold = AppearanceStore.GetMiddleHoldMs();
+            if (Environment.TickCount64 - _middleDownTick >= hold)
+            {
+                try
+                {
+                    OpenMenu(_middleDownPt.X, _middleDownPt.Y);
+                    _middleOpenedMenu = true;
+                }
+                catch (Exception ex)
+                {
+                    ActionFailed?.Invoke(this, "Колесо не открылось: " + ex.Message);
+                }
+                return;
+            }
+
             // Короткий клик: как обычный СКМ Windows (вкладка в браузере и т.д.).
             try { MouseHook.SendMiddleClickPassthrough(); }
             catch { /* ignore */ }
-        });
+        }, DispatcherPriority.Input);
     }
 
     private void OnMiddleHoldTick(object? sender, EventArgs e)
@@ -457,14 +492,14 @@ public sealed class LauncherService: IDisposable
         // Снимок поверх колеса: клики рамки не должны закрывать круг.
         if (_shot != null || _shotOpening)
             return;
-        if (_menu is not { IsVisible: true })
+        if (_menu is not { IsMenuOpen: true })
             return;
 
         _dispatcher.BeginInvoke(() =>
         {
             if (_opening || _shot != null || _shotOpening)
                 return;
-            if (_menu is not { IsVisible: true } menu)
+            if (_menu is not { IsMenuOpen: true } menu)
                 return;
 
             try
@@ -478,7 +513,7 @@ public sealed class LauncherService: IDisposable
             {
                 CloseMenu();
             }
-        });
+        }, DispatcherPriority.Input);
     }
 
     private void EnsureMenuBuilt()
@@ -499,9 +534,9 @@ public sealed class LauncherService: IDisposable
             menu.Top = -10000;
             menu.Show();
             menu.Warmup();
-            // Кадр до Hide: первый Show layered-окна иначе оплачивается кликом.
+            // Кадр до парковки: HWND уже на экране, следующий СКМ только двигает окно.
             FlushRender();
-            menu.Hide();
+            menu.Park();
             _menu = menu;
             _menuDirty = false;
         }
@@ -521,7 +556,7 @@ public sealed class LauncherService: IDisposable
                 return;
 
             // Запасная проверка: хук уже пропускает СКМ в игре, но отложенный прогрев не должен открыть колесо поверх.
-            if (GameFocus.IsPlaying(fresh: true))
+            if (GameFocus.IsPlaying())
             {
                 _pendingOpen = null;
                 return;
@@ -577,10 +612,10 @@ public sealed class LauncherService: IDisposable
     public void CloseMenu()
     {
         _mouse.ReportOtherButtons = false;
-        if (_menu is not { IsVisible: true })
+        if (_menu is not { IsMenuOpen: true })
             return;
 
-        try { _menu.Hide(); }
+        try { _menu.Park(); }
         catch { /* уже закрывается */ }
     }
 

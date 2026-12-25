@@ -26,6 +26,7 @@ static class CursorKeep
     static readonly HashSet<Window> Watched = new();
     static IntPtr _arrow;
     static bool _installed;
+    static int _paintQueued;
 
     public static void Install()
     {
@@ -95,14 +96,29 @@ static class CursorKeep
         if (msg == WmSetCursor)
         {
             var source = HwndSource.FromHwnd(hwnd);
-            source?.Dispatcher.BeginInvoke(Paint, DispatcherPriority.Input);
+            // Одно сообщение на пачку движений: иначе наведение по колесу забивает очередь.
+            if (source != null && Interlocked.Exchange(ref _paintQueued, 1) == 0)
+            {
+                source.Dispatcher.BeginInvoke(() =>
+                {
+                    Interlocked.Exchange(ref _paintQueued, 0);
+                    Paint();
+                }, DispatcherPriority.Input);
+            }
         }
         return IntPtr.Zero;
     }
 
+    public static void Note(Window window)
+    {
+        if (Watched.Contains(window))
+            Sync(window);
+    }
+
     static void Sync(Window window)
     {
-        if (window.IsVisible)
+        // Спрятанное колесо остаётся Visible за краем экрана: курсорный таймер тогда не крутим.
+        if (window.IsVisible && window.Opacity > 0.05)
         {
             if (Open.Add(window))
                 EnsureShown();
