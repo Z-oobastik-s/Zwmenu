@@ -109,6 +109,146 @@ static class TemplateTheme
         return border;
     }
 
+    public static TextBlock Glyph(string hex, double size = 16, bool accent = false, bool danger = false)
+    {
+        return new TextBlock
+        {
+            Text = char.ConvertFromUtf32(Convert.ToInt32(hex, 16)),
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = size,
+            Foreground = Brush(danger ? Fg : accent ? AccentText : Fg),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+    }
+
+    public static System.Windows.Controls.Border IconBtn(
+        string hex,
+        Action click,
+        string hint,
+        bool accent = false,
+        bool danger = false,
+        double size = 38,
+        double glyph = 16)
+    {
+        var look = new IconLook(accent, danger);
+        var mark = Glyph(hex, glyph, accent, danger);
+        var border = new System.Windows.Controls.Border
+        {
+            Width = size,
+            Height = size,
+            Margin = new Thickness(0, 0, 6, 0),
+            CornerRadius = new CornerRadius(11),
+            Background = Brush(look.Fill),
+            BorderBrush = Brush(look.Edge),
+            BorderThickness = new Thickness(1),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Child = mark,
+            SnapsToDevicePixels = true,
+            Tag = look
+        };
+        look.Paint = hover =>
+        {
+            border.Background = Brush(hover ? look.Hover : look.Fill);
+            border.BorderBrush = Brush(look.On ? AccentText : look.Edge);
+            mark.Foreground = Brush(look.On || accent ? AccentText : Fg);
+        };
+        border.MouseEnter += (_, _) => look.Paint(true);
+        border.MouseLeave += (_, _) => look.Paint(false);
+        border.MouseLeftButtonUp += (_, _) =>
+        {
+            try { click(); } catch { /* действие кнопки не должно ронять окно */ }
+        };
+        if (!string.IsNullOrWhiteSpace(hint))
+        {
+            Hint(border, hint);
+            ToolTipService.SetInitialShowDelay(border, 280);
+        }
+        return border;
+    }
+
+    public static System.Windows.Controls.Border ValueChip(string text, Action click, string hint, double width = 48)
+    {
+        var label = new TextBlock
+        {
+            Text = text,
+            Foreground = Brush(Fg),
+            FontFamily = UiFont,
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var fill = BtnBg;
+        var border = new System.Windows.Controls.Border
+        {
+            Width = width,
+            Height = 38,
+            Margin = new Thickness(0, 0, 6, 0),
+            CornerRadius = new CornerRadius(11),
+            Background = Brush(fill),
+            BorderBrush = Brush(Border),
+            BorderThickness = new Thickness(1),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Child = label,
+            SnapsToDevicePixels = true
+        };
+        border.MouseEnter += (_, _) => border.Background = Brush(BtnHover);
+        border.MouseLeave += (_, _) => border.Background = Brush(fill);
+        border.MouseLeftButtonUp += (_, _) =>
+        {
+            try { click(); } catch { /* действие кнопки не должно ронять окно */ }
+        };
+        if (!string.IsNullOrWhiteSpace(hint))
+        {
+            Hint(border, hint);
+            ToolTipService.SetInitialShowDelay(border, 280);
+        }
+        return border;
+    }
+
+    public static void SetGlyph(System.Windows.Controls.Border button, string hex)
+    {
+        if (button.Child is TextBlock text)
+            text.Text = char.ConvertFromUtf32(Convert.ToInt32(hex, 16));
+    }
+
+    public static void SetChip(System.Windows.Controls.Border button, string text)
+    {
+        if (button.Child is TextBlock label)
+            label.Text = text;
+    }
+
+    public static void MarkIcon(System.Windows.Controls.Border button, bool on)
+    {
+        if (button.Tag is not IconLook look)
+            return;
+        look.On = on;
+        look.Paint(false);
+    }
+
+    sealed class IconLook
+    {
+        public IconLook(bool accent, bool danger)
+        {
+            Accented = accent;
+            Fill = accent ? Accent : danger ? Danger : BtnBg;
+            Hover = accent ? AccentHover : danger ? DangerHover : BtnHover;
+            Edge = accent
+                ? Color.FromArgb(0x66, AccentText.R, AccentText.G, AccentText.B)
+                : danger
+                    ? Color.FromArgb(0x88, 0xC8, 0x90, 0x90)
+                    : Border;
+        }
+
+        public bool Accented { get; }
+        public bool On;
+        public Color Fill;
+        public Color Hover;
+        public Color Edge;
+        public Action<bool> Paint = _ => { };
+    }
+
     public static System.Windows.Controls.Border Frame(UIElement content, Thickness? padding = null, double? radius = null)
     {
         return new System.Windows.Controls.Border

@@ -131,10 +131,11 @@ public sealed class PhotoWindow : Window
         {
             Content = _strip,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             Height = 92,
             Background = TemplateTheme.Brush(TemplateTheme.BgTitle)
         };
+        TrayPaint.HideBars(_stripScroll);
         _stripScroll.PreviewMouseWheel += (_, e) =>
         {
             _stripScroll.ScrollToHorizontalOffset(_stripScroll.HorizontalOffset - e.Delta);
@@ -160,31 +161,34 @@ public sealed class PhotoWindow : Window
         _confirm.Children.Add(TemplateTheme.Pill("Да", ConfirmDelete, danger: true, hint: "Подтвердить удаление в корзину"));
         _confirm.Children.Add(TemplateTheme.Pill("Нет", () => Ask(false), hint: "Оставить файл"));
 
-        var bar = new WrapPanel { Margin = new Thickness(10, 8, 10, 2) };
-        bar.Children.Add(TemplateTheme.Pill("−", () => _view.ZoomAt(Center(), 1 / 1.12), hint: "Уменьшить"));
-        bar.Children.Add(TemplateTheme.Pill("+", () => _view.ZoomAt(Center(), 1.12), hint: "Увеличить"));
-        bar.Children.Add(TemplateTheme.Pill("Вписать", () => { _view.Fit(); UpdateInfo(); }, hint: "Показать картинку целиком"));
-        bar.Children.Add(TemplateTheme.Pill("1:1", () => { _view.Actual(); UpdateInfo(); }, hint: "Один пиксель файла на один пиксель экрана"));
-        bar.Children.Add(TemplateTheme.Pill("Назад", () => Step(-1), hint: "Предыдущий файл в папке"));
-        bar.Children.Add(TemplateTheme.Pill("Дальше", () => Step(1), hint: "Следующий файл в папке"));
-        bar.Children.Add(TemplateTheme.Pill("Поворот", Turn, hint: "Повернуть на четверть по часовой"));
-        _save = TemplateTheme.Pill("Сохранить поворот", SaveTurn, hint: "Записать повёрнутую копию рядом с файлом");
+        var bar = new WrapPanel { Margin = new Thickness(10, 8, 10, 4) };
+        bar.Children.Add(TemplateTheme.IconBtn("E71F", () => _view.ZoomAt(Center(), 1 / 1.12), "Уменьшить"));
+        bar.Children.Add(TemplateTheme.IconBtn("E8A3", () => _view.ZoomAt(Center(), 1.12), "Увеличить"));
+        bar.Children.Add(TemplateTheme.IconBtn("E9A6", () => { _view.Fit(); UpdateInfo(); }, "Показать картинку целиком"));
+        bar.Children.Add(TemplateTheme.ValueChip("1:1", () => { _view.Actual(); UpdateInfo(); }, "Один пиксель файла на один пиксель экрана", 42));
+        bar.Children.Add(Split());
+        bar.Children.Add(TemplateTheme.IconBtn("E76B", () => Step(-1), "Предыдущий файл в папке"));
+        bar.Children.Add(TemplateTheme.IconBtn("E76C", () => Step(1), "Следующий файл в папке"));
+        bar.Children.Add(TemplateTheme.IconBtn("E7AD", Turn, "Повернуть на четверть по часовой"));
+        _save = TemplateTheme.IconBtn("E74E", SaveTurn, "Записать повёрнутую копию рядом с файлом", accent: true);
         _save.Visibility = Visibility.Collapsed;
         bar.Children.Add(_save);
-        bar.Children.Add(TemplateTheme.Pill("Копировать", CopyImage, hint: "Скопировать картинку"));
-        bar.Children.Add(TemplateTheme.Pill("Папка", ShowFolder, hint: "Открыть папку и показать этот файл"));
-        bar.Children.Add(TemplateTheme.Pill("Удалить", () => Ask(true), danger: true, hint: "Убрать файл в корзину"));
-        bar.Children.Add(TemplateTheme.Pill("Показ", ToggleShow, hint: "Самой листать папку"));
-        _pause = TemplateTheme.Pill("Пауза", TogglePause, hint: "Остановить и снова пустить кадры");
+        bar.Children.Add(Split());
+        bar.Children.Add(TemplateTheme.IconBtn("E8C8", CopyImage, "Скопировать картинку"));
+        bar.Children.Add(TemplateTheme.IconBtn("E838", ShowFolder, "Открыть папку и показать этот файл"));
+        bar.Children.Add(TemplateTheme.IconBtn("E74D", () => Ask(true), "Убрать файл в корзину", danger: true));
+        bar.Children.Add(Split());
+        bar.Children.Add(TemplateTheme.IconBtn("E786", ToggleShow, "Самой листать папку"));
+        _pause = TemplateTheme.IconBtn("E769", TogglePause, "Остановить и снова пустить кадры");
         _pause.Visibility = Visibility.Collapsed;
         bar.Children.Add(_pause);
-        bar.Children.Add(TemplateTheme.Pill("Сравнить", StartCompare, hint: "Наложить вторую картинку и подсветить отличия"));
-        bar.Children.Add(TemplateTheme.Pill("Сведения", ToggleMeta, hint: "Название, автор, дата и данные съёмки"));
-        bar.Children.Add(TemplateTheme.Pill("Открывать такие", () => PhotoOpen.OfferDefault(_path), hint: "Предложить Zwmenu для файлов этого типа"));
+        bar.Children.Add(TemplateTheme.IconBtn("E81E", StartCompare, "Наложить вторую картинку и подсветить отличия"));
+        bar.Children.Add(TemplateTheme.IconBtn("E946", ToggleMeta, "Название, автор, дата и данные съёмки"));
+        bar.Children.Add(TemplateTheme.IconBtn("E71B", () => PhotoOpen.OfferDefault(_path), "Предложить Zwmenu для файлов этого типа"));
 
-        _cmpDiff = TemplateTheme.Pill("Отличия", () => SetCmp(CmpMode.Diff), hint: "Серое совпало, красное только эта, зелёное только вторая");
-        _cmpWipe = TemplateTheme.Pill("Шторка", () => SetCmp(CmpMode.Wipe), hint: "Ползунок двигает границу между двумя картинками");
-        _cmpMix = TemplateTheme.Pill("Смешать", () => SetCmp(CmpMode.Mix), hint: "Вторая картинка поверх первой, ползунок задаёт силу");
+        _cmpDiff = TemplateTheme.IconBtn("E81E", () => SetCmp(CmpMode.Diff), "Серое совпало, красное только эта, зелёное только вторая");
+        _cmpWipe = TemplateTheme.IconBtn("E745", () => SetCmp(CmpMode.Wipe), "Ползунок двигает границу между двумя картинками");
+        _cmpMix = TemplateTheme.IconBtn("E790", () => SetCmp(CmpMode.Mix), "Вторая картинка поверх первой, ползунок задаёт силу");
         _cmpSlider = new Slider
         {
             Width = 128,
@@ -218,8 +222,8 @@ public sealed class PhotoWindow : Window
         _cmpBar.Children.Add(_cmpWipe);
         _cmpBar.Children.Add(_cmpMix);
         _cmpBar.Children.Add(_cmpSlider);
-        _cmpBar.Children.Add(TemplateTheme.Pill("Другая", StartCompare, hint: "Выбрать другую картинку для наложения"));
-        _cmpBar.Children.Add(TemplateTheme.Pill("Хватит", StopCompare, hint: "Вернуться к одной картинке"));
+        _cmpBar.Children.Add(TemplateTheme.IconBtn("E8E5", StartCompare, "Выбрать другую картинку для наложения"));
+        _cmpBar.Children.Add(TemplateTheme.IconBtn("E711", StopCompare, "Вернуться к одной картинке"));
         _cmpLegend = new TextBlock
         {
             Margin = new Thickness(12, 0, 12, 4),
@@ -252,7 +256,7 @@ public sealed class PhotoWindow : Window
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 4, 0, 8)
         };
-        _metaWrite = TemplateTheme.Pill("Записать", SaveMeta, accent: true, hint: "Записать поля в файл. Пиксели не пережимаются");
+        _metaWrite = TemplateTheme.IconBtn("E74E", SaveMeta, "Записать поля в файл. Пиксели не пережимаются", accent: true);
         var meta = new StackPanel { Margin = new Thickness(10, 8, 10, 8) };
         meta.Children.Add(MetaLabel("Название"));
         meta.Children.Add(_metaTitle);
@@ -272,8 +276,14 @@ public sealed class PhotoWindow : Window
         var metaScroll = new ScrollViewer
         {
             Content = meta,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
             Background = TemplateTheme.Brush(TemplateTheme.BgPanel)
+        };
+        TrayPaint.HideBars(metaScroll);
+        metaScroll.PreviewMouseWheel += (_, e) =>
+        {
+            metaScroll.ScrollToVerticalOffset(metaScroll.VerticalOffset - e.Delta);
+            e.Handled = true;
         };
         _metaCol = new ColumnDefinition { Width = new GridLength(0) };
 
@@ -758,8 +768,7 @@ public sealed class PhotoWindow : Window
 
     void SetPauseText()
     {
-        if (_pause.Child is TextBlock text)
-            text.Text = _paused ? "Пуск" : "Пауза";
+        TemplateTheme.SetGlyph(_pause, _paused ? "E768" : "E769");
     }
 
     void ToggleShow()
@@ -1411,8 +1420,16 @@ public sealed class PhotoWindow : Window
         Mark(_cmpMix, _cmp == CmpMode.Mix);
     }
 
-    static void Mark(Border button, bool on) =>
-        button.BorderBrush = TemplateTheme.Brush(on ? TemplateTheme.AccentText : TemplateTheme.Border);
+    static void Mark(Border button, bool on) => TemplateTheme.MarkIcon(button, on);
+
+    static Border Split() => new()
+    {
+        Width = 1,
+        Height = 22,
+        Margin = new Thickness(4, 8, 10, 0),
+        Background = TemplateTheme.Brush(TemplateTheme.Border),
+        VerticalAlignment = VerticalAlignment.Top
+    };
 
     void ScheduleCompare()
     {

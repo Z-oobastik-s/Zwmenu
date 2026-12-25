@@ -36,12 +36,12 @@ public sealed class VideoWindow : Window
     readonly TextBlock _empty;
     readonly Slider _seek;
     readonly Slider _volume;
-    readonly Button _play;
-    readonly Button _mute;
-    readonly Button _speed;
-    readonly Button _loop;
-    readonly Button _auto;
-    readonly Button _fullBtn;
+    readonly Border _play;
+    readonly Border _mute;
+    readonly Border _speed;
+    readonly Border _loop;
+    readonly Border _auto;
+    readonly Border _fullBtn;
     readonly Border _bar;
     readonly Border _more;
     readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -109,12 +109,12 @@ public sealed class VideoWindow : Window
         _seek = MakeSeek();
         _volume = MakeVolume();
 
-        _play = IconBtn("▶", TogglePlay, "Пуск и пауза. Пробел тоже", 44, 36, 16);
-        _mute = IconBtn("🔊", ToggleMute, "Звук вкл и выкл. Клавиша M", 36, 32, 14);
-        _speed = TextBtn("1×", CycleSpeed, "Скорость воспроизведения", 44);
-        _loop = TextBtn("↻", ToggleLoop, "Крутить этот ролик снова", 36);
-        _auto = TextBtn("⏭", ToggleAuto, "После конца открыть следующий файл", 36);
-        _fullBtn = IconBtn("⛶", ToggleFull, "На весь экран. F или двойной щелчок", 36, 32, 14);
+        _play = TemplateTheme.IconBtn("E768", TogglePlay, "Пуск и пауза. Пробел тоже", accent: true, size: 46, glyph: 18);
+        _mute = TemplateTheme.IconBtn("E767", ToggleMute, "Звук вкл и выкл. Клавиша M");
+        _speed = TemplateTheme.ValueChip("1×", CycleSpeed, "Скорость воспроизведения");
+        _loop = TemplateTheme.IconBtn("E8EE", ToggleLoop, "Крутить этот ролик снова");
+        _auto = TemplateTheme.IconBtn("E893", ToggleAuto, "После конца открыть следующий файл");
+        _fullBtn = TemplateTheme.IconBtn("E740", ToggleFull, "На весь экран. F или двойной щелчок");
 
         var transport = new StackPanel
         {
@@ -122,24 +122,24 @@ public sealed class VideoWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        transport.Children.Add(IconBtn("⏮", () => Step(-1), "Предыдущий файл в папке", 36, 32, 14));
-        transport.Children.Add(IconBtn("⏪", () => SeekBy(-5), "На 5 секунд назад", 36, 32, 14));
+        transport.Children.Add(TemplateTheme.IconBtn("E892", () => Step(-1), "Предыдущий файл в папке"));
+        transport.Children.Add(TemplateTheme.IconBtn("EB9E", () => SeekBy(-5), "На 5 секунд назад"));
         transport.Children.Add(_play);
-        transport.Children.Add(IconBtn("⏩", () => SeekBy(5), "На 5 секунд вперёд", 36, 32, 14));
-        transport.Children.Add(IconBtn("⏭", () => Step(1), "Следующий файл в папке", 36, 32, 14));
+        transport.Children.Add(TemplateTheme.IconBtn("EB9D", () => SeekBy(5), "На 5 секунд вперёд"));
+        transport.Children.Add(TemplateTheme.IconBtn("E893", () => Step(1), "Следующий файл в папке"));
 
         var leftTools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         leftTools.Children.Add(_loop);
         leftTools.Children.Add(_auto);
         leftTools.Children.Add(_speed);
-        leftTools.Children.Add(TextBtn("Aa", CycleSpu, "Субтитры, если есть в файле", 36));
-        leftTools.Children.Add(TextBtn("♪", CycleAudio, "Другая звуковая дорожка", 36));
+        leftTools.Children.Add(TemplateTheme.IconBtn("E7F0", CycleSpu, "Субтитры, если есть в файле"));
+        leftTools.Children.Add(TemplateTheme.IconBtn("E8D6", CycleAudio, "Другая звуковая дорожка"));
 
         var rightTools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         rightTools.Children.Add(_mute);
         rightTools.Children.Add(_volume);
         rightTools.Children.Add(_fullBtn);
-        rightTools.Children.Add(TextBtn("…", ToggleMore, "Ещё действия", 36));
+        rightTools.Children.Add(TemplateTheme.IconBtn("E712", ToggleMore, "Ещё действия"));
 
         var mid = new Grid { Margin = new Thickness(10, 0, 10, 8) };
         mid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -546,7 +546,7 @@ public sealed class VideoWindow : Window
     void SetPlay(bool playing)
     {
         _playing = playing;
-        _play.Content = playing ? "⏸" : "▶";
+        TemplateTheme.SetGlyph(_play, playing ? "E769" : "E768");
         if (playing)
             _empty.Visibility = Visibility.Collapsed;
     }
@@ -586,8 +586,9 @@ public sealed class VideoWindow : Window
         }
         _rate = Rates[at];
         player.SetRate((float)_rate);
-        _speed.Content = _rate.ToString("0.##") + "×";
-        _hint.Text = "Скорость " + _speed.Content;
+        string rate = _rate.ToString("0.##") + "×";
+        TemplateTheme.SetChip(_speed, rate);
+        _hint.Text = "Скорость " + rate;
         NoteMove();
     }
 
@@ -601,7 +602,7 @@ public sealed class VideoWindow : Window
     void RefreshMute()
     {
         _muted = _player?.Mute == true;
-        _mute.Content = _muted ? "🔇" : "🔊";
+        TemplateTheme.SetGlyph(_mute, _muted ? "E74F" : "E767");
     }
 
     void ToggleLoop()
@@ -626,12 +627,7 @@ public sealed class VideoWindow : Window
         NoteMove();
     }
 
-    void MarkToggle(Button button, bool on)
-    {
-        button.Background = TemplateTheme.Brush(on ? TemplateTheme.AccentSoft : TemplateTheme.BtnBg);
-        button.BorderBrush = TemplateTheme.Brush(on ? TemplateTheme.AccentText : TemplateTheme.Border);
-        button.Foreground = TemplateTheme.Brush(on ? TemplateTheme.AccentText : TemplateTheme.Fg);
-    }
+    void MarkToggle(Border button, bool on) => TemplateTheme.MarkIcon(button, on);
 
     void CycleSpu()
     {
@@ -726,7 +722,7 @@ public sealed class VideoWindow : Window
             WindowState = _stateBefore;
             TemplateTheme.UseFrame(this, true);
             _full = false;
-            _fullBtn.Content = "⛶";
+            TemplateTheme.SetGlyph(_fullBtn, "E740");
             _bar.Visibility = Visibility.Visible;
         }
         else
@@ -736,7 +732,7 @@ public sealed class VideoWindow : Window
             ResizeMode = ResizeMode.NoResize;
             WindowState = WindowState.Maximized;
             _full = true;
-            _fullBtn.Content = "🗗";
+            TemplateTheme.SetGlyph(_fullBtn, "E73F");
             NoteMove();
         }
         UpdateInfo();
@@ -784,7 +780,7 @@ public sealed class VideoWindow : Window
         {
             for (var walk = source; walk != null; walk = VisualTreeHelper.GetParent(walk))
             {
-                if (ReferenceEquals(walk, _bar) || walk is Button || walk is Slider || walk is Thumb)
+                if (ReferenceEquals(walk, _bar) || walk is Slider || walk is Thumb)
                     return;
             }
         }
@@ -931,9 +927,9 @@ public sealed class VideoWindow : Window
     Border BuildMore()
     {
         var row = new WrapPanel { Margin = new Thickness(10, 0, 10, 10) };
-        row.Children.Add(TextBtn("Кадр", Snapshot, "Сохранить текущий кадр рядом с файлом", 70));
-        row.Children.Add(TextBtn("Папка", ShowFolder, "Открыть папку и показать этот файл", 70));
-        row.Children.Add(TextBtn("Открывать такие", () => VideoOpen.OfferDefault(_path), "Предложить Zwmenu для таких файлов", 120));
+        row.Children.Add(TemplateTheme.IconBtn("E722", Snapshot, "Сохранить текущий кадр рядом с файлом"));
+        row.Children.Add(TemplateTheme.IconBtn("E838", ShowFolder, "Открыть папку и показать этот файл"));
+        row.Children.Add(TemplateTheme.IconBtn("E71B", () => VideoOpen.OfferDefault(_path), "Предложить Zwmenu для таких файлов"));
         return new Border { Child = row };
     }
 
@@ -995,57 +991,6 @@ public sealed class VideoWindow : Window
         TextTrimming = TextTrimming.CharacterEllipsis,
         VerticalAlignment = VerticalAlignment.Center
     };
-
-    static Button IconBtn(string glyph, Action click, string hint, double width, double height, double size)
-        => MakeBtn(glyph, click, hint, width, height, size);
-
-    static Button TextBtn(string text, Action click, string hint, double width)
-        => MakeBtn(text, click, hint, width, 32, 13);
-
-    static Button MakeBtn(string text, Action click, string hint, double width, double height, double size)
-    {
-        var button = new Button
-        {
-            Content = text,
-            Width = width,
-            Height = height,
-            Margin = new Thickness(3, 0, 3, 0),
-            Padding = new Thickness(0),
-            FontSize = size,
-            FontFamily = new FontFamily("Segoe UI Symbol, Segoe UI"),
-            Foreground = TemplateTheme.Brush(TemplateTheme.Fg),
-            Background = TemplateTheme.Brush(TemplateTheme.BtnBg),
-            BorderBrush = TemplateTheme.Brush(TemplateTheme.Border),
-            BorderThickness = new Thickness(1),
-            Cursor = System.Windows.Input.Cursors.Hand,
-            Focusable = false
-        };
-        button.Template = BtnTemplate();
-        button.Click += (_, _) => click();
-        TemplateTheme.Hint(button, hint);
-        return button;
-    }
-
-    static ControlTemplate BtnTemplate()
-    {
-        var template = new ControlTemplate(typeof(Button));
-        var border = new FrameworkElementFactory(typeof(Border));
-        border.Name = "bd";
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
-        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
-        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
-        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
-        border.SetValue(Border.SnapsToDevicePixelsProperty, true);
-        var content = new FrameworkElementFactory(typeof(ContentPresenter));
-        content.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        border.AppendChild(content);
-        template.VisualTree = border;
-        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-        hover.Setters.Add(new Setter(Button.BackgroundProperty, TemplateTheme.Brush(TemplateTheme.BtnHover), "bd"));
-        template.Triggers.Add(hover);
-        return template;
-    }
 
     static string Clock(long ms)
     {
