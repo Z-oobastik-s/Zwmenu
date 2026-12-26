@@ -1169,16 +1169,8 @@ public sealed partial class CodeEditorWindow : Window
     {
         if (_doc == null || _doc.Schematic || e.Text.Length != 1 || _multi.Active)
             return;
-        char c = e.Text[0];
-        if (c is ')' or ']' or '}' or '"' or '\'')
-        {
-            int caret = _edit.CaretOffset;
-            if (caret < _edit.Document.TextLength && _edit.Document.GetCharAt(caret) == c)
-            {
-                _edit.CaretOffset = caret + 1;
-                e.Handled = true;
-            }
-        }
+        if (TryTypePair(e.Text[0]))
+            e.Handled = true;
     }
 
     void OnTextEntered(object sender, TextCompositionEventArgs e)
@@ -1186,26 +1178,6 @@ public sealed partial class CodeEditorWindow : Window
         if (_doc == null || _doc.Schematic || e.Text.Length == 0 || _multi.Active)
             return;
         char c = e.Text[0];
-        char close = c switch
-        {
-            '(' => ')',
-            '[' => ']',
-            '{' => '}',
-            '"' => '"',
-            '\'' => '\'',
-            _ => '\0'
-        };
-        if (close != '\0' && _edit.SelectionLength == 0)
-        {
-            int caret = _edit.CaretOffset;
-            bool already = caret < _edit.Document.TextLength && _edit.Document.GetCharAt(caret) == close && c is not ('"' or '\'');
-            if (!already)
-            {
-                _edit.Document.Insert(caret, close.ToString());
-                _edit.CaretOffset = caret;
-            }
-        }
-
         if (!char.IsLetterOrDigit(c) && c != '_')
         {
             if (c is not ('"' or '\'' or '(' or '[' or '{'))
@@ -1214,6 +1186,121 @@ public sealed partial class CodeEditorWindow : Window
         }
         ShowHints(false);
     }
+
+    /// <summary>Пара скобок и кавычек: курсор внутри, лишнюю закрывающую не дублируем.</summary>
+    bool TryTypePair(char c)
+    {
+        var doc = _edit.Document;
+        int caret = _edit.CaretOffset;
+        int selStart = _edit.SelectionStart;
+        int selLen = _edit.SelectionLength;
+
+        if (selLen == 0 && IsCloser(c) && caret < doc.TextLength && doc.GetCharAt(caret) == c)
+        {
+            _edit.CaretOffset = caret + 1;
+            return true;
+        }
+
+        char close = CloserOf(c);
+        if (close == '\0')
+            return false;
+
+        if (selLen > 0)
+        {
+            string inner = doc.GetText(selStart, selLen);
+            doc.Replace(selStart, selLen, c + inner + close);
+            _edit.Select(selStart + 1, selLen);
+            return true;
+        }
+
+        if ((c == '"' || c == '\'') && InsideOpenQuote(c, caret))
+        {
+            doc.Insert(caret, c.ToString());
+            _edit.CaretOffset = caret + 1;
+            return true;
+        }
+
+        if (!ShouldOpenPair(c, caret))
+            return false;
+
+        doc.Insert(caret, string.Concat(c, close));
+        _edit.CaretOffset = caret + 1;
+        return true;
+    }
+
+    bool InsideOpenQuote(char quote, int caret)
+    {
+        var doc = _edit.Document;
+        var line = doc.GetLineByOffset(caret);
+        bool open = false;
+        int i = line.Offset;
+        while (i < caret)
+        {
+            char ch = doc.GetCharAt(i);
+            if (ch == '\\' && i + 1 < caret)
+            {
+                i += 2;
+                continue;
+            }
+            if (ch == quote)
+                open = !open;
+            i++;
+        }
+        return open;
+    }
+
+    bool ShouldOpenPair(char open, int caret)
+    {
+        var doc = _edit.Document;
+        bool quote = open is '"' or '\'';
+        if (open == '\'')
+        {
+            // Апостроф внутри слова не открывает пару кавычек.
+            if (caret > 0 && IsWordChar(doc.GetCharAt(caret - 1)))
+                return false;
+        }
+
+        if (quote && caret < doc.TextLength)
+        {
+            char next = doc.GetCharAt(caret);
+            // Перед буквой или уже стоящей такой же кавычкой вторую пару не ставим.
+            if (IsWordChar(next) || next == open)
+                return false;
+        }
+
+        return true;
+    }
+
+    bool TryDeleteEmptyPair()
+    {
+        if (_doc == null || _doc.Schematic || _multi.Active || _edit.SelectionLength > 0)
+            return false;
+        int caret = _edit.CaretOffset;
+        var doc = _edit.Document;
+        if (caret <= 0 || caret >= doc.TextLength)
+            return false;
+        char open = doc.GetCharAt(caret - 1);
+        char close = CloserOf(open);
+        if (close == '\0' || doc.GetCharAt(caret) != close)
+            return false;
+        doc.Remove(caret - 1, 2);
+        _edit.CaretOffset = caret - 1;
+        return true;
+    }
+
+    static bool IsCloser(char c) => c is ')' or ']' or '}' or '"' or '\'';
+
+    static char CloserOf(char c) => c switch
+    {
+        '(' => ')',
+        '[' => ']',
+        '{' => '}',
+        '"' => '"',
+        '\'' => '\'',
+        _ => '\0'
+    };
+
+    static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     void OnEditorKey(object sender, KeyEventArgs e)
     {
@@ -1228,7 +1315,11 @@ public sealed partial class CodeEditorWindow : Window
         {
             ShowHints(true);
             e.Handled = true;
+            return;
         }
+
+        if (e.Key == Key.Back && Keyboard.Modifiers == ModifierKeys.None && TryDeleteEmptyPair())
+            e.Handled = true;
     }
 
     void OnWindowKey(object sender, KeyEventArgs e)
@@ -1246,8 +1337,8 @@ public sealed partial class CodeEditorWindow : Window
         else if (e.Key == Key.F && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { ToggleMany(); e.Handled = true; }
         else if (e.Key == Key.G && Keyboard.Modifiers == ModifierKeys.Control) { ShowGoto(); e.Handled = true; }
         else if (e.Key == Key.W && Keyboard.Modifiers == ModifierKeys.Control && _doc != null) { CloseDoc(_doc); e.Handled = true; }
-        else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control) { _hint.IsOpen = false; _multi.AddNextOccurrence(); RefreshStatus(); e.Handled = true; }
-        else if (e.Key == Key.D && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { DuplicateLine(); e.Handled = true; }
+        else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control) { DuplicateLine(); e.Handled = true; }
+        else if (e.Key == Key.D && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { _hint.IsOpen = false; _multi.AddNextOccurrence(); RefreshStatus(); e.Handled = true; }
         else if (e.Key == Key.L && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { _multi.SelectAllOccurrences(); RefreshStatus(); e.Handled = true; }
         else if (e.Key == Key.P && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { ShowPalette(); e.Handled = true; }
         else if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.Control) { ToggleLeft(); e.Handled = true; }
@@ -1294,9 +1385,27 @@ public sealed partial class CodeEditorWindow : Window
     {
         if (_doc == null || _doc.Schematic || _doc.PlainOnly)
             return;
-        var line = _edit.Document.GetLineByNumber(_edit.TextArea.Caret.Line);
-        string text = _edit.Document.GetText(line);
-        _edit.Document.Insert(line.EndOffset, _doc.NewLine.Contains('\n') ? "\n" + text : "\n" + text);
+
+        var doc = _edit.Document;
+        if (_edit.SelectionLength > 0)
+        {
+            int start = _edit.SelectionStart;
+            int len = _edit.SelectionLength;
+            string copy = doc.GetText(start, len);
+            doc.Insert(start + len, copy);
+            _edit.Select(start + len, len);
+            return;
+        }
+
+        int lineNo = _edit.TextArea.Caret.Line;
+        int column = _edit.TextArea.Caret.Column;
+        var line = doc.GetLineByNumber(lineNo);
+        string text = doc.GetText(line);
+        doc.Insert(line.EndOffset, "\n" + text);
+        var copyLine = doc.GetLineByNumber(lineNo + 1);
+        int offset = Math.Min(copyLine.Offset + Math.Max(0, column - 1), copyLine.EndOffset);
+        _edit.CaretOffset = offset;
+        _edit.TextArea.Caret.BringCaretToView();
     }
 
     void ToggleComment()

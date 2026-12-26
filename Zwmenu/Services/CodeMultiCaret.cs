@@ -284,15 +284,40 @@ public sealed class CodeMultiCaret : IBackgroundRenderer
                 start = Math.Clamp(start, 0, _edit.Document.TextLength);
                 end = Math.Clamp(end, start, _edit.Document.TextLength);
                 string put = insert;
-                if (!delete && insert.Length == 1 && spot.Length > 0 && insert[0] is '(' or '[' or '{' or '"' or '\'')
+                int caret = start + put.Length;
+                int anchor = caret;
+                if (!delete && insert.Length == 1)
                 {
-                    char close = insert[0] switch { '(' => ')', '[' => ']', '{' => '}', _ => insert[0] };
-                    string inner = _edit.Document.GetText(start, end - start);
-                    put = insert[0] + inner + close;
+                    char typed = insert[0];
+                    char close = CloserOf(typed);
+                    if (spot.Length == 0 && IsCloser(typed) && end < _edit.Document.TextLength && _edit.Document.GetCharAt(end) == typed)
+                    {
+                        put = "";
+                        caret = end + 1;
+                        anchor = caret;
+                    }
+                    else if (close != '\0' && spot.Length > 0)
+                    {
+                        string inner = _edit.Document.GetText(start, end - start);
+                        put = typed + inner + close;
+                        anchor = start + 1;
+                        caret = start + 1 + inner.Length;
+                    }
+                    else if ((typed == '"' || typed == '\'') && InsideOpenQuote(typed, start))
+                    {
+                        put = typed.ToString();
+                        caret = start + 1;
+                        anchor = caret;
+                    }
+                    else if (close != '\0' && ShouldOpenPair(typed, start))
+                    {
+                        put = string.Concat(typed, close);
+                        caret = start + 1;
+                        anchor = caret;
+                    }
                 }
                 _edit.Document.Replace(start, end - start, put);
-                int caret = start + put.Length;
-                next.Add(new CaretSpot(caret, caret));
+                next.Add(new CaretSpot(anchor, caret));
                 delta += put.Length - (end - start);
             }
             Restore(next);
@@ -461,6 +486,56 @@ public sealed class CodeMultiCaret : IBackgroundRenderer
                 return acc;
             });
     }
+
+    bool InsideOpenQuote(char quote, int caret)
+    {
+        var doc = _edit!.Document;
+        var line = doc.GetLineByOffset(caret);
+        bool open = false;
+        int i = line.Offset;
+        while (i < caret)
+        {
+            char ch = doc.GetCharAt(i);
+            if (ch == '\\' && i + 1 < caret)
+            {
+                i += 2;
+                continue;
+            }
+            if (ch == quote)
+                open = !open;
+            i++;
+        }
+        return open;
+    }
+
+    bool ShouldOpenPair(char open, int caret)
+    {
+        var doc = _edit!.Document;
+        bool quote = open is '"' or '\'';
+        if (open == '\'' && caret > 0 && IsWordChar(doc.GetCharAt(caret - 1)))
+            return false;
+        if (quote && caret < doc.TextLength)
+        {
+            char next = doc.GetCharAt(caret);
+            if (IsWordChar(next) || next == open)
+                return false;
+        }
+        return true;
+    }
+
+    static bool IsCloser(char c) => c is ')' or ']' or '}' or '"' or '\'';
+
+    static char CloserOf(char c) => c switch
+    {
+        '(' => ')',
+        '[' => ']',
+        '{' => '}',
+        '"' => '"',
+        '\'' => '\'',
+        _ => '\0'
+    };
+
+    static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     static Brush TemplateBrush()
     {
