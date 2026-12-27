@@ -32,6 +32,7 @@ public sealed partial class CodeEditorWindow : Window
     readonly List<Doc> _docs = new();
     readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal };
     internal static readonly FontFamily CodeFont = LoadCodeFont();
+    readonly CodeGlyphFallback _glyphs = new(CodeFont);
     readonly TextEditor _edit = new();
     readonly TextBox _plain = new();
     readonly TextBlock _status = new();
@@ -445,6 +446,7 @@ public sealed partial class CodeEditorWindow : Window
         {
             _edit.Document = doc.Document;
             _edit.SyntaxHighlighting = CodeHighlight.For(doc.Lang);
+            KeepGlyphLast();
             _edit.WordWrap = _wrap;
             BindFolds();
         }
@@ -693,6 +695,7 @@ public sealed partial class CodeEditorWindow : Window
             if (!_doc.PlainOnly)
             {
                 _edit.SyntaxHighlighting = CodeHighlight.For(_doc.Lang);
+                KeepGlyphLast();
                 BindFolds();
             }
             Remember(path);
@@ -1474,22 +1477,127 @@ public sealed partial class CodeEditorWindow : Window
         TextOptions.SetTextRenderingMode(target, TextRenderingMode.ClearType);
     }
 
+    void KeepGlyphLast()
+    {
+        var list = _edit.TextArea.TextView.LineTransformers;
+        list.Remove(_glyphs);
+        int ink = list.IndexOf(_ink);
+        if (ink >= 0)
+            list.Insert(ink, _glyphs);
+        else
+            list.Add(_glyphs);
+    }
+
     static FontFamily LoadCodeFont()
     {
         try
         {
-            var bundled = new FontFamily(new Uri("pack://application:,,,/Fonts/"), "./#Cascadia Mono");
-            foreach (var face in bundled.GetTypefaces())
+            EnsureCodeFontFiles();
+        }
+        catch
+        {
+        }
+
+        foreach (var family in CodeFontCandidates())
+        {
+            if (IsBundledCascadia(family))
+                return family;
+        }
+
+        return new FontFamily("Courier New, Lucida Console, Segoe UI Symbol, Segoe UI");
+    }
+
+    static IEnumerable<FontFamily> CodeFontCandidates()
+    {
+        string dir = CodeFontFolder();
+        if (Directory.Exists(dir))
+        {
+            if (!dir.EndsWith(Path.DirectorySeparatorChar))
+                dir += Path.DirectorySeparatorChar;
+            FontFamily? file = null;
+            try
             {
-                if (face.TryGetGlyphTypeface(out var glyphs) && glyphs.CharacterToGlyphMap.ContainsKey(0x2116))
-                    return bundled;
+                file = new FontFamily(new Uri(dir, UriKind.Absolute), "./#Cascadia Mono");
+            }
+            catch
+            {
+            }
+
+            if (file != null)
+                yield return file;
+        }
+
+        foreach (string root in new[]
+        {
+            "pack://application:,,,/Fonts/",
+            "pack://application:,,,/fonts/",
+            "pack://application:,,,/Zwmenu;component/Fonts/"
+        })
+        {
+            FontFamily? pack = null;
+            try
+            {
+                pack = new FontFamily(new Uri(root), "./#Cascadia Mono");
+            }
+            catch
+            {
+            }
+
+            if (pack != null)
+                yield return pack;
+        }
+    }
+
+    static bool IsBundledCascadia(FontFamily family)
+    {
+        try
+        {
+            foreach (var face in family.GetTypefaces())
+            {
+                if (!face.TryGetGlyphTypeface(out var glyphs))
+                    continue;
+                string names = string.Join(" ", glyphs.FamilyNames.Values);
+                if (names.IndexOf("Cascadia", StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                string uri = glyphs.FontUri?.OriginalString ?? "";
+                if (uri.IndexOf("cascadia", StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                if (glyphs.CharacterToGlyphMap.ContainsKey(0x2116) && glyphs.CharacterToGlyphMap.ContainsKey(0x0416))
+                    return true;
             }
         }
         catch
         {
         }
 
-        return new FontFamily("Courier New, Lucida Console, Segoe UI");
+        return false;
+    }
+
+    static string CodeFontFolder() => Path.Combine(AppContext.BaseDirectory, "Fonts");
+
+    static void EnsureCodeFontFiles()
+    {
+        string dir = CodeFontFolder();
+        Directory.CreateDirectory(dir);
+        ExtractCodeFont("CascadiaMono-Regular.ttf", dir);
+        ExtractCodeFont("CascadiaMono-Bold.ttf", dir);
+    }
+
+    static void ExtractCodeFont(string fileName, string dir)
+    {
+        string dest = Path.Combine(dir, fileName);
+        if (File.Exists(dest) && new FileInfo(dest).Length > 10000)
+            return;
+        if (Application.Current == null)
+            return;
+
+        var uri = new Uri("pack://application:,,,/fonts/" + fileName.ToLowerInvariant());
+        var info = Application.GetResourceStream(uri);
+        if (info?.Stream == null)
+            return;
+        using (info.Stream)
+        using (var output = File.Create(dest))
+            info.Stream.CopyTo(output);
     }
 
     void Zoom(int dir)
