@@ -170,12 +170,12 @@ public sealed class TrayMenuWindow : Window
         if (clipPhase != _clipPhase)
         {
             _clipPhase = clipPhase;
-            _main.Children[0] = Head(clipPhase);
+            Put(_main, 0, Head(clipPhase));
         }
 
         RefreshShots();
         if (_main.Children.Count > 3)
-            _main.Children[3] = EdgeRow();
+            Put(_main, 3, EdgeRow());
         _voicePage.Children.Clear();
         _inside = false;
         _ready = false;
@@ -194,7 +194,14 @@ public sealed class TrayMenuWindow : Window
             return;
         _shotKey = stamp;
         if (_main.Children.Count > 1)
-            _main.Children[1] = ForgeChrome.Card(Shots(), new Thickness(8, 8, 8, 8));
+            Put(_main, 1, ForgeChrome.Card(Shots(), new Thickness(8, 8, 8, 8)));
+    }
+
+    /// <summary>WPF не даёт заменить ребёнка через индекс: слот сначала нужно освободить.</summary>
+    static void Put(Panel panel, int index, UIElement next)
+    {
+        panel.Children.RemoveAt(index);
+        panel.Children.Insert(index, next);
     }
 
     public static bool IsOpen => _open is { IsVisible: true };
