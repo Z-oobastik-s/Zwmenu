@@ -273,7 +273,6 @@ public sealed partial class CodeEditorWindow : Window
         var findBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         findBtns.Children.Add(TemplateTheme.Pill("Назад", () => FindStep(-1), hint: "Предыдущее совпадение. Shift F3"));
         findBtns.Children.Add(TemplateTheme.Pill("Дальше", () => FindStep(1), hint: "Следующее совпадение. F3"));
-        findBtns.Children.Add(TemplateTheme.Pill("Закрыть", HideFind, hint: "Спрятать поиск. Escape"));
         DockPanel.SetDock(findBtns, Dock.Right);
         var findLabel = Label("Найти");
         findLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -288,7 +287,7 @@ public sealed partial class CodeEditorWindow : Window
         var replaceBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         replaceBtns.Children.Add(TemplateTheme.Pill("Это", ReplaceOne, hint: "Заменить текущее совпадение"));
         replaceBtns.Children.Add(TemplateTheme.Pill("Все", ReplaceAll, hint: "Заменить все совпадения в файле"));
-        replaceBtns.Children.Add(TemplateTheme.Pill("Список", ShowAllHits, hint: "Показать все совпадения справа"));
+        replaceBtns.Children.Add(TemplateTheme.Pill("Список", ShowAllHits, hint: "Показать или спрятать все совпадения справа"));
         DockPanel.SetDock(replaceBtns, Dock.Right);
         var replaceLabel = Label("Заменить");
         replaceLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -327,7 +326,6 @@ public sealed partial class CodeEditorWindow : Window
         stack.Children.Add(_many);
         var row = new WrapPanel();
         row.Children.Add(TemplateTheme.Pill("Заменить все пары", ApplyMany, accent: true));
-        row.Children.Add(TemplateTheme.Pill("Скрыть", () => _manyBar.Visibility = Visibility.Collapsed));
         stack.Children.Add(row);
         return new Border { Child = stack };
     }
@@ -340,7 +338,6 @@ public sealed partial class CodeEditorWindow : Window
         _goto.Margin = new Thickness(0, 0, 6, 6);
         row.Children.Add(_goto);
         row.Children.Add(TemplateTheme.Pill("Перейти", JumpGoto, accent: true));
-        row.Children.Add(TemplateTheme.Pill("Закрыть", () => _gotoBar.Visibility = Visibility.Collapsed));
         return new Border { Child = row };
     }
 
@@ -792,6 +789,14 @@ public sealed partial class CodeEditorWindow : Window
 
     void ShowFind(bool replace)
     {
+        bool open = _findBar.Visibility == Visibility.Visible;
+        bool replaceOn = open && _replaceRow.Visibility == Visibility.Visible;
+        if (open && replace == replaceOn)
+        {
+            HideFind();
+            return;
+        }
+
         _findBar.Visibility = Visibility.Visible;
         _replaceRow.Visibility = replace ? Visibility.Visible : Visibility.Collapsed;
         _find.Focus();
@@ -799,14 +804,17 @@ public sealed partial class CodeEditorWindow : Window
         if (_edit.SelectionLength > 0 && _doc is { Schematic: false })
             _find.Text = _edit.SelectedText;
         RefreshHits();
+        PaintTools();
     }
 
     void HideFind()
     {
         _findBar.Visibility = Visibility.Collapsed;
+        _replaceRow.Visibility = Visibility.Collapsed;
         _hits.Clear();
         _edit.TextArea.TextView.Redraw();
         RefreshStatus();
+        PaintTools();
         KeepCaret();
         _edit.Focus();
     }
@@ -820,6 +828,13 @@ public sealed partial class CodeEditorWindow : Window
 
     void ShowGoto()
     {
+        if (_gotoBar.Visibility == Visibility.Visible)
+        {
+            _gotoBar.Visibility = Visibility.Collapsed;
+            _edit.Focus();
+            return;
+        }
+
         _gotoBar.Visibility = Visibility.Visible;
         _goto.Text = _edit.TextArea.Caret.Line.ToString();
         _goto.Focus();
@@ -1371,7 +1386,7 @@ public sealed partial class CodeEditorWindow : Window
             else if (_findBar.Visibility == Visibility.Visible) { HideFind(); e.Handled = true; }
             else if (_gotoBar.Visibility == Visibility.Visible) { _gotoBar.Visibility = Visibility.Collapsed; e.Handled = true; }
             else if (_manyBar.Visibility == Visibility.Visible) { _manyBar.Visibility = Visibility.Collapsed; e.Handled = true; }
-            else if (_palette.Visibility == Visibility.Visible) { _palette.Visibility = Visibility.Collapsed; e.Handled = true; }
+            else if (_palette.Visibility == Visibility.Visible) { _palette.Visibility = Visibility.Collapsed; PaintTools(); e.Handled = true; }
             else if (_help.Visibility == Visibility.Visible) { _help.Visibility = Visibility.Collapsed; e.Handled = true; }
             else if (_multi.Active) { _multi.Clear(); RefreshStatus(); e.Handled = true; }
             else if (_zen) { ToggleZen(); e.Handled = true; }

@@ -45,6 +45,10 @@ public sealed partial class CodeEditorWindow
     readonly HashSet<int> _marksOn = new();
     readonly List<(string Title, string Keys, string Hint, Action Run)> _commands = new();
     readonly Dictionary<string, Border> _acts = new();
+    readonly HashSet<Border> _toolBtns = new();
+    Border? _findBtn;
+    Border? _replaceBtn;
+    Border? _paletteBtn;
     const double LeftPane = 260;
     const double RightPane = 320;
     string _leftMode = "files";
@@ -66,7 +70,7 @@ public sealed partial class CodeEditorWindow
         _activity.Background = TemplateTheme.Brush(TemplateTheme.BgPanel);
         _activity.BorderBrush = TemplateTheme.Brush(TemplateTheme.Border);
         _activity.BorderThickness = new Thickness(0, 0, 1, 0);
-        _activity.Child = BuildActivity();
+        _activity.Child = BuildActivityDock();
 
         _left.Width = 0;
         _left.Visibility = Visibility.Collapsed;
@@ -160,9 +164,15 @@ public sealed partial class CodeEditorWindow
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(IconBtn(Glyph("E8E5"), "Открыть файл. Ctrl O", OpenDialog));
         row.Children.Add(IconBtn(Glyph("E74E", accent: true), "Сохранить файл. Ctrl S", () => Save(false), accent: true));
-        row.Children.Add(IconBtn(Glyph("E721"), "Найти в этом файле. Ctrl F", () => ShowFind(false)));
-        row.Children.Add(IconBtn(Glyph("E8AB"), "Найти и заменить. Ctrl H", () => ShowFind(true)));
-        row.Children.Add(IconBtn(Glyph("E700"), "Все команды редактора. Ctrl Shift P", ShowPalette));
+        _findBtn = IconBtn(Glyph("E721"), "Найти. Ещё раз спрятать поиск. Ctrl F", () => ShowFind(false));
+        _replaceBtn = IconBtn(Glyph("E8AB"), "Заменить. Ещё раз спрятать поиск. Ctrl H", () => ShowFind(true));
+        _paletteBtn = IconBtn(Glyph("E700"), "Команды. Ещё раз закрыть список. Ctrl Shift P", ShowPalette);
+        _toolBtns.Add(_findBtn);
+        _toolBtns.Add(_replaceBtn);
+        _toolBtns.Add(_paletteBtn);
+        row.Children.Add(_findBtn);
+        row.Children.Add(_replaceBtn);
+        row.Children.Add(_paletteBtn);
         row.Children.Add(IconBtn(Glyph("E8E4"), "Выровнять JSON, YAML или XML", FormatDoc));
         row.Children.Add(IconBtn(Glyph("E73E"), "Проверить файл на ошибки", RunCheck));
         row.Children.Add(IconBtn(Glyph("E89F"), "Спрятать или вернуть верхнюю ленту. Ctrl Shift B", ToggleBars));
@@ -177,9 +187,24 @@ public sealed partial class CodeEditorWindow
         col.Children.Add(Act("outline", Glyph("E8FD"), "Структура файла: разделы, ключи, заголовки", () => ToggleLeftMode("outline")));
         col.Children.Add(Act("folder", Glyph("E773"), "Поиск слова во всех файлах этой папки", () => ToggleLeftMode("folder")));
         col.Children.Add(Act("problems", Glyph("E7BA"), "Список ошибок проверки", () => ToggleRightMode("problems")));
-        col.Children.Add(Act("hits", Glyph("E721"), "Все совпадения поиска в этом файле", ShowFindHits));
+        col.Children.Add(Act("hits", Glyph("E721"), "Все совпадения поиска. Ещё раз спрятать список", ShowFindHits));
         col.Children.Add(Act("marks", Glyph("E81B"), "Закладки. Ctrl F2 ставит метку на строку", () => ToggleRightMode("marks")));
         return col;
+    }
+
+    DockPanel BuildActivityDock()
+    {
+        var dock = new DockPanel { LastChildFill = true };
+        var reset = IconBtn(Glyph("E72C"), "Вернуть окно как при открытии: спрятать панели и поиск", ResetEditorView);
+        reset.Width = 32;
+        reset.Height = 32;
+        reset.Margin = new Thickness(0, 8, 0, 10);
+        reset.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+        reset.Opacity = 0.82;
+        DockPanel.SetDock(reset, Dock.Bottom);
+        dock.Children.Add(reset);
+        dock.Children.Add(BuildActivity());
+        return dock;
     }
 
     Border Act(string key, UIElement icon, string hint, Action click)
@@ -220,6 +245,8 @@ public sealed partial class CodeEditorWindow
         {
             if (_acts.ContainsValue(box))
                 PaintActs();
+            else if (_toolBtns.Contains(box))
+                PaintTools();
             else if (box.Tag is Color rest)
                 box.Background = TemplateTheme.Brush(rest);
         };
@@ -237,6 +264,23 @@ public sealed partial class CodeEditorWindow
                 : _rightOpen && _rightMode == pair.Key;
             pair.Value.Background = TemplateTheme.Brush(on ? TemplateTheme.AccentSoft : TemplateTheme.BtnBg);
         }
+        PaintTools();
+    }
+
+    void PaintTools()
+    {
+        bool findOn = _findBar.Visibility == Visibility.Visible;
+        bool replaceOn = findOn && _replaceRow.Visibility == Visibility.Visible;
+        PaintTool(_findBtn, findOn && !replaceOn);
+        PaintTool(_replaceBtn, replaceOn);
+        PaintTool(_paletteBtn, _palette.Visibility == Visibility.Visible);
+    }
+
+    static void PaintTool(Border? box, bool on)
+    {
+        if (box == null)
+            return;
+        box.Background = TemplateTheme.Brush(on ? TemplateTheme.AccentSoft : TemplateTheme.BtnBg);
     }
 
     static void Tip(FrameworkElement el, string text)
@@ -702,25 +746,69 @@ public sealed partial class CodeEditorWindow
 
     void ShowFindHits()
     {
-        ShowFind(false);
+        if (_rightOpen && _rightMode == "hits")
+        {
+            ToggleRight();
+            return;
+        }
+
+        if (_findBar.Visibility != Visibility.Visible)
+            ShowFind(false);
         _rightOpen = true;
         Slide(_right, _rightWidth);
         ShowRight("hits");
+        PaintActs();
     }
 
     void ShowAllHits()
     {
         try
         {
+            if (_rightOpen && _rightMode == "hits")
+            {
+                ToggleRight();
+                return;
+            }
+
             FillHitsQuiet();
             _rightOpen = true;
             Slide(_right, _rightWidth);
             ShowRight("hits");
+            PaintActs();
         }
         catch (Exception ex)
         {
             ShowToast("Выражение: " + CodeSay.From(ex));
         }
+    }
+
+    void ResetEditorView()
+    {
+        if (_zen)
+            ToggleZen();
+        if (!_barOpen)
+            ToggleBars();
+        HideFind();
+        _manyBar.Visibility = Visibility.Collapsed;
+        _gotoBar.Visibility = Visibility.Collapsed;
+        _palette.Visibility = Visibility.Collapsed;
+        _help.Visibility = Visibility.Collapsed;
+        HideAssist();
+        _hint.IsOpen = false;
+        if (_leftOpen)
+        {
+            _leftOpen = false;
+            Slide(_left, 0);
+        }
+        if (_rightOpen)
+        {
+            _rightOpen = false;
+            Slide(_right, 0);
+        }
+        PaintActs();
+        ShowToast("Окно снова как при открытии.");
+        KeepCaret();
+        _edit.Focus();
     }
 
     void FillHitsQuiet()
@@ -846,9 +934,9 @@ public sealed partial class CodeEditorWindow
         Add("Сохранять в Windows 1251", "", "Дальше сохранять этот файл в Windows 1251.", () => SetEncoding("Windows 1251"));
         Add("Переводы строк LF", "", "При сохранении ставить переводы строк LF.", () => SetNewLine("\n"));
         Add("Переводы строк CRLF", "", "При сохранении ставить переводы строк CRLF.", () => SetNewLine("\r\n"));
-        Add("К строке", "Ctrl G", "Перейти к номеру строки.", ShowGoto);
-        Add("Найти", "Ctrl F", "Найти слово в этом файле.", () => ShowFind(false));
-        Add("Заменить", "Ctrl H", "Найти слово и заменить его.", () => ShowFind(true));
+        Add("К строке", "Ctrl G", "Перейти к номеру строки. Ещё раз спрятать поле.", ShowGoto);
+        Add("Найти", "Ctrl F", "Найти слово в этом файле. Ещё раз спрятать поиск.", () => ShowFind(false));
+        Add("Заменить", "Ctrl H", "Найти слово и заменить его. Ещё раз спрятать поиск.", () => ShowFind(true));
         Add("Несколько замен", "Ctrl Shift F", "Заменить сразу несколько пар было и стало.", ToggleMany);
         Add("Формат документа", "", "Выровнять отступы JSON, YAML или XML.", FormatDoc);
         Add("Проверить", "", "Проверить файл и показать ошибки.", RunCheck);
@@ -894,7 +982,8 @@ public sealed partial class CodeEditorWindow
         Add("Поиск в папке", "", "Искать слово во всех файлах этой папки.", () => ToggleLeftMode("folder"));
         Add("Структура файла", "", "Показать разделы и ключи текущего файла.", () => ToggleLeftMode("outline"));
         Add("Вернуть ленту", "Ctrl Shift B", "Снова показать верхние кнопки.", ToggleBars);
-        Add("Справка по клавишам", "F1", "Показать основные сочетания клавиш.", ShowHelp);
+        Add("Справка по клавишам", "F1", "Показать основные сочетания клавиш. Ещё раз закрыть.", ShowHelp);
+        Add("Вернуть окно", "", "Спрятать панели, поиск и списки. Файл остаётся открытым.", ResetEditorView);
         Add("Режим дзен", "F11", "Оставить только текст без панелей.", ToggleZen);
     }
 
@@ -934,7 +1023,7 @@ public sealed partial class CodeEditorWindow
             if (e.Key == Key.Enter) { RunPalette(); e.Handled = true; }
             if (e.Key == Key.Down) { MovePalette(1); e.Handled = true; }
             if (e.Key == Key.Up) { MovePalette(-1); e.Handled = true; }
-            if (e.Key == Key.Escape) { _palette.Visibility = Visibility.Collapsed; e.Handled = true; }
+            if (e.Key == Key.Escape) { _palette.Visibility = Visibility.Collapsed; PaintTools(); e.Handled = true; }
         };
         _paletteHint.Foreground = TemplateTheme.Brush(TemplateTheme.FgDim);
         _paletteHint.TextWrapping = TextWrapping.Wrap;
@@ -955,16 +1044,28 @@ public sealed partial class CodeEditorWindow
         _palette.MouseLeftButtonDown += (_, e) =>
         {
             if (e.OriginalSource == _palette)
+            {
                 _palette.Visibility = Visibility.Collapsed;
+                PaintTools();
+            }
         };
     }
 
     void ShowPalette()
     {
+        if (_palette.Visibility == Visibility.Visible)
+        {
+            _palette.Visibility = Visibility.Collapsed;
+            PaintTools();
+            _edit.Focus();
+            return;
+        }
+
         _palette.Visibility = Visibility.Visible;
         _paletteFind.Text = "";
         FillPalette();
         _paletteFind.Focus();
+        PaintTools();
     }
 
     void FillPalette()
@@ -1017,6 +1118,7 @@ public sealed partial class CodeEditorWindow
             return;
         var cmd = _commands.FirstOrDefault(c => c.Title == item.Title);
         _palette.Visibility = Visibility.Collapsed;
+        PaintTools();
         cmd.Run?.Invoke();
         RefreshStatus();
         _edit.Focus();
@@ -1062,7 +1164,8 @@ public sealed partial class CodeEditorWindow
         _help.MouseLeftButtonDown += (_, _) => _help.Visibility = Visibility.Collapsed;
     }
 
-    void ShowHelp() => _help.Visibility = Visibility.Visible;
+    void ShowHelp() =>
+        _help.Visibility = _help.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
 
     void BuildToast()
     {
