@@ -1197,6 +1197,8 @@ public sealed partial class CodeEditorWindow
 
     void PlaceOnUserScreen()
     {
+        if (WindowState == WindowState.Maximized)
+            return;
         var cursor = System.Windows.Forms.Cursor.Position;
         var work = System.Windows.Forms.Screen.FromPoint(cursor).WorkingArea;
         Point tl = RadialLayout.DeviceToDip(this, work.Left, work.Top);
@@ -1217,6 +1219,7 @@ public sealed partial class CodeEditorWindow
             Left = tl.X + 8;
         if (Top < tl.Y + 8)
             Top = tl.Y + 8;
+        WindowState = WindowState.Maximized;
     }
 
     bool CanEditText() => _doc != null && !_doc.Schematic && !_doc.PlainOnly;

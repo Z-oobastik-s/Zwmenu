@@ -65,11 +65,12 @@ sealed class CodeScrollRail : FrameworkElement
         {
             var row = new TextBlock
             {
-                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                FontFamily = CodeEditorWindow.CodeFont,
                 FontSize = 12,
                 Margin = new Thickness(10, 0, 10, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
+            CodeEditorWindow.PaintCodeText(row);
             _previewRows.Add(row);
             _previewBody.Children.Add(row);
         }

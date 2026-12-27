@@ -115,7 +115,8 @@ public sealed partial class CodeEditorWindow
         _inkPreview.IsHitTestVisible = false;
         _inkPreviewText.TextWrapping = TextWrapping.NoWrap;
         _inkPreviewText.TextTrimming = TextTrimming.CharacterEllipsis;
-        _inkPreviewText.FontFamily = new FontFamily("Cascadia Mono, Consolas");
+        _inkPreviewText.FontFamily = CodeFont;
+        PaintCodeText(_inkPreviewText);
         _inkPreviewText.FontSize = 14;
         _inkPreview.Child = _inkPreviewText;
         Tip(_inkPreview, "Так текст будет выглядеть в игре");

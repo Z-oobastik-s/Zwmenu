@@ -31,6 +31,7 @@ public sealed partial class CodeEditorWindow : Window
 
     readonly List<Doc> _docs = new();
     readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal };
+    internal static readonly FontFamily CodeFont = new("Cascadia Mono, Cascadia Code, Consolas, Segoe UI Symbol, Segoe UI");
     readonly TextEditor _edit = new();
     readonly TextBox _plain = new();
     readonly TextBlock _status = new();
@@ -135,8 +136,12 @@ public sealed partial class CodeEditorWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         TemplateTheme.ApplyChrome(this);
         AppChrome.ApplyWindowIcon(this);
+        PaintCodeText(this);
 
-        _edit.FontFamily = new FontFamily("Cascadia Mono, Consolas");
+        _edit.FontFamily = CodeFont;
+        PaintCodeText(_edit);
+        PaintCodeText(_edit.TextArea);
+        PaintCodeText(_edit.TextArea.TextView);
         _edit.FontSize = _font;
         _edit.Background = TemplateTheme.Brush(Color.FromRgb(0x0C, 0x0E, 0x12));
         _edit.Foreground = TemplateTheme.Brush(TemplateTheme.Fg);
@@ -188,6 +193,7 @@ public sealed partial class CodeEditorWindow : Window
         _plain.Foreground = TemplateTheme.Brush(TemplateTheme.Fg);
         _plain.BorderThickness = new Thickness(0);
         _plain.FontFamily = _edit.FontFamily;
+        PaintCodeText(_plain);
         _plain.FontSize = _font;
         _plain.Padding = new Thickness(14);
         _plain.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
@@ -1456,6 +1462,12 @@ public sealed partial class CodeEditorWindow : Window
         }
     }
 
+    internal static void PaintCodeText(DependencyObject target)
+    {
+        TextOptions.SetTextFormattingMode(target, TextFormattingMode.Display);
+        TextOptions.SetTextRenderingMode(target, TextRenderingMode.ClearType);
+    }
+
     void Zoom(int dir)
     {
         _font = dir == 0 ? 14 : Math.Clamp(_font + dir, 10, 28);
@@ -1539,7 +1551,8 @@ public sealed partial class CodeEditorWindow : Window
         var word = new FrameworkElementFactory(typeof(TextBlock));
         word.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(HintChoice.Word)));
         word.SetValue(TextBlock.ForegroundProperty, TemplateTheme.Brush(TemplateTheme.Fg));
-        word.SetValue(TextBlock.FontFamilyProperty, new FontFamily("Cascadia Mono, Consolas"));
+        word.SetValue(TextBlock.FontFamilyProperty, CodeFont);
+        word.SetValue(TextOptions.TextFormattingModeProperty, TextFormattingMode.Display);
         word.SetValue(TextBlock.FontSizeProperty, 13.0);
         word.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
 

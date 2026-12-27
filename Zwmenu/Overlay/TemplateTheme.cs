@@ -599,6 +599,11 @@ static class TemplateTheme
             shell.BorderThickness = window.WindowState == WindowState.Maximized
                 ? new Thickness(0)
                 : new Thickness(1);
+            var frame = WindowChrome.GetWindowChrome(window);
+            if (frame != null)
+                frame.ResizeBorderThickness = CanResize(window) && window.WindowState != WindowState.Maximized
+                    ? new Thickness(6)
+                    : new Thickness(0);
         };
 
         WindowChrome.SetWindowChrome(window, new WindowChrome
@@ -722,9 +727,58 @@ static class TemplateTheme
         mmi.MaxPosition.Y = Math.Abs(info.Work.Top - info.Monitor.Top);
         mmi.MaxSize.X = Math.Abs(info.Work.Right - info.Work.Left);
         mmi.MaxSize.Y = Math.Abs(info.Work.Bottom - info.Work.Top);
+        LeaveTaskbarEdge(ref mmi, info);
+        mmi.MaxTrack.X = mmi.MaxSize.X;
+        mmi.MaxTrack.Y = mmi.MaxSize.Y;
         Marshal.StructureToPtr(mmi, lParam, true);
         handled = true;
         return IntPtr.Zero;
+    }
+
+    static void LeaveTaskbarEdge(ref MinMaxInfo mmi, MonitorInfo info)
+    {
+        var state = new AppBarData { cbSize = Marshal.SizeOf<AppBarData>() };
+        if ((ShAppBarMessage(4, ref state).ToInt64() & 1) == 0)
+            return;
+        const int gap = 2;
+        bool found = false;
+        for (uint edge = 0; edge <= 3; edge++)
+        {
+            var bar = new AppBarData
+            {
+                cbSize = Marshal.SizeOf<AppBarData>(),
+                uEdge = edge,
+                rc = info.Monitor
+            };
+            if (ShAppBarMessage(11, ref bar) == IntPtr.Zero)
+                continue;
+            found = true;
+            CutTaskbarGap(ref mmi, edge, gap);
+        }
+        if (found)
+            return;
+        var pos = new AppBarData { cbSize = Marshal.SizeOf<AppBarData>() };
+        if (ShAppBarMessage(5, ref pos) == IntPtr.Zero)
+            return;
+        CutTaskbarGap(ref mmi, pos.uEdge, gap);
+    }
+
+    static void CutTaskbarGap(ref MinMaxInfo mmi, uint edge, int gap)
+    {
+        if (edge == 3)
+            mmi.MaxSize.Y = Math.Max(120, mmi.MaxSize.Y - gap);
+        else if (edge == 1)
+        {
+            mmi.MaxPosition.Y += gap;
+            mmi.MaxSize.Y = Math.Max(120, mmi.MaxSize.Y - gap);
+        }
+        else if (edge == 0)
+        {
+            mmi.MaxPosition.X += gap;
+            mmi.MaxSize.X = Math.Max(160, mmi.MaxSize.X - gap);
+        }
+        else if (edge == 2)
+            mmi.MaxSize.X = Math.Max(160, mmi.MaxSize.X - gap);
     }
 
     static readonly DependencyProperty FrameReadyProperty = DependencyProperty.RegisterAttached(
@@ -747,6 +801,9 @@ static class TemplateTheme
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern bool GetMonitorInfo(IntPtr hwnd, ref MonitorInfo info);
+
+    [DllImport("shell32.dll", EntryPoint = "SHAppBarMessage")]
+    static extern IntPtr ShAppBarMessage(uint message, ref AppBarData data);
 
     [StructLayout(LayoutKind.Sequential)]
     struct PointPx
@@ -781,5 +838,16 @@ static class TemplateTheme
         public RectPx Monitor;
         public RectPx Work;
         public int Flags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct AppBarData
+    {
+        public int cbSize;
+        public IntPtr hWnd;
+        public uint uCallbackMessage;
+        public uint uEdge;
+        public RectPx rc;
+        public int lParam;
     }
 }
