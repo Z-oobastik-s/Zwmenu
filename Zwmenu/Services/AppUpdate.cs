@@ -22,6 +22,8 @@ public sealed class UpdateOffer
     public required string Url { get; init; }
     public required long Size { get; init; }
     public required UpdateKind Kind { get; init; }
+    public string? SetupUrl { get; init; }
+    public long SetupSize { get; init; }
 }
 
 /// <summary>
@@ -241,7 +243,17 @@ public static class AppUpdate
 
             if (patch != null && Current >= PatchFloor && patch.Size > 0 && patch.Size < PatchMaxBytes)
             {
-                offer = patch;
+                offer = setup == null
+                    ? patch
+                    : new UpdateOffer
+                    {
+                        Version = patch.Version,
+                        Url = patch.Url,
+                        Size = patch.Size,
+                        Kind = patch.Kind,
+                        SetupUrl = setup.Url,
+                        SetupSize = setup.Size
+                    };
                 return true;
             }
 
@@ -302,6 +314,46 @@ public static class AppUpdate
         }
 
         throw last ?? new IOException("download");
+    }
+
+    /// <summary>
+    /// Заплатка везёт только файлы последнего релиза. Если на диске не хватает другого файла, нужен полный установщик.
+    /// </summary>
+    public static async Task<UpdateOffer> FitAsync(UpdateOffer offer, IProgress<(long Got, long Total)> progress, CancellationToken cancel)
+    {
+        if (offer.Kind != UpdateKind.Patch)
+            return offer;
+        if (string.IsNullOrWhiteSpace(offer.SetupUrl) || offer.SetupSize <= 0 || !IsTrusted(offer.SetupUrl))
+            return offer;
+
+        bool covers;
+        try
+        {
+            covers = await PatchCoversInstallAsync(offer, cancel).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return offer;
+        }
+
+        if (covers)
+            return offer;
+
+        var setup = new UpdateOffer
+        {
+            Version = offer.Version,
+            Url = offer.SetupUrl,
+            Size = offer.SetupSize,
+            Kind = UpdateKind.Setup,
+            SetupUrl = offer.SetupUrl,
+            SetupSize = offer.SetupSize
+        };
+        await DownloadAsync(setup, progress, cancel).ConfigureAwait(false);
+        return setup;
     }
 
     public static void Start(UpdateOffer offer)
@@ -432,6 +484,121 @@ public static class AppUpdate
         }
     }
 
+    static async Task<bool> PatchCoversInstallAsync(UpdateOffer offer, CancellationToken cancel)
+    {
+        string install = InstallDir();
+        var patch = ReadPatchIndex(PatchPath(offer.Version));
+        var patchPaths = new HashSet<string>(patch.Select(f => f.Path), StringComparer.OrdinalIgnoreCase);
+        var manifest = await ReadRemoteManifestAsync(offer.Version, cancel).ConfigureAwait(false);
+        return PatchCovers(install, manifest, patchPaths);
+    }
+
+    static string InstallDir()
+    {
+        var install = Path.GetDirectoryName(Environment.ProcessPath);
+        if (string.IsNullOrEmpty(install))
+            install = Path.GetDirectoryName(typeof(AppUpdate).Assembly.Location);
+        if (string.IsNullOrEmpty(install))
+            throw new InvalidOperationException("path");
+        return install;
+    }
+
+    static async Task<List<PatchFile>> ReadRemoteManifestAsync(Version version, CancellationToken cancel)
+    {
+        string url = "https://github.com/Z-oobastik-s/Zwmenu/releases/download/v" + version + "/" + ManifestName;
+        if (!IsTrusted(url))
+            throw new InvalidDataException("url");
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        using var response = await Http.SendAsync(request, cancel).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        string json = await response.Content.ReadAsStringAsync(cancel).ConfigureAwait(false);
+        return ReadManifestJson(json);
+    }
+
+    static List<PatchFile> ReadManifestJson(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("manifest");
+        var list = new List<PatchFile>();
+        foreach (var item in files.EnumerateArray())
+        {
+            string path = item.TryGetProperty("path", out var pathNode) ? pathNode.GetString() ?? "" : "";
+            string hash = item.TryGetProperty("sha256", out var hashNode) ? hashNode.GetString() ?? "" : "";
+            long size = 0;
+            if (item.TryGetProperty("size", out var sizeNode) && sizeNode.TryGetInt64(out var parsed))
+                size = parsed;
+            path = NormalizeEntry(path);
+            if (!IsSafeRelPath(path) || hash.Length != 64 || !IsHex64(hash) || size <= 0)
+                throw new InvalidDataException("manifest");
+            list.Add(new PatchFile(path, hash.ToLowerInvariant(), size));
+        }
+
+        if (list.Count == 0 || list.Count > 8000)
+            throw new InvalidDataException("manifest");
+        return list;
+    }
+
+    static bool PatchCovers(string install, IReadOnlyList<PatchFile> manifest, ISet<string> patchPaths)
+    {
+        foreach (var file in manifest)
+        {
+            string path = Path.Combine(install, file.Path.Replace('/', Path.DirectorySeparatorChar));
+            bool same = false;
+            try
+            {
+                if (File.Exists(path))
+                {
+                    var info = new FileInfo(path);
+                    same = info.Length == file.Size
+                        && string.Equals(Sha256File(path), file.Sha256, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch
+            {
+                same = false;
+            }
+
+            if (!same && !patchPaths.Contains(file.Path))
+                return false;
+        }
+
+        return true;
+    }
+
+    static void SelfCheckPatchCovers()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "zwmenu-patch-cover-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string keep = Path.Combine(root, "keep.bin");
+            string gap = Path.Combine(root, "Fonts");
+            Directory.CreateDirectory(gap);
+            string font = Path.Combine(gap, "old.ttf");
+            File.WriteAllText(keep, "keep");
+            File.WriteAllText(font, "old");
+            var manifest = new List<PatchFile>
+            {
+                new("keep.bin", Sha256File(keep), new FileInfo(keep).Length),
+                new("Fonts/old.ttf", Sha256File(font), new FileInfo(font).Length)
+            };
+            var onlyKeep = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "keep.bin" };
+            if (!PatchCovers(root, manifest, onlyKeep))
+                throw new InvalidOperationException("целые файлы отвергнуты");
+            File.WriteAllText(font, "new!");
+            if (PatchCovers(root, manifest, onlyKeep))
+                throw new InvalidOperationException("дырка вне заплатки принята");
+            var withFont = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "keep.bin", "Fonts/old.ttf" };
+            if (!PatchCovers(root, manifest, withFont))
+                throw new InvalidOperationException("файл заплатки отвергнут");
+        }
+        finally
+        {
+            try { Directory.Delete(root, true); } catch { /* проверка уже кончилась */ }
+        }
+    }
+
     static void WriteApplyScript(string stage, string install)
     {
         var bat = Path.Combine(Path.GetTempPath(), "zwmenu-patch-apply.bat");
@@ -451,11 +618,19 @@ public static class AppUpdate
         text.AppendLine("  if %N% lss 60 goto wait");
         text.AppendLine("  goto fail");
         text.AppendLine(")");
+        text.AppendLine("tasklist /FI \"IMAGENAME eq ZwmenuEditor.exe\" | find /I \"ZwmenuEditor.exe\" >nul");
+        text.AppendLine("if not errorlevel 1 (");
+        text.AppendLine("  if %N% lss 60 goto wait");
+        text.AppendLine("  goto fail");
+        text.AppendLine(")");
         text.Append('\"').Append(robocopy).Append("\" \"").Append(fromDir).Append("\" \"").Append(toDir)
             .AppendLine("\" /E /IS /IT /R:8 /W:1 /NFL /NDL /NJH /NJS /nc /ns /np >nul");
         text.AppendLine("if errorlevel 8 goto fail");
         text.Append("if not exist \"").Append(Path.Combine(toDir, "Zwmenu.exe")).AppendLine("\" goto fail");
         text.Append("if not exist \"").Append(Path.Combine(toDir, "Zwmenu.dll")).AppendLine("\" goto fail");
+        text.Append("if not exist \"").Append(Path.Combine(toDir, "Fonts", "CascadiaMono-Regular.ttf")).AppendLine("\" goto fail");
+        text.Append("if not exist \"").Append(Path.Combine(toDir, "Fonts", "CascadiaMono-Bold.ttf")).AppendLine("\" goto fail");
+        text.Append("if not exist \"").Append(Path.Combine(toDir, "Fonts", "NotoSansSymbols2-Regular.ttf")).AppendLine("\" goto fail");
         text.Append("if exist \"").Append(Path.Combine(fromDir, "ZwmenuEditor.exe")).Append("\" if not exist \"")
             .Append(Path.Combine(toDir, "ZwmenuEditor.exe")).AppendLine("\" goto fail");
         text.Append("start \"\" \"").Append(exe).AppendLine("\" --updated");
@@ -595,6 +770,9 @@ public static class AppUpdate
             """;
         if (!TryParseLatest(both, out var picked) || picked.Kind != UpdateKind.Patch || picked.Size != 2500000)
             throw new InvalidOperationException("заплатка не выбрана");
+        if (picked.SetupUrl == null || picked.SetupSize != 123456789)
+            throw new InvalidOperationException("у заплатки нет полного установщика");
+        SelfCheckPatchCovers();
         if (!IsTrusted("https://github.com/Z-oobastik-s/Zwmenu/releases/download/v1.3.74/Zwmenu-Delta.zip"))
             throw new InvalidOperationException("адрес заплатки отвергнут");
         if (!IsTrusted("https://github.com/Z-oobastik-s/Zwmenu/releases/download/v1.3.74/Zwmenu.manifest.json"))

@@ -181,6 +181,10 @@ public sealed class UpdateWindow : Window
             await AppUpdate.DownloadAsync(offer, progress, _cancel.Token);
             if (!_alive)
                 return;
+            _text.Text = "Сверяю файлы...";
+            offer = await AppUpdate.FitAsync(offer, progress, _cancel.Token);
+            if (!_alive)
+                return;
             waiting = AppUpdate.BusyWork();
             if (waiting != null)
             {

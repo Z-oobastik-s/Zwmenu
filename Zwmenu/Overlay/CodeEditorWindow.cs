@@ -130,7 +130,7 @@ public sealed partial class CodeEditorWindow : Window
 
     CodeEditorWindow()
     {
-        Title = "Zwmenu: редактор";
+        Title = EditorTitle(null);
         Width = 1180;
         Height = 760;
         MinWidth = 720;
@@ -165,6 +165,7 @@ public sealed partial class CodeEditorWindow : Window
         _edit.TextArea.TextView.Cursor = EditorCursors.IBeam;
         _edit.TextArea.Cursor = EditorCursors.IBeam;
         _edit.Cursor = EditorCursors.IBeam;
+        _edit.TextArea.TextView.ElementGenerators.Add(_glyphs);
         _edit.TextArea.TextView.BackgroundRenderers.Add(_hits);
         _edit.TextArea.TextView.BackgroundRenderers.Add(_marks);
         _edit.TextArea.TextView.BackgroundRenderers.Add(_braces);
@@ -446,7 +447,6 @@ public sealed partial class CodeEditorWindow : Window
         {
             _edit.Document = doc.Document;
             _edit.SyntaxHighlighting = CodeHighlight.For(doc.Lang);
-            KeepGlyphLast();
             _edit.WordWrap = _wrap;
             BindFolds();
         }
@@ -458,7 +458,7 @@ public sealed partial class CodeEditorWindow : Window
         Watch(doc);
         _multi.Clear();
         RefreshSide();
-        Title = "Zwmenu: редактор" + (string.IsNullOrWhiteSpace(doc.Path) ? "" : "  " + Path.GetFileName(doc.Path));
+        Title = EditorTitle(doc.Path);
         if (!plain)
             _edit.Focus();
         RefreshInk();
@@ -695,7 +695,6 @@ public sealed partial class CodeEditorWindow : Window
             if (!_doc.PlainOnly)
             {
                 _edit.SyntaxHighlighting = CodeHighlight.For(_doc.Lang);
-                KeepGlyphLast();
                 BindFolds();
             }
             Remember(path);
@@ -1477,15 +1476,12 @@ public sealed partial class CodeEditorWindow : Window
         TextOptions.SetTextRenderingMode(target, TextRenderingMode.ClearType);
     }
 
-    void KeepGlyphLast()
+    static string EditorTitle(string? path)
     {
-        var list = _edit.TextArea.TextView.LineTransformers;
-        list.Remove(_glyphs);
-        int ink = list.IndexOf(_ink);
-        if (ink >= 0)
-            list.Insert(ink, _glyphs);
-        else
-            list.Add(_glyphs);
+        string title = "Zwmenu: редактор  " + Zwmenu.Services.AppUpdate.Current;
+        if (!string.IsNullOrWhiteSpace(path))
+            title += "  " + Path.GetFileName(path);
+        return title;
     }
 
     static FontFamily LoadCodeFont()
@@ -1507,17 +1503,21 @@ public sealed partial class CodeEditorWindow : Window
         return new FontFamily("Courier New, Lucida Console, Segoe UI Symbol, Segoe UI");
     }
 
+    const string CodeFontChain = "./#Cascadia Mono, ./#Noto Sans Symbols 2, Segoe UI Symbol, Segoe UI, Segoe UI Emoji, Arial";
+
     static IEnumerable<FontFamily> CodeFontCandidates()
     {
-        string dir = CodeFontFolder();
-        if (Directory.Exists(dir))
+        foreach (string folder in CodeFontFolders())
         {
+            if (!Directory.Exists(folder))
+                continue;
+            string dir = folder;
             if (!dir.EndsWith(Path.DirectorySeparatorChar))
                 dir += Path.DirectorySeparatorChar;
             FontFamily? file = null;
             try
             {
-                file = new FontFamily(new Uri(dir, UriKind.Absolute), "./#Cascadia Mono");
+                file = new FontFamily(new Uri(dir, UriKind.Absolute), CodeFontChain);
             }
             catch
             {
@@ -1531,13 +1531,14 @@ public sealed partial class CodeEditorWindow : Window
         {
             "pack://application:,,,/Fonts/",
             "pack://application:,,,/fonts/",
-            "pack://application:,,,/Zwmenu;component/Fonts/"
+            "pack://application:,,,/Zwmenu;component/Fonts/",
+            "pack://application:,,,/Zwmenu;component/fonts/"
         })
         {
             FontFamily? pack = null;
             try
             {
-                pack = new FontFamily(new Uri(root), "./#Cascadia Mono");
+                pack = new FontFamily(new Uri(root), CodeFontChain);
             }
             catch
             {
@@ -1546,6 +1547,12 @@ public sealed partial class CodeEditorWindow : Window
             if (pack != null)
                 yield return pack;
         }
+    }
+
+    static IEnumerable<string> CodeFontFolders()
+    {
+        yield return Path.Combine(AppContext.BaseDirectory, "Fonts");
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zwmenu", "Fonts");
     }
 
     static bool IsBundledCascadia(FontFamily family)
@@ -1573,14 +1580,33 @@ public sealed partial class CodeEditorWindow : Window
         return false;
     }
 
-    static string CodeFontFolder() => Path.Combine(AppContext.BaseDirectory, "Fonts");
-
     static void EnsureCodeFontFiles()
     {
-        string dir = CodeFontFolder();
-        Directory.CreateDirectory(dir);
-        ExtractCodeFont("CascadiaMono-Regular.ttf", dir);
-        ExtractCodeFont("CascadiaMono-Bold.ttf", dir);
+        foreach (string dir in CodeFontFolders())
+        {
+            try
+            {
+                Directory.CreateDirectory(dir);
+                ExtractCodeFont("CascadiaMono-Regular.ttf", dir);
+                ExtractCodeFont("CascadiaMono-Bold.ttf", dir);
+                ExtractCodeFont("NotoSansSymbols2-Regular.ttf", dir);
+                if (FontReady(dir))
+                    return;
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    static bool FontReady(string dir)
+    {
+        string regular = Path.Combine(dir, "CascadiaMono-Regular.ttf");
+        string bold = Path.Combine(dir, "CascadiaMono-Bold.ttf");
+        string symbols = Path.Combine(dir, "NotoSansSymbols2-Regular.ttf");
+        return File.Exists(regular) && new FileInfo(regular).Length > 10000
+            && File.Exists(bold) && new FileInfo(bold).Length > 10000
+            && File.Exists(symbols) && new FileInfo(symbols).Length > 10000;
     }
 
     static void ExtractCodeFont(string fileName, string dir)
@@ -1591,13 +1617,28 @@ public sealed partial class CodeEditorWindow : Window
         if (Application.Current == null)
             return;
 
-        var uri = new Uri("pack://application:,,,/fonts/" + fileName.ToLowerInvariant());
-        var info = Application.GetResourceStream(uri);
-        if (info?.Stream == null)
-            return;
-        using (info.Stream)
-        using (var output = File.Create(dest))
-            info.Stream.CopyTo(output);
+        string leaf = fileName.ToLowerInvariant();
+        foreach (string uriText in new[]
+        {
+            "pack://application:,,,/fonts/" + leaf,
+            "pack://application:,,,/Zwmenu;component/fonts/" + leaf
+        })
+        {
+            try
+            {
+                var info = Application.GetResourceStream(new Uri(uriText));
+                if (info?.Stream == null)
+                    continue;
+                using (info.Stream)
+                using (var output = File.Create(dest))
+                    info.Stream.CopyTo(output);
+                if (File.Exists(dest) && new FileInfo(dest).Length > 10000)
+                    return;
+            }
+            catch
+            {
+            }
+        }
     }
 
     void Zoom(int dir)

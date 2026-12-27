@@ -162,7 +162,6 @@ public sealed partial class CodeEditorWindow
 
     void BindAssist()
     {
-        KeepGlyphLast();
         KeepInkLast();
         _edit.TextArea.SelectionChanged += (_, _) => RefreshInk();
         _edit.ContextMenu = BuildEditMenu();

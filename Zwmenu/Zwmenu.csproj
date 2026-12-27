@@ -13,7 +13,7 @@
     <ApplicationIcon>Assets\zwmenu.ico</ApplicationIcon>
     <RootNamespace>Zwmenu</RootNamespace>
     <AssemblyName>Zwmenu</AssemblyName>
-    <Version>1.4.60</Version>
+    <Version>1.4.61</Version>
     <Product>Zwmenu</Product>
     <Description>Desktop radial action menu for Windows</Description>
   </PropertyGroup>
@@ -24,11 +24,16 @@
     </None>
     <Resource Include="Fonts\CascadiaMono-Regular.ttf" />
     <Resource Include="Fonts\CascadiaMono-Bold.ttf" />
+    <Resource Include="Fonts\NotoSansSymbols2-Regular.ttf" />
     <None Update="Fonts\OFL.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Fonts\NotoSansSymbols2-OFL.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="Fonts\CascadiaMono-Regular.ttf" CopyToOutputDirectory="PreserveNewest" Link="Fonts\CascadiaMono-Regular.ttf" />
     <None Include="Fonts\CascadiaMono-Bold.ttf" CopyToOutputDirectory="PreserveNewest" Link="Fonts\CascadiaMono-Bold.ttf" />
+    <None Include="Fonts\NotoSansSymbols2-Regular.ttf" CopyToOutputDirectory="PreserveNewest" Link="Fonts\NotoSansSymbols2-Regular.ttf" />
     <None Update="tessdata\*.traineddata">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

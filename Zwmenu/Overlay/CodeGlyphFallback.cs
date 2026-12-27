@@ -1,12 +1,14 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.TextFormatting;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
 
 namespace Zwmenu.Overlay;
 
 /// <summary>Если в шрифте редактора нет знака, рисует его запасным шрифтом.</summary>
-sealed class CodeGlyphFallback : DocumentColorizingTransformer
+sealed class CodeGlyphFallback : VisualLineElementGenerator
 {
     static readonly string[] Faces =
     [
@@ -25,6 +27,8 @@ sealed class CodeGlyphFallback : DocumentColorizingTransformer
         if (face.TryGetGlyphTypeface(out var glyphs))
             _primary = glyphs;
 
+        TryAddFileFace();
+
         foreach (string name in Faces)
         {
             var next = new Typeface(name);
@@ -33,28 +37,76 @@ sealed class CodeGlyphFallback : DocumentColorizingTransformer
         }
     }
 
-    protected override void ColorizeLine(DocumentLine line)
+    void TryAddFileFace()
     {
-        if (line.Length == 0 || CurrentContext.Document == null)
-            return;
-
-        string text = CurrentContext.Document.GetText(line.Offset, line.Length);
-        int i = 0;
-        while (i < text.Length)
+        foreach (string folder in new[]
         {
-            int cp = Read(text, i, out int len);
-            if (NeedsFallback(cp))
+            Path.Combine(AppContext.BaseDirectory, "Fonts"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zwmenu", "Fonts")
+        })
+        {
+            string path = Path.Combine(folder, "NotoSansSymbols2-Regular.ttf");
+            if (!File.Exists(path))
+                continue;
+            try
             {
-                Typeface? face = FaceFor(cp);
-                if (face != null)
-                {
-                    int start = line.Offset + i;
-                    ChangeLinePart(start, start + len, element => element.TextRunProperties.SetTypeface(face));
-                }
+                var glyphs = new GlyphTypeface(new Uri(path, UriKind.Absolute));
+                var face = new Typeface(new FontFamily(new Uri(folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, UriKind.Absolute), "./#Noto Sans Symbols 2"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+                _fallback.Add((face, glyphs));
+                return;
             }
-
-            i += len;
+            catch
+            {
+            }
         }
+
+        try
+        {
+            var glyphs = new GlyphTypeface(new Uri("pack://application:,,,/fonts/notosanssymbols2-regular.ttf"));
+            var face = new Typeface(new FontFamily(new Uri("pack://application:,,,/"), "./fonts/#Noto Sans Symbols 2"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+            _fallback.Add((face, glyphs));
+        }
+        catch
+        {
+        }
+    }
+
+    public override int GetFirstInterestedOffset(int startOffset)
+    {
+        var doc = CurrentContext.Document;
+        if (doc == null)
+            return -1;
+
+        int end = CurrentContext.VisualLine.LastDocumentLine.EndOffset;
+        int offset = startOffset;
+        while (offset < end)
+        {
+            int cp = Read(doc, offset, out int len);
+            if (NeedsFallback(cp) && FaceFor(cp) != null)
+                return offset;
+            offset += len;
+        }
+
+        return -1;
+    }
+
+    public override VisualLineElement ConstructElement(int offset)
+    {
+        var doc = CurrentContext.Document;
+        int cp = Read(doc, offset, out int len);
+        Typeface face = FaceFor(cp) ?? _fallback[0].Face;
+        int end = offset + len;
+        int limit = CurrentContext.VisualLine.LastDocumentLine.EndOffset;
+        while (end < limit)
+        {
+            int next = Read(doc, end, out int nextLen);
+            Typeface? nextFace = FaceFor(next);
+            if (!NeedsFallback(next) || nextFace == null || nextFace.FontFamily.Source != face.FontFamily.Source)
+                break;
+            end += nextLen;
+        }
+
+        return new FaceText(CurrentContext.VisualLine, end - offset, face);
     }
 
     bool NeedsFallback(int cp)
@@ -74,18 +126,40 @@ sealed class CodeGlyphFallback : DocumentColorizingTransformer
                 return item.Face;
         }
 
-        return _fallback.Count > 0 ? _fallback[^1].Face : null;
+        return null;
     }
 
-    static int Read(string text, int i, out int len)
+    static int Read(TextDocument doc, int offset, out int len)
     {
-        if (char.IsSurrogatePair(text, i))
+        char c = doc.GetCharAt(offset);
+        if (char.IsHighSurrogate(c) && offset + 1 < doc.TextLength)
         {
-            len = 2;
-            return char.ConvertToUtf32(text, i);
+            char low = doc.GetCharAt(offset + 1);
+            if (char.IsLowSurrogate(low))
+            {
+                len = 2;
+                return char.ConvertToUtf32(c, low);
+            }
         }
 
         len = 1;
-        return text[i];
+        return c;
+    }
+
+    sealed class FaceText : VisualLineText
+    {
+        readonly Typeface _face;
+
+        public FaceText(VisualLine parent, int length, Typeface face)
+            : base(parent, length)
+        {
+            _face = face;
+        }
+
+        public override TextRun CreateTextRun(int startVisualColumn, ITextRunConstructionContext context)
+        {
+            TextRunProperties.SetTypeface(_face);
+            return base.CreateTextRun(startVisualColumn, context);
+        }
     }
 }

@@ -133,7 +133,7 @@ if ($null -ne $prevText -and "$prevText".Trim().StartsWith("{")) {
 }
 
 if (-not $FullOnly -and $changed.Count -gt 0) {
-  $must = @("Zwmenu.exe", "Zwmenu.dll", "ZwmenuEditor.exe")
+  $must = @("Zwmenu.exe", "Zwmenu.dll", "ZwmenuEditor.exe", "Fonts/CascadiaMono-Regular.ttf", "Fonts/CascadiaMono-Bold.ttf", "Fonts/OFL.txt", "Fonts/NotoSansSymbols2-Regular.ttf", "Fonts/NotoSansSymbols2-OFL.txt")
   foreach ($name in $must) {
     if (-not ($changed | Where-Object { $_.path -eq $name })) {
       $row = $manifestObj.files | Where-Object { $_.path -eq $name } | Select-Object -First 1
