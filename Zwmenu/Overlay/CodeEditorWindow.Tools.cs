@@ -94,10 +94,17 @@ public sealed partial class CodeEditorWindow
         CompareWindow.HideBars(tabsScroll);
 
         var body = new Grid();
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         body.Children.Add(_edit);
         body.Children.Add(_plain);
+        var ink = BuildInkPreview();
+        Grid.SetColumn(ink, 0);
+        body.Children.Add(ink);
+        Grid.SetColumn(_rail, 1);
+        body.Children.Add(_rail);
 
-        var center = new DockPanel { Margin = new Thickness(8, 0, 8, 0) };
+        var center = new DockPanel { Margin = new Thickness(8, 0, 0, 0) };
         DockPanel.SetDock(_findBar, Dock.Top);
         DockPanel.SetDock(_manyBar, Dock.Top);
         DockPanel.SetDock(_gotoBar, Dock.Top);
@@ -106,7 +113,6 @@ public sealed partial class CodeEditorWindow
         center.Children.Add(_manyBar);
         center.Children.Add(_gotoBar);
         center.Children.Add(tabsScroll);
-        body.Children.Add(BuildInkPreview());
         center.Children.Add(body);
 
         var work = new DockPanel();
