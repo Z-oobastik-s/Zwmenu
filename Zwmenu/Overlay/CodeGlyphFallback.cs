@@ -1,74 +1,30 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.TextFormatting;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
 
 namespace Zwmenu.Overlay;
 
-/// <summary>Если в шрифте редактора нет знака, рисует его запасным шрифтом.</summary>
+/// <summary>Рисует знаки, которые обычный шрифт редактора на части компьютеров оставляет пустыми.</summary>
 sealed class CodeGlyphFallback : VisualLineElementGenerator
 {
-    static readonly string[] Faces =
-    [
-        "Segoe UI Symbol",
-        "Segoe UI Emoji",
-        "Segoe UI",
-        "Arial"
-    ];
-
-    readonly GlyphTypeface? _primary;
-    readonly List<(Typeface Face, GlyphTypeface Glyphs)> _fallback = [];
+    readonly GlyphTypeface? _cascadia;
+    readonly List<GlyphTypeface> _faces = [];
 
     public CodeGlyphFallback(FontFamily primary)
     {
-        var face = new Typeface(primary, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-        if (face.TryGetGlyphTypeface(out var glyphs))
-            _primary = glyphs;
-
-        TryAddFileFace();
-
-        foreach (string name in Faces)
-        {
-            var next = new Typeface(name);
-            if (next.TryGetGlyphTypeface(out var glyphsNext))
-                _fallback.Add((next, glyphsNext));
-        }
-    }
-
-    void TryAddFileFace()
-    {
-        foreach (string folder in new[]
-        {
-            Path.Combine(AppContext.BaseDirectory, "Fonts"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zwmenu", "Fonts")
-        })
-        {
-            string path = Path.Combine(folder, "NotoSansSymbols2-Regular.ttf");
-            if (!File.Exists(path))
-                continue;
-            try
-            {
-                var glyphs = new GlyphTypeface(new Uri(path, UriKind.Absolute));
-                var face = new Typeface(new FontFamily(new Uri(folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, UriKind.Absolute), "./#Noto Sans Symbols 2"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-                _fallback.Add((face, glyphs));
-                return;
-            }
-            catch
-            {
-            }
-        }
-
-        try
-        {
-            var glyphs = new GlyphTypeface(new Uri("pack://application:,,,/fonts/notosanssymbols2-regular.ttf"));
-            var face = new Typeface(new FontFamily(new Uri("pack://application:,,,/"), "./fonts/#Noto Sans Symbols 2"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-            _fallback.Add((face, glyphs));
-        }
-        catch
-        {
-        }
+        _cascadia = LoadCascadia(primary);
+        AddFile(FontPath("NotoSansSymbols2-Regular.ttf"));
+        AddFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zwmenu", "Fonts", "NotoSansSymbols2-Regular.ttf"));
+        AddPack("pack://application:,,,/fonts/notosanssymbols2-regular.ttf");
+        string fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        AddFile(Path.Combine(fonts, "seguisym.ttf"));
+        AddFile(Path.Combine(fonts, "segoeui.ttf"));
+        AddFile(Path.Combine(fonts, "seguiemj.ttf"));
+        AddFile(Path.Combine(fonts, "arial.ttf"));
+        if (_cascadia != null)
+            _faces.Add(_cascadia);
     }
 
     public override int GetFirstInterestedOffset(int startOffset)
@@ -82,7 +38,7 @@ sealed class CodeGlyphFallback : VisualLineElementGenerator
         while (offset < end)
         {
             int cp = Read(doc, offset, out int len);
-            if (NeedsFallback(cp) && FaceFor(cp) != null)
+            if (NeedsDraw(cp))
                 return offset;
             offset += len;
         }
@@ -94,39 +50,40 @@ sealed class CodeGlyphFallback : VisualLineElementGenerator
     {
         var doc = CurrentContext.Document;
         int cp = Read(doc, offset, out int len);
-        Typeface face = FaceFor(cp) ?? _fallback[0].Face;
-        int end = offset + len;
-        int limit = CurrentContext.VisualLine.LastDocumentLine.EndOffset;
-        while (end < limit)
-        {
-            int next = Read(doc, end, out int nextLen);
-            Typeface? nextFace = FaceFor(next);
-            if (!NeedsFallback(next) || nextFace == null || nextFace.FontFamily.Source != face.FontFamily.Source)
-                break;
-            end += nextLen;
-        }
-
-        return new FaceText(CurrentContext.VisualLine, end - offset, face);
+        GlyphTypeface face = Pick(cp) ?? _faces[0];
+        ushort glyph = face.CharacterToGlyphMap[cp];
+        double em = CurrentContext.GlobalTextRunProperties.FontRenderingEmSize;
+        double line = CurrentContext.TextView.DefaultLineHeight;
+        Brush brush = CurrentContext.GlobalTextRunProperties.ForegroundBrush ?? Brushes.White;
+        var mark = new GlyphMark(face, glyph, em, line, brush);
+        return new InlineObjectElement(len, mark);
     }
 
-    bool NeedsFallback(int cp)
+    bool NeedsDraw(int cp)
     {
         if (cp <= 0x7F)
             return false;
-        if (_primary == null)
-            return true;
-        return !_primary.CharacterToGlyphMap.ContainsKey(cp);
+        if (cp >= 0x0400 && cp <= 0x04FF && HasGlyph(_cascadia, cp))
+            return false;
+        return Pick(cp) != null;
     }
 
-    Typeface? FaceFor(int cp)
+    GlyphTypeface? Pick(int cp)
     {
-        foreach (var item in _fallback)
+        foreach (var face in _faces)
         {
-            if (item.Glyphs.CharacterToGlyphMap.ContainsKey(cp))
-                return item.Face;
+            if (HasGlyph(face, cp))
+                return face;
         }
 
         return null;
+    }
+
+    static bool HasGlyph(GlyphTypeface? face, int cp)
+    {
+        if (face == null)
+            return false;
+        return face.CharacterToGlyphMap.TryGetValue(cp, out ushort glyph) && glyph != 0;
     }
 
     static int Read(TextDocument doc, int offset, out int len)
@@ -146,20 +103,117 @@ sealed class CodeGlyphFallback : VisualLineElementGenerator
         return c;
     }
 
-    sealed class FaceText : VisualLineText
+    static GlyphTypeface? LoadCascadia(FontFamily primary)
     {
-        readonly Typeface _face;
-
-        public FaceText(VisualLine parent, int length, Typeface face)
-            : base(parent, length)
+        try
         {
-            _face = face;
+            var face = new Typeface(primary, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+            if (face.TryGetGlyphTypeface(out var glyphs))
+            {
+                string names = string.Join(" ", glyphs.FamilyNames.Values);
+                if (names.IndexOf("Cascadia", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return glyphs;
+            }
+        }
+        catch
+        {
         }
 
-        public override TextRun CreateTextRun(int startVisualColumn, ITextRunConstructionContext context)
+        return TryFile(FontPath("CascadiaMono-Regular.ttf"));
+    }
+
+    void AddFile(string path)
+    {
+        var face = TryFile(path);
+        if (face != null)
+            _faces.Add(face);
+    }
+
+    void AddPack(string uri)
+    {
+        try
         {
-            TextRunProperties.SetTypeface(_face);
-            return base.CreateTextRun(startVisualColumn, context);
+            _faces.Add(new GlyphTypeface(new Uri(uri)));
+        }
+        catch
+        {
+        }
+    }
+
+    static GlyphTypeface? TryFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+                return null;
+            return new GlyphTypeface(new Uri(path, UriKind.Absolute));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    static string FontPath(string file) => Path.Combine(AppContext.BaseDirectory, "Fonts", file);
+
+    sealed class GlyphMark : FrameworkElement
+    {
+        readonly GlyphTypeface _face;
+        readonly ushort _glyph;
+        readonly double _em;
+        readonly double _line;
+        readonly Brush _brush;
+        readonly double _width;
+
+        public GlyphMark(GlyphTypeface face, ushort glyph, double em, double line, Brush brush)
+        {
+            _face = face;
+            _glyph = glyph;
+            _em = em;
+            _line = line > 1 ? line : em * 1.4;
+            _brush = brush;
+            double advance = 0.7;
+            if (face.AdvanceWidths.ContainsKey(glyph))
+                advance = face.AdvanceWidths[glyph];
+            else if (face.AdvanceWidths.ContainsKey(_glyph))
+                advance = face.AdvanceWidths[_glyph];
+            _width = Math.Max(em * 0.55, advance * em + 1);
+            Width = _width;
+            Height = _line;
+            SnapsToDevicePixels = true;
+        }
+
+        protected override System.Windows.Size MeasureOverride(System.Windows.Size availableSize) => new(_width, _line);
+
+        protected override void OnRender(DrawingContext drawingContext)
+        {
+            double advance = _width;
+            double baseline = Math.Min(_line - 1, _face.Baseline * _em);
+            float dip = 1f;
+            try
+            {
+                dip = (float)VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            }
+            catch
+            {
+            }
+
+            var run = new GlyphRun(
+                _face,
+                0,
+                false,
+                _em,
+                dip,
+                [_glyph],
+                new Point(0, baseline),
+                [advance],
+                [new Point(0, 0)],
+                null,
+                null,
+                null,
+                null,
+                null);
+            drawingContext.DrawGlyphRun(_brush, run);
         }
     }
 }
