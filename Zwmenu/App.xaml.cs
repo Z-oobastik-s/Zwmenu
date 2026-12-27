@@ -46,6 +46,7 @@ public partial class App: Application
                 VideoOpen.SelfCheck();
                 MusicOpen.SelfCheck();
                 CodeOpen.SelfCheck();
+                CodeRun.SelfCheck();
                 CodeCodec.SelfCheck();
                 CodeCheck.SelfCheck();
                 McInk.SelfCheck();

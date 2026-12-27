@@ -164,6 +164,8 @@ public sealed partial class CodeEditorWindow
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(IconBtn(Glyph("E8E5"), "Открыть файл. Ctrl O", OpenDialog));
         row.Children.Add(IconBtn(Glyph("E74E", accent: true), "Сохранить файл. Ctrl S", () => Save(false), accent: true));
+        row.Children.Add(IconBtn(Glyph("E768"), "Сохранить и запустить скрипт. Shift F9: от имени администратора", () => RunScript(false)));
+        row.Children.Add(IconBtn(Glyph("E756"), "Открыть консоль в папке файла. F10", OpenHere));
         _findBtn = IconBtn(Glyph("E721"), "Найти. Ещё раз спрятать поиск. Ctrl F", () => ShowFind(false));
         _replaceBtn = IconBtn(Glyph("E8AB"), "Заменить. Ещё раз спрятать поиск. Ctrl H", () => ShowFind(true));
         _paletteBtn = IconBtn(Glyph("E700"), "Команды. Ещё раз закрыть список. Ctrl Shift P", ShowPalette);
@@ -587,7 +589,7 @@ public sealed partial class CodeEditorWindow
     {
         _files.Items.Clear();
         var paths = new List<string>();
-        string? dir = _doc != null && !string.IsNullOrWhiteSpace(_doc.Path) ? System.IO.Path.GetDirectoryName(_doc.Path) : null;
+        string? dir = CurrentDir();
         if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
         {
             _leftTitle.Text = "Файлы";
@@ -705,10 +707,10 @@ public sealed partial class CodeEditorWindow
 
     void SearchFolder()
     {
-        string? dir = _doc != null && !string.IsNullOrWhiteSpace(_doc.Path) ? System.IO.Path.GetDirectoryName(_doc.Path) : null;
+        string? dir = CurrentDir();
         if (string.IsNullOrWhiteSpace(dir))
         {
-            ShowToast("Сначала откройте файл из папки.");
+            ShowToast("Сначала откройте файл или папку.");
             return;
         }
         if (string.IsNullOrWhiteSpace(_folderFind.Text))
@@ -930,6 +932,9 @@ public sealed partial class CodeEditorWindow
         Add("Сохранить как", "Ctrl Shift S", "Записать файл под новым именем.", () => Save(true));
         Add("Сохранить все", "Ctrl Alt S", "Записать все открытые вкладки.", SaveAll);
         Add("Перечитать с диска", "F5", "Заново открыть файл, если его изменили снаружи.", ReloadNow);
+        Add("Сохранить и запустить", "F9", "Записать скрипт и запустить его в консоли, которая останется открытой.", () => RunScript(false));
+        Add("Запустить от имени администратора", "Shift F9", "Записать скрипт и запустить его с правами администратора.", () => RunScript(true));
+        Add("Консоль в папке файла", "F10", "Открыть командную строку в папке текущего файла.", OpenHere);
         Add("Сохранять в UTF 8", "", "Дальше сохранять этот файл в UTF 8.", () => SetEncoding("UTF 8"));
         Add("Сохранять в Windows 1251", "", "Дальше сохранять этот файл в Windows 1251.", () => SetEncoding("Windows 1251"));
         Add("Переводы строк LF", "", "При сохранении ставить переводы строк LF.", () => SetNewLine("\n"));
@@ -1145,7 +1150,7 @@ public sealed partial class CodeEditorWindow
                 "Двойной щелчок выделяет слово, тройной строку, четыре щелчка весь текст.",
                 "Alt и протяжка: прямоугольное выделение столбца.",
                 "Ctrl B и Ctrl J: левая и правая панели.",
-                "Ctrl Shift P: все команды. Ctrl Shift B: верхняя лента. Ctrl Z отменяет. Ctrl Shift Z или Ctrl Y повторяет. F8: следующая ошибка. F5: перечитать файл. F11: только текст. Escape снимает лишние курсоры.",
+                "Ctrl Shift P: все команды. Ctrl Shift B: верхняя лента. Ctrl Z отменяет. Ctrl Shift Z или Ctrl Y повторяет. F8: следующая ошибка. F5: перечитать файл. F9: сохранить и запустить скрипт. F10: консоль в папке файла. F11: только текст. Escape снимает лишние курсоры.",
                 "Край панели можно потянуть мышью. Правая кнопка в тексте открывает перевод и объяснение параметра."
             })
         };
@@ -1330,6 +1335,65 @@ public sealed partial class CodeEditorWindow
     {
         var s = CodeEditOps.Stats(_edit.Text);
         ShowToast("Строк: " + s.Lines + ", слов: " + s.Words + ", знаков: " + s.Chars);
+    }
+
+    string? CurrentDir()
+    {
+        if (_doc != null && !string.IsNullOrWhiteSpace(_doc.Path))
+        {
+            string? dir = System.IO.Path.GetDirectoryName(_doc.Path);
+            if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                return dir;
+        }
+        if (!string.IsNullOrWhiteSpace(_browseDir) && Directory.Exists(_browseDir))
+            return _browseDir;
+        return null;
+    }
+
+    void RunScript(bool admin)
+    {
+        if (_doc == null || _doc.Schematic)
+        {
+            ShowToast("Сначала откройте скрипт.");
+            return;
+        }
+        if (_doc.Dirty || string.IsNullOrWhiteSpace(_doc.Path))
+        {
+            if (!Save(false))
+                return;
+        }
+        if (_doc == null || !CodeRun.CanRun(_doc.Path))
+        {
+            CodeAskWindow.Note(this, "Редактор", "Этот файл можно править, а запускать из редактора пока не из чего.");
+            KeepCaret();
+            return;
+        }
+        string? error = CodeRun.Start(_doc.Path, admin);
+        if (error != null)
+            CodeAskWindow.Note(this, "Редактор", error);
+        else
+            ShowToast(admin ? "Скрипт запущен с правами администратора." : "Скрипт запущен. Консоль останется открытой.");
+        KeepCaret();
+    }
+
+    void OpenHere()
+    {
+        string? dir = CurrentDir();
+        if (string.IsNullOrWhiteSpace(dir))
+        {
+            ShowToast("Сначала откройте файл или папку.");
+            return;
+        }
+        try
+        {
+            FolderConsole.Launch(dir, false);
+            ShowToast("Консоль открыта в папке файла.");
+        }
+        catch (Exception ex)
+        {
+            CodeAskWindow.Note(this, "Редактор", "Консоль не открылась: " + ex.Message);
+        }
+        KeepCaret();
     }
 
     void CopyPath()

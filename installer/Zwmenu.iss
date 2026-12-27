@@ -3,7 +3,7 @@
 ; Настройки остаются в %LOCALAPPDATA%\Zwmenu и при переустановке не затираются.
 
 #define MyAppName "Zwmenu"
-#define MyAppVersion "1.4.62"
+#define MyAppVersion "1.4.63"
 #define MyAppExeName "Zwmenu.exe"
 #define PublishDir "..\publish\win-x64"
 
@@ -29,7 +29,7 @@ CloseApplications=force
 RestartApplications=no
 VersionInfoProductName=Zwmenu
 VersionInfoDescription=Установщик Zwmenu
-VersionInfoVersion=1.4.62.0
+VersionInfoVersion=1.4.63.0
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
@@ -80,7 +80,12 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
+  begin
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Zwmenu');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Zwmenu.Open');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Zwmenu.Open');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\Zwmenu.Open');
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

@@ -74,6 +74,7 @@ public sealed partial class CodeEditorWindow : Window
     FoldingManager? _fold;
     FileSystemWatcher? _watch;
     Doc? _doc;
+    string _browseDir = "";
     bool _loading;
     bool _wrap;
     int _findAt = -1;
@@ -95,6 +96,38 @@ public sealed partial class CodeEditorWindow : Window
         }
         var win = Ensure();
         win.OpenPath(path);
+        WindowFront.Bring(win);
+    }
+
+    public static void ShowPath(string path)
+    {
+        var app = Application.Current;
+        if (app == null || string.IsNullOrWhiteSpace(path))
+            return;
+        if (!app.Dispatcher.CheckAccess())
+        {
+            app.Dispatcher.BeginInvoke(() => ShowPath(path));
+            return;
+        }
+        string full = Path.GetFullPath(path);
+        if (Directory.Exists(full))
+            ShowFolder(full);
+        else
+            ShowFile(full);
+    }
+
+    public static void ShowFolder(string dir)
+    {
+        var app = Application.Current;
+        if (app == null || string.IsNullOrWhiteSpace(dir))
+            return;
+        if (!app.Dispatcher.CheckAccess())
+        {
+            app.Dispatcher.BeginInvoke(() => ShowFolder(dir));
+            return;
+        }
+        var win = Ensure();
+        win.OpenFolder(dir);
         WindowFront.Bring(win);
     }
 
@@ -373,6 +406,13 @@ public sealed partial class CodeEditorWindow : Window
         if (existing != null)
         {
             ShowDoc(existing);
+            if (!existing.Dirty && !existing.Schematic)
+                ReloadFromDisk();
+            return;
+        }
+        if (Directory.Exists(path))
+        {
+            OpenFolder(path);
             return;
         }
         if (!File.Exists(path))
@@ -413,7 +453,30 @@ public sealed partial class CodeEditorWindow : Window
         }
         _docs.Add(doc);
         Remember(path);
+        _browseDir = Path.GetDirectoryName(path) ?? _browseDir;
         ShowDoc(doc);
+    }
+
+    public void OpenFolder(string dir)
+    {
+        dir = Path.GetFullPath(dir);
+        if (!Directory.Exists(dir))
+        {
+            CodeAskWindow.Note(this, "Редактор", "Папка не найдена.");
+            return;
+        }
+        _browseDir = dir;
+        if (_docs.Count == 0)
+        {
+            _doc = null;
+            Title = EditorTitle(dir);
+        }
+        _leftOpen = true;
+        Slide(_left, _leftWidth);
+        ShowLeft("files");
+        PaintActs();
+        if (_doc == null)
+            _status.Text = "Папка открыта. Выберите файл слева, затем правьте и сохраните.";
     }
 
     void NewDoc()
@@ -562,6 +625,14 @@ public sealed partial class CodeEditorWindow : Window
         _docs.Remove(doc);
         if (_docs.Count == 0)
         {
+            if (!string.IsNullOrWhiteSpace(_browseDir) && Directory.Exists(_browseDir))
+            {
+                _doc = null;
+                Title = EditorTitle(_browseDir);
+                ShowLeft("files");
+                _status.Text = "Папка открыта. Выберите файл слева, затем правьте и сохраните.";
+                return;
+            }
             Close();
             return;
         }
@@ -676,7 +747,7 @@ public sealed partial class CodeEditorWindow : Window
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
                 FileName = string.IsNullOrWhiteSpace(path) ? "file.txt" : Path.GetFileName(path),
-                Filter = "Текст и код|*.yml;*.yaml;*.json;*.xml;*.md;*.kts;*.properties;*.bat;*.txt|Все файлы|*.*"
+                Filter = "Текст, код и скрипты|*.yml;*.yaml;*.json;*.xml;*.md;*.kts;*.properties;*.bat;*.cmd;*.ps1;*.py;*.js;*.vbs;*.txt|Все файлы|*.*"
             };
             if (dlg.ShowDialog(this) != true)
                 return false;
@@ -779,7 +850,7 @@ public sealed partial class CodeEditorWindow : Window
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
             Multiselect = true,
-            Filter = "Текст, код и схемы|*.yml;*.yaml;*.json;*.xml;*.md;*.kts;*.properties;*.bat;*.schem;*.litematic;*.txt|Все файлы|*.*"
+            Filter = "Текст, код, скрипты и схемы|*.yml;*.yaml;*.json;*.xml;*.md;*.kts;*.properties;*.bat;*.cmd;*.ps1;*.py;*.js;*.vbs;*.schem;*.litematic;*.txt|Все файлы|*.*"
         };
         if (dlg.ShowDialog(this) != true)
             return;
@@ -796,7 +867,10 @@ public sealed partial class CodeEditorWindow : Window
         foreach (string file in files)
         {
             if (Directory.Exists(file))
+            {
+                OpenFolder(file);
                 continue;
+            }
             OpenPath(file);
         }
     }
@@ -1392,6 +1466,8 @@ public sealed partial class CodeEditorWindow : Window
         else if (e.Key == Key.F3) { FindStep(Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1); e.Handled = true; }
         else if (e.Key == Key.F8) { JumpIssue(Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1); e.Handled = true; }
         else if (e.Key == Key.F5) { ReloadNow(); e.Handled = true; }
+        else if (e.Key == Key.F9) { RunScript(Keyboard.Modifiers == ModifierKeys.Shift); e.Handled = true; }
+        else if (e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.None) { OpenHere(); e.Handled = true; }
         else if (e.Key == Key.Enter && _goto.IsKeyboardFocusWithin) { JumpGoto(); e.Handled = true; }
         else if (e.Key == Key.Escape)
         {
@@ -1888,7 +1964,8 @@ public sealed partial class CodeEditorWindow : Window
             + hits
             + (errors == 0 ? "  ошибок нет" : "  ошибок: " + errors)
             + dirty
-            + (_multi.Active ? "  курсоров: " + (_multi.ExtraCount + 1) : "");
+            + (_multi.Active ? "  курсоров: " + (_multi.ExtraCount + 1) : "")
+            + (CodeRun.CanRun(_doc.Path) ? "  F9 запускает" : "");
     }
 
     void KeepCaret()

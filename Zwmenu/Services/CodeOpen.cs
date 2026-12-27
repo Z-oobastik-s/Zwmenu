@@ -9,8 +9,9 @@ using Zwmenu.Thumbs;
 namespace Zwmenu.Services;
 
 /// <summary>
-/// Открытие текстовых файлов и схем из проводника.
-/// Программа появляется в «Открыть с помощью», чужие связи по умолчанию не забирает.
+/// Открытие текстовых файлов, скриптов и схем из проводника.
+/// Программа появляется в «Открыть с помощью» и в пункте «Открыть через Zwmenu».
+/// Двойной щелчок по bat как и раньше запускает файл, связь по умолчанию не забираем.
 /// </summary>
 public static class CodeOpen
 {
@@ -64,7 +65,7 @@ public static class CodeOpen
             return;
         if (TryArg(args, out string path))
         {
-            Zwmenu.Overlay.CodeEditorWindow.ShowFile(path);
+            Zwmenu.Overlay.CodeEditorWindow.ShowPath(path);
             return;
         }
         if (WantsEmpty(args))
@@ -120,6 +121,10 @@ public static class CodeOpen
                 changed |= Set(listed, ProgId, "");
             }
 
+            changed |= PutVerb(@"*", command, icon);
+            changed |= PutVerb(@"Directory", DirCommand(hasEditor, editor, exe), icon);
+            changed |= PutVerb(@"Directory\Background", BgCommand(hasEditor, editor, exe), icon);
+
             if (changed)
                 SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
         }
@@ -150,9 +155,37 @@ public static class CodeOpen
             throw new InvalidOperationException("yml");
         if (CodeFiles.LanguageOf("plugin.yml") != "yaml" || CodeFiles.LanguageOf("a.litematic") != "litematic")
             throw new InvalidOperationException("язык");
+        string bat = WriteTemp(".bat", "@echo off");
+        if (!TryArg(new[] { bat }, out string batPath) || !string.Equals(batPath, Path.GetFullPath(bat), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("bat");
+        if (!CodeFiles.CanEdit(bat))
+            throw new InvalidOperationException("правка bat");
+        string dir = Path.Combine(Path.GetTempPath(), "zwmenu code dir");
+        Directory.CreateDirectory(dir);
+        if (!TryArg(new[] { dir }, out string folder) || !string.Equals(folder, Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("папка");
     }
 
     static string Command(string exe) => "\"" + exe + "\" --edit \"%1\"";
+
+    static string DirCommand(bool hasEditor, string editor, string exe) =>
+        hasEditor ? "\"" + editor + "\" \"%1\"" : "\"" + exe + "\" --edit \"%1\"";
+
+    static string BgCommand(bool hasEditor, string editor, string exe) =>
+        hasEditor ? "\"" + editor + "\" \"%V\"" : "\"" + exe + "\" --edit \"%V\"";
+
+    static bool PutVerb(string classPath, string command, string icon)
+    {
+        bool changed = false;
+        using var verb = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + classPath + @"\shell\Zwmenu.Open");
+        changed |= Set(verb, "", "Открыть через Zwmenu");
+        changed |= Set(verb, "MUIVerb", "Открыть через Zwmenu");
+        changed |= Set(verb, "Icon", icon);
+        changed |= Set(verb, "Position", "Top");
+        using var cmd = verb?.CreateSubKey("command");
+        changed |= Set(cmd, "", command);
+        return changed;
+    }
 
     static string WriteTemp(string ext, string text)
     {
@@ -209,7 +242,11 @@ public static class CodeOpen
 
     static bool AcceptLoose(string candidate)
     {
-        if (candidate.Length == 0 || !File.Exists(candidate))
+        if (candidate.Length == 0)
+            return false;
+        if (Directory.Exists(candidate))
+            return true;
+        if (!File.Exists(candidate))
             return false;
         if (PhotoCodec.IsImagePath(candidate) || VideoOpen.IsVideoPath(candidate) || MusicOpen.IsMusicPath(candidate))
             return false;
@@ -266,7 +303,7 @@ public static class CodeOpen
                 if (path.Length == 0)
                     Zwmenu.Overlay.CodeEditorWindow.ShowEmpty();
                 else
-                    Zwmenu.Overlay.CodeEditorWindow.ShowFile(path);
+                    Zwmenu.Overlay.CodeEditorWindow.ShowPath(path);
             }
             catch (OperationCanceledException)
             {

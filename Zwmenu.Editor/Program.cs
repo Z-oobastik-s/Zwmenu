@@ -88,7 +88,7 @@ static class Program
         }
 
         string all = string.Join(" ", args).Trim().Trim('"');
-        if (File.Exists(all))
+        if (File.Exists(all) || Directory.Exists(all))
             return Path.GetFullPath(all);
 
         for (int i = 0; i < args.Length; i++)
@@ -96,7 +96,7 @@ static class Program
             string one = (args[i] ?? "").Trim().Trim('"');
             if (one.Length == 0 || one.StartsWith("-"))
                 continue;
-            if (File.Exists(one))
+            if (File.Exists(one) || Directory.Exists(one))
                 return Path.GetFullPath(one);
             return one;
         }
