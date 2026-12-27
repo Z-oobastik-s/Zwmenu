@@ -31,7 +31,7 @@ public sealed partial class CodeEditorWindow : Window
 
     readonly List<Doc> _docs = new();
     readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal };
-    internal static readonly FontFamily CodeFont = new("Cascadia Mono, Cascadia Code, Consolas, Segoe UI Symbol, Segoe UI");
+    internal static readonly FontFamily CodeFont = LoadCodeFont();
     readonly TextEditor _edit = new();
     readonly TextBox _plain = new();
     readonly TextBlock _status = new();
@@ -119,6 +119,7 @@ public sealed partial class CodeEditorWindow : Window
         {
             _open = new CodeEditorWindow();
             _open.Show();
+            _open.WindowState = WindowState.Maximized;
         }
         if (_open.WindowState == WindowState.Minimized)
             _open.WindowState = WindowState.Normal;
@@ -256,6 +257,11 @@ public sealed partial class CodeEditorWindow : Window
         {
             CompareWindow.HideBars(_edit);
             PlaceOnUserScreen();
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (WindowState != WindowState.Maximized)
+                    WindowState = WindowState.Maximized;
+            }, DispatcherPriority.ApplicationIdle);
             PulseScrollSoon();
         };
     }
@@ -1466,6 +1472,24 @@ public sealed partial class CodeEditorWindow : Window
     {
         TextOptions.SetTextFormattingMode(target, TextFormattingMode.Display);
         TextOptions.SetTextRenderingMode(target, TextRenderingMode.ClearType);
+    }
+
+    static FontFamily LoadCodeFont()
+    {
+        try
+        {
+            var bundled = new FontFamily(new Uri("pack://application:,,,/Fonts/"), "./#Cascadia Mono");
+            foreach (var face in bundled.GetTypefaces())
+            {
+                if (face.TryGetGlyphTypeface(out var glyphs) && glyphs.CharacterToGlyphMap.ContainsKey(0x2116))
+                    return bundled;
+            }
+        }
+        catch
+        {
+        }
+
+        return new FontFamily("Courier New, Lucida Console, Segoe UI");
     }
 
     void Zoom(int dir)

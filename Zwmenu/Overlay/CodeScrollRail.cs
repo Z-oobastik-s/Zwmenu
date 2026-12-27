@@ -16,11 +16,11 @@ sealed class CodeScrollRail : FrameworkElement
 
     static readonly SolidColorBrush MapBg = Freeze(Color.FromRgb(0x10, 0x13, 0x18));
     static readonly SolidColorBrush Edge = Freeze(TemplateTheme.Border);
-    static readonly SolidColorBrush ViewFill = Freeze(Color.FromArgb(0x33, 0x6E, 0xE0, 0xC4));
-    static readonly SolidColorBrush ViewHot = Freeze(Color.FromArgb(0x55, 0x6E, 0xE0, 0xC4));
-    static readonly Pen ViewPen = FreezePen(Color.FromArgb(0xAA, 0x6E, 0xE0, 0xC4), 1);
-    static readonly SolidColorBrush CaretMark = Freeze(TemplateTheme.AccentText);
-    static readonly SolidColorBrush HoverLine = Freeze(Color.FromArgb(0x66, 0x6E, 0xE0, 0xC4));
+    static readonly SolidColorBrush ViewFill = Freeze(Color.FromArgb(0x28, 0x2A, 0x32, 0x3A));
+    static readonly SolidColorBrush ViewHot = Freeze(Color.FromArgb(0x3A, 0x34, 0x3E, 0x48));
+    static readonly Pen ViewPen = FreezePen(Color.FromArgb(0x66, 0x3A, 0x44, 0x4E), 1);
+    static readonly SolidColorBrush CaretMark = Freeze(Color.FromRgb(0x4A, 0x56, 0x60));
+    static readonly SolidColorBrush HoverLine = Freeze(Color.FromArgb(0x55, 0x3A, 0x44, 0x4E));
 
     Func<int>? _lines;
     Func<int, (int Indent, int Length, int Kind)>? _sample;
@@ -295,7 +295,7 @@ sealed class CodeScrollRail : FrameworkElement
             row.Text = at.ToString().PadLeft(4) + "  " + text;
             bool on = at == line;
             row.Foreground = TemplateTheme.Brush(on ? TemplateTheme.AccentText : TemplateTheme.Fg);
-            row.Background = on ? TemplateTheme.Brush(Color.FromArgb(0x33, 0x6E, 0xE0, 0xC4)) : Brushes.Transparent;
+            row.Background = on ? TemplateTheme.Brush(Color.FromArgb(0x33, 0x2A, 0x32, 0x3A)) : Brushes.Transparent;
         }
 
         _previewPop.HorizontalOffset = -8;
@@ -360,15 +360,15 @@ sealed class CodeScrollRail : FrameworkElement
             byte b, g, r;
             if (sample.Kind == 1)
             {
-                b = 0x78; g = 0x8C; r = 0x6A;
+                b = 0x2A; g = 0x32; r = 0x2E;
             }
             else if (sample.Kind == 2)
             {
-                b = 0xC4; g = 0xE0; r = 0x6E;
+                b = 0x34; g = 0x3C; r = 0x38;
             }
             else
             {
-                b = 0xD8; g = 0xD2; r = 0xCC;
+                b = 0x3A; g = 0x40; r = 0x46;
             }
 
             int row = y * w * 4;
