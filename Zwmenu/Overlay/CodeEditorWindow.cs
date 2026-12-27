@@ -250,7 +250,7 @@ public sealed partial class CodeEditorWindow : Window
         {
             CompareWindow.HideBars(_edit);
             PlaceOnUserScreen();
-            PulseScrollRail();
+            PulseScrollSoon();
         };
     }
 
@@ -479,7 +479,7 @@ public sealed partial class CodeEditorWindow : Window
             ShowHints(false);
         RefreshInk();
         _edit.TextArea.TextView.Redraw();
-        PulseScrollRail();
+        QueueMapRebuild();
     }
 
     void PaintTabs()
@@ -1161,7 +1161,7 @@ public sealed partial class CodeEditorWindow : Window
         _wrap = !_wrap;
         _edit.WordWrap = _wrap;
         _status.Text = _wrap ? "Перенос строк включён." : "Перенос строк выключен.";
-        PulseScrollRail();
+        PulseScrollSoon();
     }
 
     void OfferOpen()
@@ -1446,14 +1446,19 @@ public sealed partial class CodeEditorWindow : Window
         _font = dir == 0 ? 14 : Math.Clamp(_font + dir, 10, 28);
         _edit.FontSize = _font;
         _plain.FontSize = _font;
-        PulseScrollRail();
+        PulseScrollSoon();
     }
 
     void OnWheel(object sender, MouseWheelEventArgs e)
     {
-        if (Keyboard.Modifiers != ModifierKeys.Control)
+        if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            Zoom(e.Delta > 0 ? 1 : -1);
+            e.Handled = true;
             return;
-        Zoom(e.Delta > 0 ? 1 : -1);
+        }
+
+        SmoothWheel(e.Delta);
         e.Handled = true;
     }
 
@@ -1735,7 +1740,7 @@ public sealed partial class CodeEditorWindow : Window
             new XmlFoldingStrategy().UpdateFoldings(_fold, _edit.Document);
         else
             BraceFolding.Update(_fold, _edit.Document);
-        PulseScrollRail();
+        PulseScrollSoon();
     }
 
     void Watch(Doc doc)
