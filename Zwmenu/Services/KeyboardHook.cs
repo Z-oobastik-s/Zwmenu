@@ -67,6 +67,12 @@ public sealed class KeyboardHook : IDisposable
     /// <summary>Обычное нажатие, которое уходит в активное окно. Хук только передаёт код, без рисования.</summary>
     public Action<int, int>? KeyNoted { get; set; }
 
+    /// <summary>То же нажатие плюс флаги хука: отличаем цифровую семёрку от Home.</summary>
+    public Action<int, int, int>? KeyNotedFlags { get; set; }
+
+    /// <summary>Отпускание обычной клавиши, которую мы не съедали.</summary>
+    public Action<int>? KeyReleased { get; set; }
+
     public KeyboardHook()
     {
         _proc = HookCallback;
@@ -132,7 +138,10 @@ public sealed class KeyboardHook : IDisposable
 
                     _swallowed.Remove(vk);
                     if (!_ctrlDown)
+                    {
                         KeyNoted?.Invoke(vk, data.ScanCode);
+                        KeyNotedFlags?.Invoke(vk, data.ScanCode, data.Flags);
+                    }
                     if (vk == VkEscape)
                         EscapePressed?.Invoke();
                     if (_ctrlDown)
@@ -146,6 +155,10 @@ public sealed class KeyboardHook : IDisposable
                 {
                     SwallowedKeyUp?.Invoke(vk);
                     return (IntPtr)1;
+                }
+                else if (isUp)
+                {
+                    KeyReleased?.Invoke(vk);
                 }
             }
             catch

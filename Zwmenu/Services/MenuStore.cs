@@ -51,6 +51,7 @@ public static class MenuStore
                 EnsureVoiceRec(created);
                 EnsureDesktopIcons(created);
                 EnsureShelf(created);
+                EnsureClock(created);
                 return new MenuLoadResult(created, null);
             }
 
@@ -184,6 +185,7 @@ public static class MenuStore
         EnsureShelf(list);
         EnsureWorkshop(list);
         EnsureDesk(list);
+        EnsureClock(list);
         StripMistakenQuickLaunch(list);
 
         string? warning = raw.Count > MaxItems
@@ -679,6 +681,63 @@ public static class MenuStore
         }
 
         return null;
+    }
+
+    private static void EnsureClock(List<MenuAction> list)
+    {
+        try
+        {
+            if (FindClock(list) != null)
+            {
+                MarkClockSeeded();
+                return;
+            }
+
+            var settings = ScreenshotStore.Current;
+            if (settings.ClockWheelSeeded || list.Count >= MaxItems)
+                return;
+
+            list.Add(ItemLaunch(
+                "Часы",
+                "Время на экране, будильник и календарь.",
+                MenuAction.ClockValue,
+                "\uE823",
+                "#FF3E5A6E"));
+            Renumber(list);
+            Save(list, ensureIcons: false);
+            MarkClockSeeded();
+        }
+        catch
+        {
+            // Следующий запуск попробует снова.
+        }
+    }
+
+    private static MenuAction? FindClock(List<MenuAction> list)
+    {
+        foreach (var item in list)
+        {
+            if (item.Kind == ActionKind.Launch
+                && string.Equals(item.Value, MenuAction.ClockValue, StringComparison.OrdinalIgnoreCase))
+                return item;
+            foreach (var child in item.Children)
+            {
+                if (child.Kind == ActionKind.Launch
+                    && string.Equals(child.Value, MenuAction.ClockValue, StringComparison.OrdinalIgnoreCase))
+                    return child;
+            }
+        }
+
+        return null;
+    }
+
+    private static void MarkClockSeeded()
+    {
+        var settings = ScreenshotStore.Current;
+        if (settings.ClockWheelSeeded)
+            return;
+        settings.ClockWheelSeeded = true;
+        ScreenshotStore.Save(settings);
     }
 
     private static void MarkDeskSeeded()

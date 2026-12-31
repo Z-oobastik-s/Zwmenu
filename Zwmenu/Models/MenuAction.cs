@@ -39,6 +39,9 @@ public sealed class MenuAction: INotifyPropertyChanged
     public const string ShelfValue = "zwmenu:shelf";
     public const string WorkshopValue = "zwmenu:workshop";
     public const string DeskValue = "zwmenu:desk";
+
+    /// <summary>Часы на экране, будильник и календарь.</summary>
+    public const string ClockValue = "zwmenu:clock";
     private int _tag;
     private string _label = "";
     private string _description = "";

@@ -67,6 +67,7 @@ public partial class App: Application
                 DiskSweep.SelfCheck();
                 SeatLock.SelfCheck();
                 SeatRoster.SelfCheck();
+                ClockMath.SelfCheck();
                 File.WriteAllText(report, "ok");
                 Environment.Exit(0);
             }
@@ -273,6 +274,10 @@ public partial class App: Application
         // Трей уже есть: можно открыть настройки и выключить звук.
         // Трек и тяжёлое: только после паузы, на слабом входе ещё позже.
         BootPace.Schedule(Dispatcher,
+            (2.2, 8.0, () =>
+            {
+                try { ClockHost.Start(); } catch { /* часы поднимутся из трея */ }
+            }),
             (2.8, 10.0, () => BootSound.PlayStartup()),
             (3.5, 12.0, () =>
             {
@@ -455,6 +460,7 @@ public partial class App: Application
         try { PresenceService.Stop(); } catch { /* счётчик необязателен */ }
         try { BootSound.Stop(); } catch { /* трек необязателен */ }
         try { DeskPetWindow.ClosePet(); } catch { /* зверёк уже закрыт */ }
+        try { ClockHost.Stop(); } catch { /* часы уже закрыты */ }
         BootPace.CancelAll();
         VoiceShiftLive.Shared.StopForExit();
         PrintPeer.StopServer();

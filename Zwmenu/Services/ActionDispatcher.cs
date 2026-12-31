@@ -125,6 +125,11 @@ public static class ActionDispatcher
                 ShelfWindow.Toggle();
             else if (string.Equals(target, MenuAction.WorkshopValue, StringComparison.OrdinalIgnoreCase))
                 WorkshopWindow.ShowCurrent();
+            else if (string.Equals(target, MenuAction.ClockValue, StringComparison.OrdinalIgnoreCase))
+            {
+                ClockHost.Start();
+                ClockHost.OpenClock();
+            }
             return;
         }
 

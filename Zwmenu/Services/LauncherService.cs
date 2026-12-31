@@ -77,6 +77,16 @@ public sealed class LauncherService: IDisposable
             try { DeskPetWindow.NoteKey(vk, scan); }
             catch { /* зверёк не должен задерживать клавишу */ }
         };
+        _keyboard.KeyNotedFlags = (vk, _, flags) =>
+        {
+            try { ClockHost.NoteKey(vk, flags); }
+            catch { /* часы не должны задерживать клавишу */ }
+        };
+        _keyboard.KeyReleased = vk =>
+        {
+            try { ClockHost.NoteKeyUp(vk); }
+            catch { /* часы не должны задерживать клавишу */ }
+        };
         _keyboard.SwallowedKeyUp += vk =>
         {
             VoiceShiftLive.ReleaseKey(vk);

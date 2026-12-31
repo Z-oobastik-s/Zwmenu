@@ -38,6 +38,9 @@ public sealed class ScreenshotSettings
 
     public bool DeskWheelSeeded { get; set; }
 
+    /// <summary>Сектор «Часы» уже предложен. Если его убрали, обратно не вставляем.</summary>
+    public bool ClockWheelSeeded { get; set; }
+
     /// <summary>Мастер: применять цепочку эффектов (иначе только усиление/монитор).</summary>
     public bool VoiceRecEnhance { get; set; } = true;
 
