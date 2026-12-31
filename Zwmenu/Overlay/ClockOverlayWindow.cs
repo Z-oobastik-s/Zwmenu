@@ -157,7 +157,7 @@ sealed class ClockOverlayWindow : Window
             _openCal.Stop();
             _closeCal.Stop();
             try { _calendar?.Close(); } catch { /* календарь уже закрыт */ }
-            try { _menu?.Close(); } catch { /* меню уже закрыто */ }
+            try { _menu?.CloseSafe(); } catch { /* меню уже закрыто */ }
             _calendar = null;
             _menu = null;
         };
@@ -301,7 +301,7 @@ sealed class ClockOverlayWindow : Window
 
     void ShowMenu()
     {
-        try { _menu?.Close(); } catch { /* меню уже закрыто */ }
+        try { _menu?.CloseSafe(); } catch { /* меню уже закрыто */ }
         _menu = new ClockMenuFlyout(
         [
             ("Будильники", () => ClockHost.OpenBoard(0)),

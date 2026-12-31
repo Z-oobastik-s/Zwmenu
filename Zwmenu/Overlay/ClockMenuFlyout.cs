@@ -9,6 +9,8 @@ namespace Zwmenu.Overlay;
 /// <summary>Своё меню часов. Системная белая колонка и съехавшие пункты сюда не попадают.</summary>
 sealed class ClockMenuFlyout : Window
 {
+    bool _closing;
+
     public ClockMenuFlyout(IReadOnlyList<(string Title, Action Click)> items)
     {
         Title = "Меню часов";
@@ -38,12 +40,22 @@ sealed class ClockMenuFlyout : Window
             Child = stack
         };
 
-        Deactivated += (_, _) => Close();
+        Closing += (_, _) => _closing = true;
+        Deactivated += (_, _) => CloseSafe();
         KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape)
-                Close();
+                CloseSafe();
         };
+    }
+
+    public void CloseSafe()
+    {
+        if (_closing)
+            return;
+        _closing = true;
+        try { Close(); }
+        catch { /* окно уже закрывается, второй Close роняет программу */ }
     }
 
     public void PlaceAtCursor()
@@ -89,7 +101,7 @@ sealed class ClockMenuFlyout : Window
         row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
         row.MouseLeftButtonUp += (_, _) =>
         {
-            Close();
+            CloseSafe();
             click();
         };
         return row;
