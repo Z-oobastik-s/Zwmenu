@@ -179,6 +179,7 @@ public sealed class ClockSettings
 {
     public int TransparencyPercent { get; set; } = 35;
     public int ScalePercent { get; set; } = 100;
+    public int LookStyle { get; set; }
     public double? WindowLeft { get; set; }
     public double? WindowTop { get; set; }
     public bool OverlayVisible { get; set; } = true;

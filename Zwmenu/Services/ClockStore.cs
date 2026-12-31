@@ -70,6 +70,7 @@ static class ClockStore
     {
         settings.TransparencyPercent = Math.Clamp(settings.TransparencyPercent, 0, 90);
         settings.ScalePercent = Math.Clamp(settings.ScalePercent, 30, 200);
+        settings.LookStyle = Math.Clamp(settings.LookStyle, 0, 4);
         settings.Alarms ??= [];
         settings.CalendarTasks ??= [];
 

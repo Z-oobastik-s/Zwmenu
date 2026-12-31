@@ -621,6 +621,21 @@ sealed class ClockBoardWindow : Window
         hotkey.Unchecked += (_, _) => { settings.HotkeyToggle = false; ClockHost.SaveSoon(); };
         stack.Children.Add(hotkey);
 
+        stack.Children.Add(Label("Вид часов"));
+        var looks = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        for (int i = 0; i < ClockLooks.Names.Length; i++)
+        {
+            int style = i;
+            looks.Children.Add(TemplateTheme.Pill(ClockLooks.Names[style], () =>
+            {
+                settings.LookStyle = style;
+                ClockHost.ApplyLook();
+                ClockHost.SaveSoon();
+                PaintLook();
+            }, accent: settings.LookStyle == style));
+        }
+        stack.Children.Add(looks);
+
         stack.Children.Add(SliderLine(
             "Прозрачность фона",
             0,

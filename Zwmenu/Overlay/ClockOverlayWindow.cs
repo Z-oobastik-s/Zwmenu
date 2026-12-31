@@ -16,7 +16,8 @@ sealed class ClockOverlayWindow : Window
     const int WsExToolwindow = 0x00000080;
     const int WsExNoactivate = 0x08000000;
 
-    readonly Border _panel;
+    readonly Grid _host = new();
+    readonly StackPanel _stack = new() { VerticalAlignment = VerticalAlignment.Center };
     readonly Border _dateHit;
     readonly TextBlock _time;
     readonly TextBlock _date;
@@ -24,6 +25,7 @@ sealed class ClockOverlayWindow : Window
     readonly DispatcherTimer _openCal = new() { Interval = TimeSpan.FromMilliseconds(220) };
     readonly DispatcherTimer _closeCal = new() { Interval = TimeSpan.FromMilliseconds(420) };
     ClockCalendarFlyout? _calendar;
+    ClockMenuFlyout? _menu;
     bool _calendarPinned;
     string _shownTime = "";
     string _shownDate = "";
@@ -84,22 +86,10 @@ sealed class ClockOverlayWindow : Window
             MaxWidth = 220
         };
 
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(_time);
-        stack.Children.Add(_dateHit);
-        stack.Children.Add(_next);
-
-        _panel = new Border
-        {
-            Background = TemplateTheme.Brush(TemplateTheme.BgPanel),
-            BorderBrush = TemplateTheme.Brush(TemplateTheme.Border),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14),
-            Padding = new Thickness(16, 8, 16, 10),
-            Child = stack,
-            SnapsToDevicePixels = true
-        };
-        Content = _panel;
+        _stack.Children.Add(_time);
+        _stack.Children.Add(_dateHit);
+        _stack.Children.Add(_next);
+        Content = _host;
 
         TemplateTheme.Hint(_time, "Открыть будильники");
         TemplateTheme.Hint(_dateHit, "Наведи: календарь. Нажми: закрепить.");
@@ -157,13 +147,19 @@ sealed class ClockOverlayWindow : Window
             e.Handled = true;
             ShowCalendar(pin: true);
         };
-        ContextMenu = BuildMenu();
+        MouseRightButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            ShowMenu();
+        };
         Closed += (_, _) =>
         {
             _openCal.Stop();
             _closeCal.Stop();
             try { _calendar?.Close(); } catch { /* календарь уже закрыт */ }
+            try { _menu?.Close(); } catch { /* меню уже закрыто */ }
             _calendar = null;
+            _menu = null;
         };
     }
 
@@ -175,14 +171,14 @@ sealed class ClockOverlayWindow : Window
         _date.FontSize = Math.Max(10, 24 * factor);
         _next.FontSize = Math.Max(9, 13 * factor);
         _next.MaxWidth = Math.Max(90, 220 * factor);
-        var padX = Math.Max(5, 14 * factor);
-        var padY = Math.Max(3, 7 * factor);
         _dateHit.Padding = new Thickness(Math.Max(4, 10 * factor), Math.Max(2, 4 * factor), Math.Max(4, 10 * factor), Math.Max(2, 4 * factor));
-        _panel.Padding = new Thickness(padX, padY, padX, padY + 2);
-        _panel.CornerRadius = new CornerRadius(Math.Max(6, 14 * factor));
-        var fill = TemplateTheme.BgPanel;
         var alpha = (byte)Math.Clamp(255 - settings.TransparencyPercent * 255 / 100, 40, 255);
-        _panel.Background = TemplateTheme.Brush(Color.FromArgb(alpha, fill.R, fill.G, fill.B));
+        if (_stack.Parent is Border oldBorder)
+            oldBorder.Child = null;
+        else if (_stack.Parent is Panel oldPanel)
+            oldPanel.Children.Remove(_stack);
+        _host.Children.Clear();
+        _host.Children.Add(ClockLooks.Wrap(settings.LookStyle, _stack, factor, alpha));
         InvalidateMeasure();
         UpdateLayout();
         ClampToScreen();
@@ -276,11 +272,7 @@ sealed class ClockOverlayWindow : Window
             _closeCal.Stop();
         };
         _calendar.MouseOutside += RequestCalendarClose;
-        _calendar.ClosedByUser += () =>
-        {
-            _calendarPinned = false;
-            HideCalendar();
-        };
+        _calendar.ClosedByUser += HideCalendarNow;
         _calendar.Closed += (_, _) => _calendar = null;
     }
 
@@ -307,32 +299,21 @@ sealed class ClockOverlayWindow : Window
         _calendar.Hide();
     }
 
-    ContextMenu BuildMenu()
+    void ShowMenu()
     {
-        var menu = new ContextMenu
-        {
-            Background = TemplateTheme.Brush(TemplateTheme.BgPanel),
-            BorderBrush = TemplateTheme.Brush(TemplateTheme.Border),
-            Foreground = TemplateTheme.Brush(TemplateTheme.Fg)
-        };
-        menu.Items.Add(Item("Будильники", () => ClockHost.OpenBoard(0)));
-        menu.Items.Add(Item("Календарь", () => ShowCalendar(pin: true)));
-        menu.Items.Add(Item("Все задачи", () => ClockHost.OpenBoard(1)));
-        menu.Items.Add(Item("Вид", () => ClockHost.OpenBoard(2)));
-        menu.Items.Add(Item("Скрыть часы", ClockHost.ToggleOverlay));
-        return menu;
-    }
-
-    static MenuItem Item(string text, Action click)
-    {
-        var item = new MenuItem
-        {
-            Header = text,
-            Foreground = TemplateTheme.Brush(TemplateTheme.Fg),
-            Background = Brushes.Transparent
-        };
-        item.Click += (_, _) => click();
-        return item;
+        try { _menu?.Close(); } catch { /* меню уже закрыто */ }
+        _menu = new ClockMenuFlyout(
+        [
+            ("Будильники", () => ClockHost.OpenBoard(0)),
+            ("Календарь", () => ShowCalendar(pin: true)),
+            ("Все задачи", () => ClockHost.OpenBoard(1)),
+            ("Вид", () => ClockHost.OpenBoard(2)),
+            ("Скрыть часы", ClockHost.ToggleOverlay)
+        ]);
+        _menu.Closed += (_, _) => _menu = null;
+        _menu.PlaceAtCursor();
+        _menu.Show();
+        _menu.Activate();
     }
 
     void RestorePlace()

@@ -125,6 +125,7 @@ sealed class ClockCalendarFlyout : Window
         {
             _hold = false;
             ClosedByUser?.Invoke();
+            Hide();
         });
         hide.Margin = new Thickness(8, 0, 0, 0);
         DockPanel.SetDock(hide, Dock.Right);
