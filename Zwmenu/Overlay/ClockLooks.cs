@@ -43,7 +43,7 @@ static class ClockLooks
             Background = Fill(alpha),
             BorderBrush = TemplateTheme.Brush(TemplateTheme.Border),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(Math.Max(6, 14 * factor)),
+            CornerRadius = new CornerRadius(Math.Max(4, 14 * factor)),
             Padding = Pad(factor, 14, 7, 14, 9),
             Child = content,
             SnapsToDevicePixels = true
@@ -57,7 +57,7 @@ static class ClockLooks
             Background = Fill(alpha),
             BorderBrush = TemplateTheme.Brush(TemplateTheme.AccentText),
             BorderThickness = new Thickness(Math.Max(1, 1.4 * factor)),
-            CornerRadius = new CornerRadius(Math.Max(18, 40 * factor)),
+            CornerRadius = new CornerRadius(Math.Max(10, 40 * factor)),
             Padding = Pad(factor, 20, 8, 20, 10),
             Child = content,
             SnapsToDevicePixels = true
@@ -68,7 +68,7 @@ static class ClockLooks
     {
         var box = new Border
         {
-            Padding = new Thickness(Math.Max(14, 22 * factor), Math.Max(12, 18 * factor), Math.Max(14, 22 * factor), Math.Max(12, 18 * factor)),
+            Padding = new Thickness(Math.Max(6, 22 * factor), Math.Max(6, 18 * factor), Math.Max(6, 22 * factor), Math.Max(6, 18 * factor)),
             Child = content,
             Background = Brushes.Transparent,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
@@ -78,11 +78,11 @@ static class ClockLooks
         {
             Fill = Fill(alpha),
             Stroke = TemplateTheme.Brush(TemplateTheme.AccentText),
-            StrokeThickness = Math.Max(1.4, 2.2 * factor)
+            StrokeThickness = Math.Max(1.1, 2.2 * factor)
         };
         var inner = new Ellipse
         {
-            Margin = new Thickness(Math.Max(5, 8 * factor)),
+            Margin = new Thickness(Math.Max(3, 8 * factor)),
             Stroke = TemplateTheme.Brush(Color.FromArgb(0x66, TemplateTheme.AccentText.R, TemplateTheme.AccentText.G, TemplateTheme.AccentText.B)),
             StrokeThickness = 1,
             Fill = Brushes.Transparent
@@ -94,8 +94,8 @@ static class ClockLooks
         void Fit()
         {
             box.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double side = Math.Max(box.DesiredSize.Width, box.DesiredSize.Height) + Math.Max(8, 12 * factor);
-            side = Math.Max(side, Math.Max(112, 150 * factor));
+            double side = Math.Max(box.DesiredSize.Width, box.DesiredSize.Height) + Math.Max(4, 12 * factor);
+            side = Math.Max(side, Math.Max(36, 72 * factor));
             if (Math.Abs(host.Width - side) < 0.5 && Math.Abs(host.Height - side) < 0.5)
                 return;
             host.Width = side;
@@ -109,12 +109,13 @@ static class ClockLooks
 
     static UIElement ShapeFace(UIElement content, double factor, byte alpha, ShapeKind kind)
     {
-        double cut = Math.Max(10, (kind == ShapeKind.Shard ? 20 : 16) * factor);
+        double cut = Math.Max(4, (kind == ShapeKind.Shard ? 20 : 16) * factor);
         var path = new Path
         {
             Fill = Fill(alpha),
             Stroke = TemplateTheme.Brush(TemplateTheme.AccentText),
-            StrokeThickness = Math.Max(1.2, 1.8 * factor),
+            StrokeThickness = Math.Max(1.1, 1.8 * factor),
+            Stretch = Stretch.None,
             SnapsToDevicePixels = true
         };
         Path? shadow = null;
@@ -130,7 +131,8 @@ static class ClockLooks
             shadow = new Path
             {
                 Fill = TemplateTheme.Brush(Color.FromArgb((byte)Math.Max(36, alpha / 3), TemplateTheme.Accent.R, TemplateTheme.Accent.G, TemplateTheme.Accent.B)),
-                Margin = new Thickness(5, 5, 0, 0)
+                Stretch = Stretch.None,
+                Margin = new Thickness(Math.Max(2, 5 * factor), Math.Max(2, 5 * factor), 0, 0)
             };
             host.Children.Add(shadow);
         }
@@ -139,10 +141,11 @@ static class ClockLooks
         void Fit()
         {
             box.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double w = Math.Max(box.DesiredSize.Width, Math.Max(96, 128 * factor));
-            double h = Math.Max(box.DesiredSize.Height, Math.Max(64, 84 * factor));
-            double hostW = w + (kind == ShapeKind.Shard ? 6 : 0);
-            double hostH = h + (kind == ShapeKind.Shard ? 6 : 0);
+            double w = Math.Max(box.DesiredSize.Width, Math.Max(28, 56 * factor));
+            double h = Math.Max(box.DesiredSize.Height, Math.Max(20, 40 * factor));
+            double extra = kind == ShapeKind.Shard ? Math.Max(2, 6 * factor) : 0;
+            double hostW = w + extra;
+            double hostH = h + extra;
             if (Math.Abs(host.Width - hostW) < 0.5 && Math.Abs(host.Height - hostH) < 0.5)
             {
                 path.Data = kind == ShapeKind.Shard ? ShardGeom(w, h, cut) : CutGeom(w, h, cut);
@@ -197,7 +200,7 @@ static class ClockLooks
     }
 
     static Thickness Pad(double factor, double l, double t, double r, double b) =>
-        new(Math.Max(5, l * factor), Math.Max(3, t * factor), Math.Max(5, r * factor), Math.Max(4, b * factor));
+        new(Math.Max(3, l * factor), Math.Max(2, t * factor), Math.Max(3, r * factor), Math.Max(2, b * factor));
 
     static SolidColorBrush Fill(byte alpha)
     {

@@ -167,11 +167,11 @@ sealed class ClockOverlayWindow : Window
     {
         var settings = ClockHost.Settings;
         var factor = settings.ScalePercent / 100.0;
-        _time.FontSize = Math.Max(14, 44 * factor);
-        _date.FontSize = Math.Max(10, 24 * factor);
-        _next.FontSize = Math.Max(9, 13 * factor);
-        _next.MaxWidth = Math.Max(90, 220 * factor);
-        _dateHit.Padding = new Thickness(Math.Max(4, 10 * factor), Math.Max(2, 4 * factor), Math.Max(4, 10 * factor), Math.Max(2, 4 * factor));
+        _time.FontSize = Math.Max(11, 44 * factor);
+        _date.FontSize = Math.Max(8, 24 * factor);
+        _next.FontSize = Math.Max(8, 13 * factor);
+        _next.MaxWidth = Math.Max(56, 220 * factor);
+        _dateHit.Padding = new Thickness(Math.Max(2, 10 * factor), Math.Max(1, 4 * factor), Math.Max(2, 10 * factor), Math.Max(1, 4 * factor));
         var alpha = (byte)Math.Clamp(255 - settings.TransparencyPercent * 255 / 100, 40, 255);
         if (_stack.Parent is Border oldBorder)
             oldBorder.Child = null;
@@ -179,7 +179,11 @@ sealed class ClockOverlayWindow : Window
             oldPanel.Children.Remove(_stack);
         _host.Children.Clear();
         _host.Children.Add(ClockLooks.Wrap(settings.LookStyle, _stack, factor, alpha));
+        // SizeToContent иногда не сжимает окно, пока режим не переключить заново.
+        SizeToContent = SizeToContent.Manual;
         InvalidateMeasure();
+        UpdateLayout();
+        SizeToContent = SizeToContent.WidthAndHeight;
         UpdateLayout();
         ClampToScreen();
     }

@@ -652,7 +652,7 @@ sealed class ClockBoardWindow : Window
 
         stack.Children.Add(SliderLine(
             "Размер окна",
-            30,
+            20,
             200,
             settings.ScalePercent,
             "меньше",

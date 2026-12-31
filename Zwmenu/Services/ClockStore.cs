@@ -69,7 +69,7 @@ static class ClockStore
     public static void Normalize(ClockSettings settings)
     {
         settings.TransparencyPercent = Math.Clamp(settings.TransparencyPercent, 0, 90);
-        settings.ScalePercent = Math.Clamp(settings.ScalePercent, 30, 200);
+        settings.ScalePercent = Math.Clamp(settings.ScalePercent, 20, 200);
         settings.LookStyle = Math.Clamp(settings.LookStyle, 0, 4);
         settings.Alarms ??= [];
         settings.CalendarTasks ??= [];
