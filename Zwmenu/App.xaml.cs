@@ -68,6 +68,7 @@ public partial class App: Application
                 SeatLock.SelfCheck();
                 SeatRoster.SelfCheck();
                 ClockMath.SelfCheck();
+                ProxySocks.SelfCheck();
                 File.WriteAllText(report, "ok");
                 Environment.Exit(0);
             }
@@ -215,6 +216,8 @@ public partial class App: Application
         _tray.Show();
         if (e.Args.Any(a => string.Equals(a, "--settings", StringComparison.OrdinalIgnoreCase)))
             Dispatcher.BeginInvoke(ShowSettings);
+        if (e.Args.Any(a => string.Equals(a, "--proxy", StringComparison.OrdinalIgnoreCase)))
+            Dispatcher.BeginInvoke(Overlay.ProxyWindow.ShowCurrent);
         var seatWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         seatWatch.Tick += (_, _) =>
         {
@@ -277,6 +280,7 @@ public partial class App: Application
             (2.2, 8.0, () =>
             {
                 try { ClockHost.Start(); } catch { /* часы поднимутся из трея */ }
+                try { ProxyHost.RepairSoon(); } catch { /* прокси поднимется из окна */ }
             }),
             (2.8, 10.0, () => BootSound.PlayStartup()),
             (3.5, 12.0, () =>
@@ -461,6 +465,7 @@ public partial class App: Application
         try { BootSound.Stop(); } catch { /* трек необязателен */ }
         try { DeskPetWindow.ClosePet(); } catch { /* зверёк уже закрыт */ }
         try { ClockHost.Stop(); } catch { /* часы уже закрыты */ }
+        try { ProxyHost.StopForExit(); } catch { /* прокси уже выключен */ }
         BootPace.CancelAll();
         VoiceShiftLive.Shared.StopForExit();
         PrintPeer.StopServer();

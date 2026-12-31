@@ -26,6 +26,12 @@ $fileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion
 if ($fileVersion -ne "${version}.0") { throw "V programme versiya $fileVersion, a v proekte $version" }
 $editorExe = Join-Path $root "publish\win-x64\ZwmenuEditor.exe"
 if (-not (Test-Path -LiteralPath $editorExe)) { throw "Net publish\win-x64\ZwmenuEditor.exe" }
+$vpnExe = Join-Path $root "publish\win-x64\Zwmenu.Vpn.exe"
+if (-not (Test-Path -LiteralPath $vpnExe)) { throw "Net publish\win-x64\Zwmenu.Vpn.exe" }
+$tunExe = Join-Path $root "publish\win-x64\Vpn\tun2socks.exe"
+if (-not (Test-Path -LiteralPath $tunExe)) { throw "Net publish\win-x64\Vpn\tun2socks.exe" }
+$wintun = Join-Path $root "publish\win-x64\Vpn\wintun.dll"
+if (-not (Test-Path -LiteralPath $wintun)) { throw "Net publish\win-x64\Vpn\wintun.dll" }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $root "dist") | Out-Null
 $pub = Join-Path $root "publish\win-x64"

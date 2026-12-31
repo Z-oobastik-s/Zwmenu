@@ -77,6 +77,7 @@ public sealed class TrayMenuWindow : Window
         _main.Children.Add(Row("Сравнить папки", () => { CloseMenu(); CompareWindow.Show(null); }));
         _main.Children.Add(Row("Редактор файлов", () => { CloseMenu(); CodeEditorWindow.ShowEmpty(); }));
         _main.Children.Add(Row("Часы на экране", () => { CloseMenu(); ClockHost.Start(); ClockHost.ToggleOverlay(); }));
+        _main.Children.Add(Row("Прокси", () => { CloseMenu(); ProxyWindow.ShowCurrent(); }));
         _main.Children.Add(Row("Будильники", () => { CloseMenu(); ClockHost.Start(); ClockHost.OpenBoard(0); }));
         _main.Children.Add(Row("Шаблоны", () => { CloseMenu(); SnippetWindow.ShowCurrent(); }));
         _main.Children.Add(Row("Голос", ShowVoice));

@@ -13,13 +13,16 @@
     <ApplicationIcon>Assets\zwmenu.ico</ApplicationIcon>
     <RootNamespace>Zwmenu</RootNamespace>
     <AssemblyName>Zwmenu</AssemblyName>
-    <Version>1.4.68</Version>
+    <Version>1.4.69</Version>
     <Product>Zwmenu</Product>
     <Description>Desktop radial action menu for Windows</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <None Update="Assets\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Vpn\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <Resource Include="Fonts\CascadiaMono-Regular.ttf" />
@@ -54,6 +57,14 @@
   <ItemGroup>
     <ProjectReference Include="..\Zwmenu.Thumbs\Zwmenu.Thumbs.csproj" />
   </ItemGroup>
+
+  <Target Name="BuildVpnExe" AfterTargets="Build">
+    <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)..\Zwmenu.Vpn\Zwmenu.Vpn.csproj&quot; -c $(Configuration) -o &quot;$(OutDir.TrimEnd('\'))&quot;" />
+  </Target>
+
+  <Target Name="PublishVpnExe" AfterTargets="Publish">
+    <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)..\Zwmenu.Vpn\Zwmenu.Vpn.csproj&quot; -c Release -r win-x64 --self-contained true -p:DebugType=none -p:DebugSymbols=false -o &quot;$(PublishDir.TrimEnd('\'))&quot;" />
+  </Target>
 
   <!-- Отдельный exe в корне: FileZilla и похожие программы выбирают его как редактор. -->
   <Target Name="BuildEditorExe" AfterTargets="Build">
@@ -99,6 +110,7 @@
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.23.2" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="System.Management" Version="8.0.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <PackageReference Include="SkiaSharp" Version="2.88.9" />
     <PackageReference Include="Svg.Skia" Version="1.0.0.18" />
     <PackageReference Include="SoundTouch.Net" Version="2.3.2" />
