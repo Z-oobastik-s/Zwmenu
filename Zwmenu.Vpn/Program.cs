@@ -192,7 +192,29 @@ static class Program
         try { File.Delete(DirtyPath); } catch { /* файла могло не быть */ }
         try { File.Delete(StopPath); } catch { /* файла могло не быть */ }
         ReleaseIpv6();
+        RepairLoopback();
         Added.Clear();
+    }
+
+    static void RepairLoopback()
+    {
+        try
+        {
+            using var tcp = new TcpClient();
+            var wait = tcp.BeginConnect(IPAddress.Loopback, 9, null, null);
+            if (wait.AsyncWaitHandle.WaitOne(800))
+            {
+                try { tcp.EndConnect(wait); } catch { /* отказ порта значит петля жива */ }
+                return;
+            }
+        }
+        catch
+        {
+            // петля не ответила, ниже вернём адрес
+        }
+
+        Run("netsh", "interface ipv4 delete address 1 127.0.0.1");
+        Run("netsh", "interface ipv4 add address 1 127.0.0.1 255.0.0.0");
     }
 
     static void AddRoute(string dest, string mask, string gateway, int ifIndex)
