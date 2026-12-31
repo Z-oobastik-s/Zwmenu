@@ -232,7 +232,7 @@ sealed class ClockRingWindow : Window
             if (_motivationStep == 0)
                 _hint.Text = "Мотивация через " + _secondsLeft + " сек";
             else if (_motivationStep == 1)
-                _hint.Text = "Пишу в избранное через " + _secondsLeft + " сек";
+                _hint.Text = "Пишу в " + _alarm.ResolveTelegramChat() + " через " + _secondsLeft + " сек";
             return;
         }
 
@@ -328,7 +328,7 @@ sealed class ClockRingWindow : Window
     {
         _motivationStep = 1;
         _secondsLeft = Math.Max(1, _alarm.MotivationSendAfterSeconds);
-        _hint.Text = "Пишу в избранное через " + _secondsLeft + " сек";
+        _hint.Text = "Пишу в " + _alarm.ResolveTelegramChat() + " через " + _secondsLeft + " сек";
         _motivationTimer.Start();
     }
 

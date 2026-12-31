@@ -390,6 +390,7 @@ static class ClockHost
         bool want = Settings.OverlayVisible && !_gameHidden;
         if (!want)
         {
+            _overlay?.HideCalendarNow();
             _overlay?.Hide();
             return;
         }

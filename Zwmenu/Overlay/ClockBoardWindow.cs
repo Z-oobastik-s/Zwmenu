@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Markup;
 using System.Windows.Media;
 using Microsoft.Win32;
 using Zwmenu.Services;
@@ -242,12 +243,12 @@ sealed class ClockBoardWindow : Window
         timeRow.Children.Add(minute);
         stack.Children.Add(timeRow);
 
-        stack.Children.Add(Label("Громкость, повтор и отложить"));
-        var nums = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-        nums.Children.Add(NumField(alarm.VolumePercent, 0, 100, v => alarm.VolumePercent = v));
-        nums.Children.Add(NumField(alarm.RepeatMinutes, 1, 60, v => alarm.RepeatMinutes = v));
-        nums.Children.Add(NumField(alarm.SnoozeMinutes, 1, 120, v => alarm.SnoozeMinutes = v));
-        stack.Children.Add(nums);
+        stack.Children.Add(Label("Громкость"));
+        stack.Children.Add(UnitRow(alarm.VolumePercent, 0, 100, "процент", v => alarm.VolumePercent = v));
+        stack.Children.Add(Label("Повтор звука"));
+        stack.Children.Add(UnitRow(alarm.RepeatMinutes, 1, 60, "мин, если не выключили", v => alarm.RepeatMinutes = v));
+        stack.Children.Add(Label("Отложить"));
+        stack.Children.Add(UnitRow(alarm.SnoozeMinutes, 1, 120, "мин", v => alarm.SnoozeMinutes = v));
 
         stack.Children.Add(Label("Звук"));
         var track = TemplateTheme.Field();
@@ -276,6 +277,37 @@ sealed class ClockBoardWindow : Window
 
         if (alarm.MotivationEnabled)
         {
+            stack.Children.Add(Label("Ждать до голоса"));
+            stack.Children.Add(UnitRow(alarm.MotivationWarnAfterSeconds, 1, 120, "сек", v => alarm.MotivationWarnAfterSeconds = v));
+            stack.Children.Add(Label("Ждать до телеграма"));
+            stack.Children.Add(UnitRow(alarm.MotivationSendAfterSeconds, 1, 120, "сек после голоса", v => alarm.MotivationSendAfterSeconds = v));
+
+            stack.Children.Add(Label("Кому писать"));
+            var targets = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            targets.Children.Add(TargetPill("Избранное", ClockTelegramTarget.SavedMessages, alarm));
+            targets.Children.Add(TargetPill("Один чат", ClockTelegramTarget.SpecificChat, alarm));
+            targets.Children.Add(TargetPill("Случайный из списка", ClockTelegramTarget.RandomFromList, alarm));
+            stack.Children.Add(targets);
+
+            if (alarm.TelegramTarget == ClockTelegramTarget.SpecificChat)
+            {
+                stack.Children.Add(Label("Имя чата"));
+                var chat = TemplateTheme.Field();
+                chat.Text = alarm.TelegramChatName;
+                chat.LostFocus += (_, _) => { alarm.TelegramChatName = chat.Text.Trim(); ClockHost.NotifyData(); };
+                stack.Children.Add(chat);
+            }
+
+            if (alarm.TelegramTarget == ClockTelegramTarget.RandomFromList)
+            {
+                stack.Children.Add(Label("Список чатов, каждый с новой строки"));
+                var list = TemplateTheme.Field(true);
+                list.MinHeight = 64;
+                list.Text = alarm.TelegramChatListText;
+                list.LostFocus += (_, _) => { alarm.TelegramChatListText = list.Text; ClockHost.NotifyData(); };
+                stack.Children.Add(list);
+            }
+
             stack.Children.Add(Label("Сообщение в телеграм"));
             var msg = TemplateTheme.Field(true);
             msg.MinHeight = 64;
@@ -284,11 +316,54 @@ sealed class ClockBoardWindow : Window
             stack.Children.Add(msg);
             stack.Children.Add(new TextBlock
             {
-                Text = "Несколько вариантов: каждый с новой строки, между ними строка из трёх минусов.",
+                Text = "Несколько вариантов: каждый с новой строки. Между вариантами отдельная строка из трёх знаков минус.",
                 Foreground = TemplateTheme.Brush(TemplateTheme.FgDim),
                 FontSize = 11,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 8)
+            });
+            var sendStatus = new TextBlock
+            {
+                Foreground = TemplateTheme.Brush(TemplateTheme.FgDim),
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 8)
+            };
+            var sendRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+            sendRow.Children.Add(TemplateTheme.Pill("Проверить отправку", () =>
+            {
+                var chatName = alarm.ResolveTelegramChat();
+                var text = alarm.ResolveTelegramMessage();
+                var ask = System.Windows.MessageBox.Show(
+                    "Сейчас уйдёт настоящее сообщение в чат: " + chatName + ". Продолжить?",
+                    "Часы",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (ask != MessageBoxResult.Yes)
+                    return;
+                sendStatus.Text = "Открываю телеграм и пишу в " + chatName;
+                Task.Run(() =>
+                {
+                    bool ok = false;
+                    try { ok = ClockTelegram.TrySend(chatName, text); }
+                    catch { ok = false; }
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        sendStatus.Text = ok
+                            ? "Телеграм был впереди. Проверь чат: " + chatName
+                            : "Не вышло открыть телеграм. Если он в трее, окно всё равно должно найтись. Проверь, что клиент установлен.";
+                    });
+                });
+            }, accent: true));
+            stack.Children.Add(sendRow);
+            stack.Children.Add(sendStatus);
+            stack.Children.Add(new TextBlock
+            {
+                Text = "Имя чата пиши как в поиске телеграма. Если выключить будильник до таймера, ничего не уйдёт. Окно телеграма находится даже когда клиент спрятан в трее.",
+                Foreground = TemplateTheme.Brush(TemplateTheme.FgDim),
+                FontSize = 11,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8)
             });
 
             var clips = ClockVoices.Load();
@@ -546,37 +621,33 @@ sealed class ClockBoardWindow : Window
         hotkey.Unchecked += (_, _) => { settings.HotkeyToggle = false; ClockHost.SaveSoon(); };
         stack.Children.Add(hotkey);
 
-        stack.Children.Add(Label("Прозрачность фона"));
-        var trans = new Slider
-        {
-            Minimum = 0,
-            Maximum = 90,
-            Value = settings.TransparencyPercent,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        trans.ValueChanged += (_, _) =>
-        {
-            settings.TransparencyPercent = (int)Math.Round(trans.Value);
-            ClockHost.ApplyLook();
-            ClockHost.SaveSoon();
-        };
-        stack.Children.Add(trans);
+        stack.Children.Add(SliderLine(
+            "Прозрачность фона",
+            0,
+            90,
+            settings.TransparencyPercent,
+            "плотнее",
+            "прозрачнее",
+            value =>
+            {
+                settings.TransparencyPercent = value;
+                ClockHost.ApplyLook();
+                ClockHost.SaveSoon();
+            }));
 
-        stack.Children.Add(Label("Размер"));
-        var scale = new Slider
-        {
-            Minimum = 70,
-            Maximum = 180,
-            Value = settings.ScalePercent,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        scale.ValueChanged += (_, _) =>
-        {
-            settings.ScalePercent = (int)Math.Round(scale.Value);
-            ClockHost.ApplyLook();
-            ClockHost.SaveSoon();
-        };
-        stack.Children.Add(scale);
+        stack.Children.Add(SliderLine(
+            "Размер окна",
+            30,
+            200,
+            settings.ScalePercent,
+            "меньше",
+            "больше",
+            value =>
+            {
+                settings.ScalePercent = value;
+                ClockHost.ApplyLook();
+                ClockHost.SaveSoon();
+            }));
 
         stack.Children.Add(new TextBlock
         {
@@ -620,6 +691,16 @@ sealed class ClockBoardWindow : Window
         Reload();
     }
 
+    Border TargetPill(string text, ClockTelegramTarget target, ClockAlarm alarm)
+    {
+        return TemplateTheme.Pill(text, () =>
+        {
+            alarm.TelegramTarget = target;
+            ClockHost.NotifyData();
+            PaintAlarms();
+        }, accent: alarm.TelegramTarget == target);
+    }
+
     Border ModePill(string text, ClockSchedule mode, ClockAlarm alarm)
     {
         return TemplateTheme.Pill(text, () =>
@@ -644,6 +725,7 @@ sealed class ClockBoardWindow : Window
     {
         var box = TemplateTheme.Field();
         box.Width = 64;
+        box.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
         box.Margin = new Thickness(0, 0, 8, 0);
         box.Text = value.ToString();
         box.LostFocus += (_, _) =>
@@ -653,6 +735,107 @@ sealed class ClockBoardWindow : Window
             set(n);
             ClockHost.NotifyData();
         };
+        return box;
+    }
+
+    StackPanel UnitRow(int value, int min, int max, string unit, Action<int> set)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        row.Children.Add(NumField(value, min, max, set));
+        row.Children.Add(new TextBlock
+        {
+            Text = unit,
+            Foreground = TemplateTheme.Brush(TemplateTheme.FgDim),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        return row;
+    }
+
+    static Slider DarkSlider(int min, int max, int value)
+    {
+        var slider = new Slider
+        {
+            Minimum = min,
+            Maximum = max,
+            Value = value,
+            TickFrequency = 1,
+            IsSnapToTickEnabled = true,
+            IsMoveToPointEnabled = true,
+            MinHeight = 28,
+            Height = 28,
+            Margin = new Thickness(0, 0, 0, 2),
+            FocusVisualStyle = null
+        };
+        var fill = TemplateTheme.AccentText;
+        var back = TemplateTheme.BtnBg;
+        var edge = TemplateTheme.Border;
+        string Hex(Color c) => $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
+        slider.Template = (ControlTemplate)XamlReader.Parse(
+            "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Slider'>" +
+            "<Grid>" +
+            "<Border Height='4' CornerRadius='2' Background='" + Hex(back) + "' VerticalAlignment='Center'/>" +
+            "<Track x:Name='PART_Track'>" +
+            "<Track.DecreaseRepeatButton><RepeatButton Command='Slider.DecreaseLarge' Focusable='False'><RepeatButton.Template>" +
+            "<ControlTemplate TargetType='RepeatButton'><Border Height='4' CornerRadius='2' Background='" + Hex(fill) + "' VerticalAlignment='Center'/></ControlTemplate>" +
+            "</RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>" +
+            "<Track.IncreaseRepeatButton><RepeatButton Command='Slider.IncreaseLarge' Focusable='False'><RepeatButton.Template>" +
+            "<ControlTemplate TargetType='RepeatButton'><Border Background='Transparent'/></ControlTemplate>" +
+            "</RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>" +
+            "<Track.Thumb><Thumb Width='16' Height='16' Focusable='False'><Thumb.Template>" +
+            "<ControlTemplate TargetType='Thumb'><Ellipse Fill='" + Hex(fill) + "' Stroke='" + Hex(edge) + "' StrokeThickness='2'/></ControlTemplate>" +
+            "</Thumb.Template></Thumb></Track.Thumb>" +
+            "</Track></Grid></ControlTemplate>");
+        return slider;
+    }
+
+    UIElement SliderLine(string title, int min, int max, int value, string leftHint, string rightHint, Action<int> set)
+    {
+        var box = new StackPanel { Margin = new Thickness(0, 10, 0, 4) };
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var amount = new TextBlock
+        {
+            Text = value + "%",
+            Foreground = TemplateTheme.Brush(TemplateTheme.Fg),
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        DockPanel.SetDock(amount, Dock.Right);
+        head.Children.Add(amount);
+        head.Children.Add(new TextBlock
+        {
+            Text = title,
+            Foreground = TemplateTheme.Brush(TemplateTheme.FgDim),
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        box.Children.Add(head);
+
+        var slider = DarkSlider(min, max, value);
+        slider.ValueChanged += (_, _) =>
+        {
+            int n = (int)Math.Round(slider.Value);
+            amount.Text = n + "%";
+            set(n);
+        };
+        box.Children.Add(slider);
+
+        var hints = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        hints.Children.Add(new TextBlock
+        {
+            Text = leftHint,
+            Foreground = TemplateTheme.Brush(TemplateTheme.FgDim),
+            FontSize = 11
+        });
+        var right = new TextBlock
+        {
+            Text = rightHint,
+            Foreground = TemplateTheme.Brush(TemplateTheme.FgDim),
+            FontSize = 11,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right
+        };
+        DockPanel.SetDock(right, Dock.Right);
+        hints.Children.Add(right);
+        box.Children.Add(hints);
         return box;
     }
 
