@@ -33,6 +33,8 @@ public sealed partial class CodeEditorWindow : Window
     readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal };
     internal static readonly FontFamily CodeFont = LoadCodeFont();
     readonly CodeGlyphFallback _glyphs = new(CodeFont);
+    readonly CodeYamlPainter _yamlPaint = new();
+    readonly CodeRolePainter _rolePaint = new();
     readonly TextEditor _edit = new();
     readonly TextBox _plain = new();
     readonly TextBlock _status = new();
@@ -173,13 +175,10 @@ public sealed partial class CodeEditorWindow : Window
         AppChrome.ApplyWindowIcon(this);
         PaintCodeText(this);
 
-        _edit.FontFamily = CodeFont;
+        ApplyLook(CodeLookStore.For(null));
         PaintCodeText(_edit);
         PaintCodeText(_edit.TextArea);
         PaintCodeText(_edit.TextArea.TextView);
-        _edit.FontSize = _font;
-        _edit.Background = TemplateTheme.Brush(Color.FromRgb(0x0C, 0x0E, 0x12));
-        _edit.Foreground = TemplateTheme.Brush(TemplateTheme.Fg);
         _edit.ShowLineNumbers = true;
         _edit.LineNumbersForeground = TemplateTheme.Brush(TemplateTheme.FgDim);
         _edit.Options.ConvertTabsToSpaces = true;
@@ -202,6 +201,8 @@ public sealed partial class CodeEditorWindow : Window
         _edit.TextArea.TextView.BackgroundRenderers.Add(_hits);
         _edit.TextArea.TextView.BackgroundRenderers.Add(_marks);
         _edit.TextArea.TextView.BackgroundRenderers.Add(_braces);
+        _edit.TextArea.TextView.LineTransformers.Add(_rolePaint);
+        _edit.TextArea.TextView.LineTransformers.Add(_yamlPaint);
         _edit.TextArea.Caret.PositionChanged += (_, _) =>
         {
             RefreshStatus();
@@ -220,6 +221,7 @@ public sealed partial class CodeEditorWindow : Window
         _edit.TextArea.PreviewKeyDown += OnEditorKey;
         _edit.PreviewMouseWheel += OnWheel;
         CompareWindow.HideBars(_edit);
+        ApplyScroll();
         BindScrollRail();
 
         _plain.IsReadOnly = true;
@@ -291,6 +293,8 @@ public sealed partial class CodeEditorWindow : Window
         Loaded += (_, _) =>
         {
             CompareWindow.HideBars(_edit);
+            ApplyScroll();
+            KeepPaintOrder();
             PlaceOnUserScreen();
             Dispatcher.BeginInvoke(() =>
             {
@@ -510,7 +514,11 @@ public sealed partial class CodeEditorWindow : Window
         {
             _edit.Document = doc.Document;
             _edit.SyntaxHighlighting = CodeHighlight.For(doc.Lang);
-            _edit.WordWrap = _wrap;
+            _yamlPaint.Lang = doc.Lang;
+            _rolePaint.Lang = doc.Lang;
+            _rolePaint.Def = _edit.SyntaxHighlighting;
+            ApplyLook(CodeLookStore.For(doc.Lang));
+            KeepPaintOrder();
             BindFolds();
         }
         _loading = false;
@@ -766,6 +774,11 @@ public sealed partial class CodeEditorWindow : Window
             if (!_doc.PlainOnly)
             {
                 _edit.SyntaxHighlighting = CodeHighlight.For(_doc.Lang);
+                _yamlPaint.Lang = _doc.Lang;
+                _rolePaint.Lang = _doc.Lang;
+                _rolePaint.Def = _edit.SyntaxHighlighting;
+                ApplyLook(CodeLookStore.For(_doc.Lang));
+                KeepPaintOrder();
                 BindFolds();
             }
             Remember(path);
@@ -1262,9 +1275,75 @@ public sealed partial class CodeEditorWindow : Window
     void ToggleWrap()
     {
         _wrap = !_wrap;
-        _edit.WordWrap = _wrap;
+        SaveLookField(look => look.Wrap = _wrap);
+        ApplyScroll();
         _status.Text = _wrap ? "Перенос строк включён." : "Перенос строк выключен.";
         PulseScrollSoon();
+    }
+
+    void SaveLookField(Action<CodeLook> edit)
+    {
+        var book = CodeLookStore.Book;
+        CodeLook look = book.Common;
+        if (_doc != null && book.ByLang.TryGetValue(_doc.Lang, out var extra))
+            look = extra;
+        edit(look);
+        CodeLookStore.Save(book);
+    }
+
+    void ApplyLook(CodeLook look)
+    {
+        _wrap = look.Wrap;
+        _font = look.Size;
+        try
+        {
+            _edit.FontFamily = string.Equals(look.Font, "Cascadia Mono", StringComparison.OrdinalIgnoreCase)
+                ? CodeFont
+                : new FontFamily(look.Font + ", Cascadia Mono, Consolas");
+        }
+        catch
+        {
+            _edit.FontFamily = CodeFont;
+        }
+
+        _edit.FontSize = _font;
+        _plain.FontFamily = _edit.FontFamily;
+        _plain.FontSize = _font;
+        _edit.Background = CodeLookStore.BackBrush(look);
+        _plain.Background = _edit.Background;
+        _edit.Foreground = CodeLookStore.TextBrush(look);
+        _plain.Foreground = _edit.Foreground;
+        ApplyScroll();
+    }
+
+    void ApplyScroll()
+    {
+        _edit.WordWrap = _wrap;
+        ScrollViewer.SetHorizontalScrollBarVisibility(_edit, _wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden);
+        ScrollViewer.SetVerticalScrollBarVisibility(_edit, ScrollBarVisibility.Hidden);
+    }
+
+    void ShowLook()
+    {
+        var win = new CodeLookWindow(_doc?.Lang ?? "text", () =>
+        {
+            if (_doc != null)
+            {
+                _edit.SyntaxHighlighting = CodeHighlight.For(_doc.Lang);
+                _yamlPaint.Lang = _doc.Lang;
+                _rolePaint.Lang = _doc.Lang;
+                _rolePaint.Def = _edit.SyntaxHighlighting;
+                ApplyLook(CodeLookStore.For(_doc.Lang));
+                KeepPaintOrder();
+            }
+            else
+                ApplyLook(CodeLookStore.For(null));
+            _edit.TextArea.TextView.Redraw();
+        })
+        {
+            Owner = this
+        };
+        win.Show();
     }
 
     void OfferOpen()
@@ -1719,9 +1798,10 @@ public sealed partial class CodeEditorWindow : Window
 
     void Zoom(int dir)
     {
-        _font = dir == 0 ? 14 : Math.Clamp(_font + dir, 10, 28);
+        _font = dir == 0 ? 14 : Math.Clamp(_font + dir, 10, 36);
         _edit.FontSize = _font;
         _plain.FontSize = _font;
+        SaveLookField(look => look.Size = _font);
         PulseScrollSoon();
     }
 
@@ -1730,6 +1810,13 @@ public sealed partial class CodeEditorWindow : Window
         if (Keyboard.Modifiers == ModifierKeys.Control)
         {
             Zoom(e.Delta > 0 ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
+
+        if (!_wrap && Keyboard.Modifiers == ModifierKeys.Shift)
+        {
+            _edit.ScrollToHorizontalOffset(Math.Max(0, _edit.HorizontalOffset - e.Delta));
             e.Handled = true;
             return;
         }

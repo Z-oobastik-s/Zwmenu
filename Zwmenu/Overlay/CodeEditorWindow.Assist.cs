@@ -162,7 +162,7 @@ public sealed partial class CodeEditorWindow
 
     void BindAssist()
     {
-        KeepInkLast();
+        KeepPaintOrder();
         _edit.TextArea.SelectionChanged += (_, _) => RefreshInk();
         _edit.ContextMenu = BuildEditMenu();
         _edit.TextArea.ContextMenu = _edit.ContextMenu;
@@ -260,6 +260,16 @@ public sealed partial class CodeEditorWindow
             _edit.Undo();
     }
 
+    void KeepPaintOrder()
+    {
+        var list = _edit.TextArea.TextView.LineTransformers;
+        list.Remove(_rolePaint);
+        list.Remove(_yamlPaint);
+        list.Add(_rolePaint);
+        list.Add(_yamlPaint);
+        KeepInkLast();
+    }
+
     void KeepInkLast()
     {
         var list = _edit.TextArea.TextView.LineTransformers;
@@ -276,7 +286,7 @@ public sealed partial class CodeEditorWindow
             _inkPreview.Visibility = Visibility.Collapsed;
             return;
         }
-        KeepInkLast();
+        KeepPaintOrder();
         _ink.Rebuild(_edit.Document);
 
         string sample = _edit.SelectedText;

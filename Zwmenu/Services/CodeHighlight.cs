@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Xml;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Highlighting;
@@ -10,18 +11,22 @@ public static class CodeHighlight
 {
     static readonly Dictionary<string, IHighlightingDefinition> Cache = new(StringComparer.Ordinal);
 
+    public static void DropCache() => Cache.Clear();
+
     public static IHighlightingDefinition? For(string lang)
     {
         if (lang is "" or "text" or "schem" or "litematic")
             return null;
-        if (Cache.TryGetValue(lang, out var hit))
+        string key = lang + "#" + CodeLookStore.Stamp;
+        if (Cache.TryGetValue(key, out var hit))
             return hit;
         string? xshd = Source(lang);
         if (xshd == null)
             return null;
         using var reader = XmlReader.Create(new StringReader(xshd));
         var def = HighlightingLoader.Load(reader, HighlightingManager.Instance);
-        Cache[lang] = def;
+        Tint(def, CodeLookStore.For(lang));
+        Cache[key] = def;
         return def;
     }
 
@@ -52,12 +57,13 @@ public static class CodeHighlight
             <Span color="Comment"><Begin>//</Begin></Span>
             """),
         "yaml" => Wrap("Yaml", """
-            <Keywords color="Keyword"><Word>true</Word><Word>false</Word><Word>null</Word><Word>yes</Word><Word>no</Word></Keywords>
-            <Rule color="Key">^\s*[\w.\-]+(?=\s*:)</Rule>
-            <Rule color="Comment">\#.*</Rule>
+            <Keywords color="Keyword"><Word>true</Word><Word>false</Word><Word>null</Word><Word>yes</Word><Word>no</Word><Word>on</Word><Word>off</Word></Keywords>
+            <Rule color="Key">^\s*(?:-\s*)?[\w.\-/]+(?=\s*:)</Rule>
             <Span color="String"><Begin>"</Begin><End>"</End></Span>
             <Span color="String"><Begin>'</Begin><End>'</End></Span>
-            <Rule color="Number">\b\-?\d+(\.\d+)?\b</Rule>
+            <Rule color="Number">(?&lt;=:)\s*\-?\d+(\.\d+)?\b</Rule>
+            <Rule color="Value">(?&lt;=:)\s*[^\#\s\"'][^\#\n]*</Rule>
+            <Rule color="Comment">\#.*</Rule>
             """),
         "xml" or "html" => Wrap("Xml", """
             <Span color="Comment" multiline="true"><Begin>&lt;!--</Begin><End>--&gt;</End></Span>
@@ -138,14 +144,31 @@ public static class CodeHighlight
 
     static string Wrap(string name, string body) =>
         "<SyntaxDefinition name=\"" + name + "\" xmlns=\"http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008\">" +
-        "<Color name=\"Comment\" foreground=\"#6A9955\"/>" +
-        "<Color name=\"String\" foreground=\"#CE9178\"/>" +
+        "<Color name=\"Comment\" foreground=\"#7A828C\" fontStyle=\"italic\"/>" +
+        "<Color name=\"String\" foreground=\"#D7A07A\"/>" +
         "<Color name=\"Keyword\" foreground=\"#C586C0\" fontWeight=\"bold\"/>" +
         "<Color name=\"Number\" foreground=\"#B5CEA8\"/>" +
-        "<Color name=\"Key\" foreground=\"#9CDCFE\"/>" +
+        "<Color name=\"Key\" foreground=\"#7EC8E3\"/>" +
+        "<Color name=\"Value\" foreground=\"#E6C07B\"/>" +
         "<Color name=\"Tag\" foreground=\"#569CD6\"/>" +
         "<Color name=\"Heading\" foreground=\"#6EE0C4\" fontWeight=\"bold\"/>" +
+        "<Color name=\"Punct\" foreground=\"#8A929C\"/>" +
         "<RuleSet>" + body + "</RuleSet></SyntaxDefinition>";
+
+    static void Tint(IHighlightingDefinition def, CodeLook look)
+    {
+        foreach (var color in def.NamedHighlightingColors)
+        {
+            if (color.Name == null || !look.Roles.ContainsKey(color.Name))
+                continue;
+            var paint = look.Role(color.Name);
+            if (!CodeLookStore.TryColor(paint.Color, out var rgb))
+                continue;
+            color.Foreground = new SimpleHighlightingBrush(rgb);
+            color.FontWeight = paint.Bold ? FontWeights.Bold : FontWeights.Normal;
+            color.FontStyle = paint.Italic ? FontStyles.Italic : FontStyles.Normal;
+        }
+    }
 
     public static void SelfCheck()
     {
@@ -163,6 +186,39 @@ public static class CodeHighlight
         Paint("py", "# hi\nprint(1)\n");
         Paint("mcfunction", "# hi\nsay ok\n");
         Paint("css", "/* a */\n.box { color: #fff; }\n");
+        CodeLookStore.SelfCheck();
+        YamlColors();
+    }
+
+    static void YamlColors()
+    {
+        var def = For("yaml") ?? throw new InvalidOperationException("нет подсветки yaml");
+        var doc = new TextDocument("# пауза 200\nclick-cooldown-ms: 200\n");
+        using var hi = new DocumentHighlighter(doc, def);
+        var comment = hi.HighlightLine(1);
+        var key = hi.HighlightLine(2);
+        if (comment.Sections.Count == 0 || key.Sections.Count == 0)
+            throw new InvalidOperationException("yaml пустая подсветка");
+        HighlightingColor? keyColor = null;
+        HighlightingColor? numberColor = null;
+        foreach (var section in key.Sections)
+        {
+            string piece = doc.GetText(section.Offset, section.Length);
+            if (piece.Contains("click", StringComparison.Ordinal))
+                keyColor = section.Color;
+            if (piece.Contains("200", StringComparison.Ordinal))
+                numberColor = section.Color;
+        }
+
+        if (comment.Sections[0].Color.Name != "Comment")
+            throw new InvalidOperationException("yaml цвет роли");
+        if (keyColor?.Name != "Key" || numberColor?.Name != "Number")
+            throw new InvalidOperationException("yaml цвета слились");
+        if (comment.Sections.Any(s => doc.GetText(s.Offset, s.Length).Contains("200", StringComparison.Ordinal) && s.Color.Name == "Number"))
+            throw new InvalidOperationException("yaml число в комментарии");
+        var night = CodeLookStore.Night();
+        if (night.Role("Comment").Color == night.Role("Key").Color || night.Role("Key").Color == night.Role("Number").Color)
+            throw new InvalidOperationException("yaml палитра ночи");
     }
 
     static void Paint(string lang, string text)

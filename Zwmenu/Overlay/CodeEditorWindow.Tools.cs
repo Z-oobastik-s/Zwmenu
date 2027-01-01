@@ -179,6 +179,7 @@ public sealed partial class CodeEditorWindow
         row.Children.Add(IconBtn(Glyph("E73E"), "Проверить файл на ошибки", RunCheck));
         row.Children.Add(IconBtn(Glyph("E89F"), "Спрятать или вернуть верхнюю ленту. Ctrl Shift B", ToggleBars));
         row.Children.Add(IconBtn(Glyph("E740"), "Спрятать панели и оставить только текст. F11", ToggleZen));
+        row.Children.Add(IconBtn(Glyph("E790"), "Вид редактора: шрифт, цвета, фон и перенос строк", ShowLook));
         return row;
     }
 
@@ -948,6 +949,7 @@ public sealed partial class CodeEditorWindow
         Add("Следующая ошибка", "F8", "Перейти к следующей ошибке проверки.", () => JumpIssue(1));
         Add("Предыдущая ошибка", "Shift F8", "Перейти к предыдущей ошибке проверки.", () => JumpIssue(-1));
         Add("Перенос строк", "", "Включить или выключить перенос длинных строк.", ToggleWrap);
+        Add("Вид редактора", "", "Настроить шрифт, фон, цвета и стиль подсветки.", ShowLook);
         Add("Дублировать строку", "Ctrl D", "Скопировать текущую строку или выделенный текст.", DuplicateLine);
         Add("Следующее вхождение", "Ctrl Shift D", "Добавить курсор на следующее такое же слово.", () => _multi.AddNextOccurrence());
         Add("Все вхождения слова", "Ctrl Shift L", "Выделить все такие же слова.", () => _multi.SelectAllOccurrences());
