@@ -8,7 +8,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>Zwmenu.Vpn</AssemblyName>
     <RootNamespace>Zwmenu.Vpn</RootNamespace>
-    <Version>1.4.69</Version>
+    <Version>1.4.70</Version>
     <Product>Zwmenu</Product>
     <Description>Туннель SOCKS5 для Zwmenu</Description>
   </PropertyGroup>

@@ -6,9 +6,12 @@ namespace Zwmenu.Services;
 static class EdgeLayout
 {
     private const int WmInputLangChangeRequest = 0x0050;
+    private const int InputLangChangeSysCharset = 0x0001;
     private const uint KlfActivate = 0x00000001;
     private const uint KlfSubstituteOk = 0x00000002;
     private const int SmtoAbortIfHung = 0x0002;
+
+    public static IntPtr ForegroundWindow() => GetForegroundWindow();
 
     public static uint Foreground()
     {
@@ -39,11 +42,20 @@ static class EdgeLayout
         if (target == IntPtr.Zero)
             return false;
 
+        IntPtr flags = new(InputLangChangeSysCharset);
         IntPtr sent = SendMessageTimeout(
-            target, WmInputLangChangeRequest, IntPtr.Zero, loaded, SmtoAbortIfHung, 200, out _);
+            target, WmInputLangChangeRequest, flags, loaded, SmtoAbortIfHung, 200, out _);
         if (sent == IntPtr.Zero)
-            PostMessage(target, WmInputLangChangeRequest, IntPtr.Zero, loaded);
-        return true;
+            PostMessage(target, WmInputLangChangeRequest, flags, loaded);
+        return Same(Foreground(), hkl);
+    }
+
+    public static void SelfCheck()
+    {
+        if (!Same(0x04190419, 0x04190419) || Same(0x04190419, 0x04090409) || Same(0, 0x04190419))
+            throw new InvalidOperationException("layout same");
+        if (!Same(0xF0010419, 0x04190419))
+            throw new InvalidOperationException("layout lang");
     }
 
     private static IntPtr FocusOfForeground()

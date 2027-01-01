@@ -69,6 +69,7 @@ public partial class App: Application
                 SeatRoster.SelfCheck();
                 ClockMath.SelfCheck();
                 ProxySocks.SelfCheck();
+                EdgeLayout.SelfCheck();
                 File.WriteAllText(report, "ok");
                 Environment.Exit(0);
             }

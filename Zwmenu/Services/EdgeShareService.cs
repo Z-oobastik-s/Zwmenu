@@ -56,8 +56,12 @@ public sealed class EdgeShareService : IDisposable
     private bool _disposed;
     private System.Windows.Threading.DispatcherTimer? _layoutTimer;
     private uint _layoutSent;
+    private uint _layoutAgreed;
+    private IntPtr _layoutHwnd;
     private long _layoutQuietUntil;
     private long _layoutHoldOwnUntil;
+    private long _layoutMineUntil;
+    private long _layoutApplyUntil;
     private IPAddress[]? _broadcasts;
     private long _broadcastsAt;
 
@@ -1326,6 +1330,10 @@ public sealed class EdgeShareService : IDisposable
         };
         _layoutTimer.Tick += (_, _) => SendLayout();
         _layoutTimer.Start();
+        _layoutAgreed = EdgeLayout.Foreground();
+        _layoutHwnd = EdgeLayout.ForegroundWindow();
+        _layoutMineUntil = 0;
+        _layoutApplyUntil = 0;
         bool lead = string.Compare(MachineName, _settings.PeerName ?? "", StringComparison.OrdinalIgnoreCase) <= 0;
         if (lead)
         {
@@ -1349,9 +1357,36 @@ public sealed class EdgeShareService : IDisposable
         if (_link == null)
             return;
         uint hkl = EdgeLayout.Foreground();
+        IntPtr hwnd = EdgeLayout.ForegroundWindow();
+        long now = Environment.TickCount64;
+        bool hwndChanged = hwnd != IntPtr.Zero && hwnd != _layoutHwnd;
+        if (hwnd != IntPtr.Zero)
+            _layoutHwnd = hwnd;
         if (hkl == 0)
             return;
-        if (!force && (Environment.TickCount64 < _layoutQuietUntil || EdgeLayout.Same(hkl, _layoutSent)))
+
+        if (!force && _layoutAgreed != 0 && !EdgeLayout.Same(hkl, _layoutAgreed))
+        {
+            if (hwndChanged || now < _layoutApplyUntil)
+            {
+                // Фокус ушёл в окно со старой раскладкой: это не выбор человека.
+                _layoutApplyUntil = now + 800;
+                if (EdgeLayout.Apply(_layoutAgreed))
+                    hkl = EdgeLayout.Foreground();
+                else
+                    return;
+            }
+            else
+            {
+                // В том же окне раскладку сменили руками: это и есть нужный язык.
+                _layoutAgreed = hkl;
+                _layoutMineUntil = now + 2500;
+            }
+        }
+
+        if (_layoutAgreed == 0)
+            _layoutAgreed = hkl;
+        if (!force && (now < _layoutQuietUntil || EdgeLayout.Same(hkl, _layoutSent)))
             return;
         _layoutSent = hkl;
         Enqueue(EdgeWire.Layout(hkl));
@@ -1359,24 +1394,32 @@ public sealed class EdgeShareService : IDisposable
 
     private void ApplyRemoteLayout(uint hkl)
     {
-        if (hkl == 0 || Environment.TickCount64 < _layoutHoldOwnUntil)
+        long now = Environment.TickCount64;
+        if (hkl == 0 || now < _layoutHoldOwnUntil)
+            return;
+        if (now < _layoutMineUntil && _layoutAgreed != 0 && !EdgeLayout.Same(_layoutAgreed, hkl))
             return;
         uint current = EdgeLayout.Foreground();
         if (EdgeLayout.Same(current, hkl))
         {
             _layoutSent = current;
+            _layoutAgreed = current;
             return;
         }
 
-        _layoutQuietUntil = Environment.TickCount64 + 1000;
+        _layoutQuietUntil = now + 1000;
+        _layoutApplyUntil = now + 1200;
         if (!EdgeLayout.Apply(hkl))
         {
             _layoutSent = current;
-            _layoutQuietUntil = Environment.TickCount64 + 5000;
+            _layoutQuietUntil = now + 1500;
             return;
         }
 
-        _layoutSent = hkl;
+        uint applied = EdgeLayout.Foreground();
+        _layoutSent = applied;
+        _layoutAgreed = EdgeLayout.Same(applied, hkl) ? hkl : applied;
+        _layoutHwnd = EdgeLayout.ForegroundWindow();
     }
 
     private void RememberRemote(TcpClient client, string name)
