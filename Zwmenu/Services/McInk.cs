@@ -68,9 +68,30 @@ public static class McInk
 
     public static IReadOnlyList<McInkRun> Paint(string text)
     {
-        var pieces = new List<McInkPiece>();
+        text ??= "";
         var runs = new List<McInkRun>();
-        Walk(text ?? "", pieces, runs);
+        int i = 0;
+        while (i < text.Length)
+        {
+            int start = i;
+            while (i < text.Length && text[i] != '\n' && text[i] != '\r')
+                i++;
+            string line = text[start..i];
+            if (LooksPainted(line))
+            {
+                var pieces = new List<McInkPiece>();
+                var local = new List<McInkRun>();
+                Walk(line, pieces, local);
+                foreach (var run in local)
+                    runs.Add(new McInkRun(run.At + start, run.Len, run.R, run.G, run.B));
+            }
+
+            if (i < text.Length && text[i] == '\r')
+                i++;
+            if (i < text.Length && text[i] == '\n')
+                i++;
+        }
+
         return runs;
     }
 
@@ -79,6 +100,93 @@ public static class McInk
         var pieces = new List<McInkPiece>();
         Walk(text ?? "", pieces, null);
         return pieces;
+    }
+
+    /// <summary>Оставляет только цветные сообщения, без ключей YAML и лишних строк.</summary>
+    public static string VisibleMessages(string? sample)
+    {
+        string text = sample ?? "";
+        var found = new List<string>();
+        TakeQuoted(text, '"', found);
+        TakeQuoted(text, '\'', found);
+        if (found.Count > 0)
+            return string.Join("\n", found);
+
+        foreach (string raw in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            string line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#'))
+                continue;
+            int colon = line.IndexOf(':');
+            string value = colon >= 0 ? line[(colon + 1)..].Trim() : line;
+            if (value.Length >= 2 && ((value[0] == '"' && value[^1] == '"') || (value[0] == '\'' && value[^1] == '\'')))
+                value = value[1..^1];
+            if (LooksPainted(value))
+                found.Add(value);
+        }
+
+        if (found.Count > 0)
+            return string.Join("\n", found);
+        return LooksPainted(text) ? text : "";
+    }
+
+    public static IReadOnlyList<McInkPiece> PreviewMessages(string? sample)
+    {
+        string messages = VisibleMessages(sample);
+        if (messages.Length == 0)
+            return [];
+        var pieces = new List<McInkPiece>();
+        string[] lines = messages.Replace("\r\n", "\n").Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
+                pieces.Add(new McInkPiece("\n", 0, 0, 0, false));
+            foreach (var piece in Preview(lines[i]))
+                pieces.Add(piece);
+        }
+        return Coalesce(pieces);
+    }
+
+    static List<McInkPiece> Coalesce(List<McInkPiece> pieces)
+    {
+        var packed = new List<McInkPiece>();
+        foreach (var piece in pieces)
+        {
+            if (packed.Count > 0)
+            {
+                var last = packed[^1];
+                if (last.Painted == piece.Painted && last.R == piece.R && last.G == piece.G && last.B == piece.B && piece.Text != "\n" && last.Text != "\n")
+                {
+                    packed[^1] = last with { Text = last.Text + piece.Text };
+                    continue;
+                }
+            }
+            packed.Add(piece);
+        }
+        return packed;
+    }
+
+    static void TakeQuoted(string text, char quote, List<string> found)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] != quote)
+                continue;
+            int start = i + 1;
+            int end = start;
+            while (end < text.Length && text[end] != quote)
+            {
+                if (text[end] == '\\' && end + 1 < text.Length)
+                    end++;
+                end++;
+            }
+            if (end >= text.Length)
+                break;
+            string inner = text[start..end];
+            if (LooksPainted(inner))
+                found.Add(inner);
+            i = end;
+        }
     }
 
     public static void SelfCheck()
@@ -102,6 +210,15 @@ public static class McInk
             throw new InvalidOperationException("цвет параграф");
         if (!LooksPainted("motd=§aHi") || LooksPainted("обычный текст"))
             throw new InvalidOperationException("цвет признак");
+        string only = VisibleMessages("open-success: \"<#ff5555>Меню открыто</#ff5555>\"\n# ключ не нужен\nplain: menu\n");
+        if (only != "<#ff5555>Меню открыто</#ff5555>")
+            throw new InvalidOperationException("цвет только сообщение");
+        var shown = PreviewMessages("not-enough-money: \"<#ff5555>Мало</#ff5555>\"\n");
+        if (shown.Count == 0 || string.Concat(shown.Select(p => p.Text)) != "Мало")
+            throw new InvalidOperationException("цвет превью без ключа");
+        var later = Paint("plain: menu\nmsg: \"<#ff5555>Нет</#ff5555>\"\n");
+        if (later.Count == 0 || later[0].At < 12 || later[0].R != 0xFF)
+            throw new InvalidOperationException("цвет строка ниже");
         var motd = Paint("motd=§x§e§1§9§3§8§2Привет &#e6db76мир <gradient:#e19382:#e6db76:#20ccf2:#f3982d>Сервер</gradient>");
         if (motd.Count < 3)
             throw new InvalidOperationException("цвет motd");

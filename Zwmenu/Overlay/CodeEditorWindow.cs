@@ -208,7 +208,6 @@ public sealed partial class CodeEditorWindow : Window
             RefreshStatus();
             _braces.Update(_edit);
             _edit.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
-            RefreshInk();
         };
         _edit.TextArea.TextView.MouseMove += (_, _) => EditorCursors.KeepMouse(EditorCursors.IBeam);
         _edit.PreviewMouseLeftButtonDown += OnEditClick;
@@ -513,7 +512,7 @@ public sealed partial class CodeEditorWindow : Window
         else if (doc.Document != null)
         {
             _edit.Document = doc.Document;
-            _edit.SyntaxHighlighting = CodeHighlight.For(doc.Lang);
+            _edit.SyntaxHighlighting = PaintDef(doc.Lang);
             _yamlPaint.Lang = doc.Lang;
             _rolePaint.Lang = doc.Lang;
             _rolePaint.Def = _edit.SyntaxHighlighting;
@@ -773,7 +772,7 @@ public sealed partial class CodeEditorWindow : Window
             _doc.Stamp = StampOf(path);
             if (!_doc.PlainOnly)
             {
-                _edit.SyntaxHighlighting = CodeHighlight.For(_doc.Lang);
+                _edit.SyntaxHighlighting = PaintDef(_doc.Lang);
                 _yamlPaint.Lang = _doc.Lang;
                 _rolePaint.Lang = _doc.Lang;
                 _rolePaint.Def = _edit.SyntaxHighlighting;
@@ -1316,6 +1315,9 @@ public sealed partial class CodeEditorWindow : Window
         ApplyScroll();
     }
 
+    static ICSharpCode.AvalonEdit.Highlighting.IHighlightingDefinition? PaintDef(string lang) =>
+        string.Equals(lang, "yaml", StringComparison.OrdinalIgnoreCase) ? null : CodeHighlight.For(lang);
+
     void ApplyScroll()
     {
         _edit.WordWrap = _wrap;
@@ -1329,12 +1331,13 @@ public sealed partial class CodeEditorWindow : Window
         {
             if (_doc != null)
             {
-                _edit.SyntaxHighlighting = CodeHighlight.For(_doc.Lang);
+                _edit.SyntaxHighlighting = PaintDef(_doc.Lang);
                 _yamlPaint.Lang = _doc.Lang;
                 _rolePaint.Lang = _doc.Lang;
                 _rolePaint.Def = _edit.SyntaxHighlighting;
                 ApplyLook(CodeLookStore.For(_doc.Lang));
                 KeepPaintOrder();
+                RefreshInk();
             }
             else
                 ApplyLook(CodeLookStore.For(null));

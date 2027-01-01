@@ -33,6 +33,7 @@ sealed class CodeLook
     public string Back2 { get; set; } = "";
     public double BackAngle { get; set; } = 90;
     public string Text { get; set; } = "#ECEFF3";
+    public bool GameInk { get; set; } = true;
     public Dictionary<string, CodePaint> Roles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public CodeLook Clone()
@@ -45,7 +46,8 @@ sealed class CodeLook
             Back = Back,
             Back2 = Back2,
             BackAngle = BackAngle,
-            Text = Text
+            Text = Text,
+            GameInk = GameInk
         };
         foreach (var pair in Roles)
             copy.Roles[pair.Key] = pair.Value.Clone();
@@ -86,6 +88,7 @@ static class CodeLookStore
 
     static CodeLookBook? _book;
     static int _stamp;
+    static readonly Dictionary<string, CodeLook> LookCache = new(StringComparer.OrdinalIgnoreCase);
 
     public static string FilePath => Path.Combine(MenuStore.DirectoryPath, "editor-look.json");
     public static int Stamp => _stamp;
@@ -101,19 +104,29 @@ static class CodeLookStore
 
     public static CodeLook For(string? lang)
     {
+        string key = (lang ?? "") + "#" + _stamp;
+        if (LookCache.TryGetValue(key, out var hit))
+            return hit;
         var book = Book;
         var look = book.Common.Clone();
         if (!string.IsNullOrWhiteSpace(lang) && book.ByLang.TryGetValue(lang, out var extra))
             Merge(look, extra);
         Normalize(look);
+        LookCache[key] = look;
         return look;
+    }
+
+    public static void Touch()
+    {
+        _stamp++;
+        LookCache.Clear();
+        CodeHighlight.DropCache();
     }
 
     public static void Reload()
     {
         _book = Load();
-        _stamp++;
-        CodeHighlight.DropCache();
+        Touch();
     }
 
     public static void Save(CodeLookBook book)
@@ -128,8 +141,7 @@ static class CodeLookStore
         File.Copy(temp, FilePath, overwrite: true);
         File.Delete(temp);
         _book = book;
-        _stamp++;
-        CodeHighlight.DropCache();
+        Touch();
     }
 
     public static CodeLook Night()
@@ -181,6 +193,20 @@ static class CodeLookStore
         return look;
     }
 
+    public static string[] RolesFor(string? lang) => (lang ?? "") switch
+    {
+        "yaml" => ["Comment", "Key", "Value", "String", "Number", "Keyword", "Punct"],
+        "json" => ["Comment", "Key", "String", "Number", "Keyword", "Punct"],
+        "xml" or "html" => ["Comment", "Tag", "Key", "String"],
+        "md" => ["Heading", "Key", "String", "Comment", "Keyword"],
+        "css" => ["Comment", "Key", "Value", "String", "Number", "Tag", "Keyword", "Punct"],
+        "props" or "toml" => ["Comment", "Key", "Value", "String", "Number", "Keyword", "Punct"],
+        _ => RoleIds
+    };
+
+    public static bool UsesGameInk(string? lang) => (lang ?? "") is
+        "" or "text" or "yaml" or "json" or "skript" or "mcfunction" or "props" or "toml";
+
     public static string RoleTitle(string id) => id switch
     {
         "Comment" => "Комментарий",
@@ -194,6 +220,32 @@ static class CodeLookStore
         "Punct" => "Знак",
         _ => id
     };
+
+    public static string RoleHint(string id) => id switch
+    {
+        "Comment" => "Серые строки с решёткой. Число внутри комментария тоже остаётся комментарием.",
+        "Key" => "Имя до двоеточия, например click-cooldown-ms.",
+        "Value" => "Текст после двоеточия без кавычек, например menu.",
+        "String" => "Текст в кавычках. Цвет самой игры сюда не входит.",
+        "Number" => "Числа в коде, например 200. В комментарии число не красится отдельно.",
+        "Keyword" => "Слова языка: true, false, null и похожие.",
+        "Tag" => "Теги XML и HTML.",
+        "Heading" => "Заголовки Markdown.",
+        "Punct" => "Двоеточие, знак списка и похожие знаки.",
+        _ => "Цвет этой части кода."
+    };
+
+    public static bool HasGradient(CodeLook look)
+    {
+        if (!string.IsNullOrWhiteSpace(look.Back2))
+            return true;
+        foreach (var paint in look.Roles.Values)
+        {
+            if (!string.IsNullOrWhiteSpace(paint.Color2))
+                return true;
+        }
+        return false;
+    }
 
     public static bool TryColor(string? text, out Color color)
     {
@@ -281,6 +333,10 @@ static class CodeLookStore
             throw new InvalidOperationException("look yaml comment number");
         if (CodeYamlPaint.CommentNumberIsComment("# Звук, если не хватает монет (SOUND:volume:pitch)") == false)
             throw new InvalidOperationException("look yaml comment tail");
+        if (RolesFor("yaml").Contains("Tag") || !RolesFor("yaml").Contains("Key"))
+            throw new InvalidOperationException("look yaml roles ui");
+        if (!UsesGameInk("yaml") || UsesGameInk("cs"))
+            throw new InvalidOperationException("look game ink");
     }
 
     static CodeLookBook Load()
@@ -313,6 +369,7 @@ static class CodeLookStore
         if (extra.Size >= 10)
             into.Size = extra.Size;
         into.Wrap = extra.Wrap;
+        into.GameInk = extra.GameInk;
         if (!string.IsNullOrWhiteSpace(extra.Back))
             into.Back = extra.Back;
         into.Back2 = extra.Back2 ?? "";

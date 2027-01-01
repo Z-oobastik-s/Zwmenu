@@ -10,6 +10,9 @@ namespace Zwmenu.Overlay;
 sealed class CodeYamlPainter : DocumentColorizingTransformer
 {
     public string Lang { get; set; } = "";
+    int _stamp = -1;
+    CodeLook? _look;
+    readonly Dictionary<string, Brush> _brushes = new(StringComparer.OrdinalIgnoreCase);
 
     protected override void ColorizeLine(DocumentLine line)
     {
@@ -17,13 +20,13 @@ sealed class CodeYamlPainter : DocumentColorizingTransformer
             return;
         var doc = CurrentContext.Document;
         string text = doc.GetText(line);
-        var look = CodeLookStore.For("yaml");
+        var look = Look();
         foreach (var part in CodeYamlPaint.Parts(text))
         {
             if (part.Len <= 0)
                 continue;
             var paint = look.Role(part.Role);
-            var brush = CodeLookStore.BrushOf(paint, look.BackAngle);
+            var brush = Brush(part.Role, paint, look.BackAngle);
             int start = line.Offset + part.At;
             int end = start + part.Len;
             ChangeLinePart(start, end, element =>
@@ -37,5 +40,24 @@ sealed class CodeYamlPainter : DocumentColorizingTransformer
                     face.Stretch));
             });
         }
+    }
+
+    CodeLook Look()
+    {
+        if (_look != null && _stamp == CodeLookStore.Stamp)
+            return _look;
+        _stamp = CodeLookStore.Stamp;
+        _look = CodeLookStore.For("yaml");
+        _brushes.Clear();
+        return _look;
+    }
+
+    Brush Brush(string role, CodePaint paint, double angle)
+    {
+        if (_brushes.TryGetValue(role, out var hit))
+            return hit;
+        var brush = CodeLookStore.BrushOf(paint, angle);
+        _brushes[role] = brush;
+        return brush;
     }
 }

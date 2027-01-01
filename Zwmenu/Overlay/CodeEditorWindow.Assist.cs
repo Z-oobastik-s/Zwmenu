@@ -113,8 +113,9 @@ public sealed partial class CodeEditorWindow
         _inkPreview.VerticalAlignment = VerticalAlignment.Bottom;
         _inkPreview.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
         _inkPreview.IsHitTestVisible = false;
-        _inkPreviewText.TextWrapping = TextWrapping.NoWrap;
-        _inkPreviewText.TextTrimming = TextTrimming.CharacterEllipsis;
+        _inkPreviewText.TextWrapping = TextWrapping.Wrap;
+        _inkPreviewText.TextTrimming = TextTrimming.None;
+        _inkPreview.MaxHeight = 120;
         _inkPreviewText.FontFamily = CodeFont;
         PaintCodeText(_inkPreviewText);
         _inkPreviewText.FontSize = 14;
@@ -163,7 +164,6 @@ public sealed partial class CodeEditorWindow
     void BindAssist()
     {
         KeepPaintOrder();
-        _edit.TextArea.SelectionChanged += (_, _) => RefreshInk();
         _edit.ContextMenu = BuildEditMenu();
         _edit.TextArea.ContextMenu = _edit.ContextMenu;
         _plain.ContextMenu = BuildEditMenu();
@@ -281,39 +281,13 @@ public sealed partial class CodeEditorWindow
 
     void RefreshInk()
     {
+        _inkPreview.Visibility = Visibility.Collapsed;
         if (_doc == null || _doc.Schematic || _doc.PlainOnly || _edit.Document == null)
-        {
-            _inkPreview.Visibility = Visibility.Collapsed;
             return;
-        }
         KeepPaintOrder();
+        bool game = CodeLookStore.For(_doc.Lang).GameInk;
+        _ink.SetEnabled(game);
         _ink.Rebuild(_edit.Document);
-
-        string sample = _edit.SelectedText;
-        if (string.IsNullOrWhiteSpace(sample))
-        {
-            var line = _edit.Document.GetLineByNumber(_edit.TextArea.Caret.Line);
-            sample = _edit.Document.GetText(line);
-        }
-        if (!McInk.LooksPainted(sample))
-        {
-            _inkPreview.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        _inkPreviewText.Inlines.Clear();
-        _inkPreviewText.Inlines.Add(new Run("В игре: ") { Foreground = TemplateTheme.Brush(TemplateTheme.FgDim) });
-        foreach (var piece in McInk.Preview(sample))
-        {
-            var run = new Run(piece.Text)
-            {
-                Foreground = piece.Painted
-                    ? TemplateTheme.Brush(ShowInk(piece.R, piece.G, piece.B))
-                    : TemplateTheme.Brush(TemplateTheme.Fg)
-            };
-            _inkPreviewText.Inlines.Add(run);
-        }
-        _inkPreview.Visibility = Visibility.Visible;
     }
 
     async Task TranslateSelection()
@@ -573,6 +547,8 @@ public sealed partial class CodeEditorWindow
         IReadOnlyList<McInkRun> _runs = [];
         int _stamp = -1;
         string _text = "";
+        bool _on = true;
+        readonly Dictionary<int, Brush> _brushes = [];
 
         public void Rebuild(TextDocument doc)
         {
@@ -582,24 +558,63 @@ public sealed partial class CodeEditorWindow
                 return;
             _stamp = stamp;
             _text = text;
-            _runs = McInk.LooksPainted(text) ? McInk.Paint(text) : [];
+            _runs = _on && McInk.LooksPainted(text) ? McInk.Paint(text) : [];
+        }
+
+        public void SetEnabled(bool on)
+        {
+            if (_on == on)
+                return;
+            _on = on;
+            if (!on)
+                _runs = [];
+            else
+                _stamp = -1;
         }
 
         protected override void ColorizeLine(DocumentLine line)
         {
-            if (_runs.Count == 0)
+            if (!_on || _runs.Count == 0)
                 return;
             int lineStart = line.Offset;
             int lineEnd = line.EndOffset;
-            foreach (var run in _runs)
+            int i = FirstRun(lineStart);
+            for (; i < _runs.Count; i++)
             {
+                var run = _runs[i];
+                if (run.At >= lineEnd)
+                    break;
                 int start = Math.Max(run.At, lineStart);
                 int end = Math.Min(run.At + run.Len, lineEnd);
                 if (end <= start)
                     continue;
-                var brush = TemplateTheme.Brush(ShowInk(run.R, run.G, run.B));
+                var brush = InkBrush(run.R, run.G, run.B);
                 ChangeLinePart(start, end, element => element.TextRunProperties.SetForegroundBrush(brush));
             }
+        }
+
+        Brush InkBrush(byte r, byte g, byte b)
+        {
+            int key = (r << 16) | (g << 8) | b;
+            if (_brushes.TryGetValue(key, out var hit))
+                return hit;
+            var brush = TemplateTheme.Brush(ShowInk(r, g, b));
+            _brushes[key] = brush;
+            return brush;
+        }
+
+        int FirstRun(int lineStart)
+        {
+            int lo = 0, hi = _runs.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (_runs[mid].At + _runs[mid].Len <= lineStart)
+                    lo = mid + 1;
+                else
+                    hi = mid;
+            }
+            return lo;
         }
     }
 }
