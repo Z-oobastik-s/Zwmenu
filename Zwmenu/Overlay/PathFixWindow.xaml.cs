@@ -104,18 +104,20 @@ public partial class PathFixWindow: Window
             return null;
         try
         {
-            if (Directory.Exists(broken))
-                return broken;
-            string? parent = Path.GetDirectoryName(broken);
-            if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent))
-                return parent;
-            var dir = new DirectoryInfo(Path.GetDirectoryName(broken) ?? broken);
-            while (dir != null)
+            if (LaunchTarget.TryProbe(broken, LaunchTarget.ProbeMs, out bool here) && here)
             {
-                if (dir.Exists)
-                    return dir.FullName;
-                dir = dir.Parent;
+                try
+                {
+                    if (Directory.Exists(broken))
+                        return broken;
+                }
+                catch { /* путь уже проверен */ }
             }
+            string? parent = Path.GetDirectoryName(broken);
+            if (!string.IsNullOrEmpty(parent)
+                && LaunchTarget.TryProbe(parent, LaunchTarget.ProbeMs, out bool parentOk)
+                && parentOk)
+                return parent;
         }
         catch
         {

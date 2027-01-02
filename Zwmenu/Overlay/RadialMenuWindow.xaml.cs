@@ -2166,7 +2166,13 @@ public partial class RadialMenuWindow: Window
             return;
         }
 
-        string full = Path.GetFullPath(folderPath);
+        string full;
+        try { full = Path.GetFullPath(folderPath); }
+        catch
+        {
+            ClearPeek();
+            return;
+        }
         if (string.Equals(_peekPath, full, StringComparison.OrdinalIgnoreCase) && _peekPanel != null)
             return;
 

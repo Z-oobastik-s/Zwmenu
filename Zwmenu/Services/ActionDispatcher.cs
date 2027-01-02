@@ -89,49 +89,92 @@ public static class ActionDispatcher
 
         if (target.StartsWith("zwmenu:", StringComparison.OrdinalIgnoreCase))
         {
-            if (string.Equals(target, "zwmenu:workout", StringComparison.OrdinalIgnoreCase))
-                OpenWorkoutWindow();
-            else if (string.Equals(target, MenuAction.ClipboardTranslateValue, StringComparison.OrdinalIgnoreCase))
-                ClipboardTranslateWindow.ShowCurrent();
-            else if (string.Equals(target, MenuAction.EdgeShareValue, StringComparison.OrdinalIgnoreCase))
-                EdgeShareWindow.ShowCurrent();
-            else if (string.Equals(target, MenuAction.SnippetsValue, StringComparison.OrdinalIgnoreCase))
-                SnippetWindow.ShowCurrent();
-            else if (string.Equals(target, MenuAction.VoiceRecValue, StringComparison.OrdinalIgnoreCase))
-                VoiceRecWindow.ShowCurrent();
-            else if (string.Equals(target, "zwmenu:voicerec:start", StringComparison.OrdinalIgnoreCase))
-                VoiceRecWindow.ShowCurrent(startRecording: true);
-            else if (string.Equals(target, "zwmenu:voicerec:pause", StringComparison.OrdinalIgnoreCase))
-                VoiceRecService.Shared.Pause();
-            else if (string.Equals(target, "zwmenu:voicerec:resume", StringComparison.OrdinalIgnoreCase))
-                VoiceRecService.Shared.Resume();
-            else if (string.Equals(target, "zwmenu:voicerec:stop", StringComparison.OrdinalIgnoreCase))
-            {
-                VoiceRecWindow.ShowCurrent();
-                VoiceRecService.Shared.StopAndSave();
-            }
-            else if (string.Equals(target, MenuAction.DesktopIconsValue, StringComparison.OrdinalIgnoreCase))
-            {
-                if (!DesktopIcons.TryToggle(out bool hidden, out string error))
-                {
-                    DesktopIcons.Toast(error);
-                    return;
-                }
-
-                MenuStore.RememberDesktopIcons(hidden);
-                DesktopIcons.Toast(hidden ? "Иконки скрыты" : "Иконки на месте");
-            }
-            else if (string.Equals(target, MenuAction.ShelfValue, StringComparison.OrdinalIgnoreCase))
-                ShelfWindow.Toggle();
-            else if (string.Equals(target, MenuAction.WorkshopValue, StringComparison.OrdinalIgnoreCase))
-                WorkshopWindow.ShowCurrent();
-            else if (string.Equals(target, MenuAction.ClockValue, StringComparison.OrdinalIgnoreCase))
-            {
-                ClockHost.Start();
-                ClockHost.OpenClock();
-            }
+            RunOnUi(() => LaunchZwmenu(target));
             return;
         }
+
+        // Хук мыши и клавиатуры сидит на потоке окна. Проверка диска и запуск с этого потока
+        // останавливают ввод на всём компьютере, пока оболочка ищет пропавший файл.
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher != null && dispatcher.CheckAccess())
+        {
+            var copy = action;
+            _ = Task.Run(() =>
+            {
+                try { LaunchOutside(copy); }
+                catch (Exception ex) { RaiseFriendly(copy, ex); }
+            });
+            return;
+        }
+
+        LaunchOutside(action);
+    }
+
+    private static void RunOnUi(Action work)
+    {
+        var app = Application.Current;
+        if (app == null)
+        {
+            work();
+            return;
+        }
+
+        if (app.Dispatcher.CheckAccess())
+            work();
+        else
+            app.Dispatcher.Invoke(work);
+    }
+
+    private static void LaunchZwmenu(string target)
+    {
+        if (string.Equals(target, "zwmenu:workout", StringComparison.OrdinalIgnoreCase))
+            OpenWorkoutWindow();
+        else if (string.Equals(target, MenuAction.ClipboardTranslateValue, StringComparison.OrdinalIgnoreCase))
+            ClipboardTranslateWindow.ShowCurrent();
+        else if (string.Equals(target, MenuAction.EdgeShareValue, StringComparison.OrdinalIgnoreCase))
+            EdgeShareWindow.ShowCurrent();
+        else if (string.Equals(target, MenuAction.SnippetsValue, StringComparison.OrdinalIgnoreCase))
+            SnippetWindow.ShowCurrent();
+        else if (string.Equals(target, MenuAction.VoiceRecValue, StringComparison.OrdinalIgnoreCase))
+            VoiceRecWindow.ShowCurrent();
+        else if (string.Equals(target, "zwmenu:voicerec:start", StringComparison.OrdinalIgnoreCase))
+            VoiceRecWindow.ShowCurrent(startRecording: true);
+        else if (string.Equals(target, "zwmenu:voicerec:pause", StringComparison.OrdinalIgnoreCase))
+            VoiceRecService.Shared.Pause();
+        else if (string.Equals(target, "zwmenu:voicerec:resume", StringComparison.OrdinalIgnoreCase))
+            VoiceRecService.Shared.Resume();
+        else if (string.Equals(target, "zwmenu:voicerec:stop", StringComparison.OrdinalIgnoreCase))
+        {
+            VoiceRecWindow.ShowCurrent();
+            VoiceRecService.Shared.StopAndSave();
+        }
+        else if (string.Equals(target, MenuAction.DesktopIconsValue, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!DesktopIcons.TryToggle(out bool hidden, out string error))
+            {
+                DesktopIcons.Toast(error);
+                return;
+            }
+
+            MenuStore.RememberDesktopIcons(hidden);
+            DesktopIcons.Toast(hidden ? "Иконки скрыты" : "Иконки на месте");
+        }
+        else if (string.Equals(target, MenuAction.ShelfValue, StringComparison.OrdinalIgnoreCase))
+            ShelfWindow.Toggle();
+        else if (string.Equals(target, MenuAction.WorkshopValue, StringComparison.OrdinalIgnoreCase))
+            WorkshopWindow.ShowCurrent();
+        else if (string.Equals(target, MenuAction.ClockValue, StringComparison.OrdinalIgnoreCase))
+        {
+            ClockHost.Start();
+            ClockHost.OpenClock();
+        }
+    }
+
+    private static void LaunchOutside(MenuAction action)
+    {
+        string target = (action.Value ?? "").Trim().Trim('"');
+        if (target.Length == 0)
+            return;
 
         if (MenuAction.IsWebAddress(target) || MenuAction.IsProtocolTarget(target))
         {
@@ -174,27 +217,58 @@ public static class ActionDispatcher
             return;
         }
 
-        // Локальный путь (диск:\..., \\share, относительный с слэшем): проверяем до запуска.
-        if (LooksLikeLocalPath(target))
+        var check = LaunchTarget.Inspect(target, action.Arguments);
+        if (check.TimedOut)
         {
-            if (!File.Exists(target) && !Directory.Exists(target))
-            {
-                RaiseProblem(action,
-                    $"«{action.Label}» не найдено",
-                    "Файл или папка больше не лежит по сохранённому пути. Часто так бывает после переноса программы в другую папку. Укажи новый путь: пункт на колесе обновится.",
-                    target,
-                    canFix: true);
-                return;
-            }
+            RaiseProblem(action,
+                $"«{action.Label}» не открылось",
+                "Диск не ответил вовремя. Запуск отменён, чтобы компьютер не завис. Проверь путь или съёмный диск.",
+                check.BrokenPath ?? target,
+                canFix: true);
+            return;
         }
 
-        // Уже запущено (браузер, Cursor…) — развернуть/на передний план, не плодить второй процесс.
-        // С аргументами (URL, панель управления и т.п.) — всегда новый вызов.
-        // explorer.exe живёт всегда как оболочка: «активировать» его = ничего не открыть.
-        bool hasArgs = !string.IsNullOrWhiteSpace(action.Arguments);
-        if (IsExplorerExe(target))
+        if (check.Missing)
         {
-            string explorerArgs = hasArgs ? action.Arguments.Trim() : "shell:MyComputerFolder";
+            RaiseProblem(action,
+                $"«{action.Label}» не найдено",
+                "Файл или папка больше не лежит по сохранённому пути. Часто так бывает после удаления или переноса программы. Укажи новый путь: пункт на колесе обновится.",
+                check.BrokenPath ?? target,
+                canFix: true);
+            return;
+        }
+
+        string startPath = string.IsNullOrWhiteSpace(check.StartPath) ? target : check.StartPath;
+        string startArgs = check.Arguments ?? "";
+
+        if (MenuAction.IsWebAddress(startPath) || MenuAction.IsProtocolTarget(startPath))
+        {
+            Process.Start(new ProcessStartInfo(startPath) { UseShellExecute = true })?.Dispose();
+            return;
+        }
+
+        if (IsCmdExe(startPath))
+        {
+            try
+            {
+                FolderConsole.Launch(ShellHere.Folder(), action.RunAsAdmin);
+            }
+            catch (Exception ex)
+            {
+                if (ex is System.ComponentModel.Win32Exception win && win.NativeErrorCode == 1223)
+                    return;
+                RaiseFriendly(action, ex);
+            }
+            return;
+        }
+
+        // Уже запущено (браузер, Cursor): развернуть на передний план, не плодить второй процесс.
+        // С аргументами (URL, панель управления и т.п.): всегда новый вызов.
+        // explorer.exe живёт всегда как оболочка: активировать его значит ничего не открыть.
+        bool hasArgs = !string.IsNullOrWhiteSpace(startArgs);
+        if (IsExplorerExe(target) || IsExplorerExe(startPath))
+        {
+            string explorerArgs = hasArgs ? startArgs.Trim() : "shell:MyComputerFolder";
             try
             {
                 Process.Start(new ProcessStartInfo("explorer.exe")
@@ -210,15 +284,17 @@ public static class ActionDispatcher
             return;
         }
 
-        if (!hasArgs && !action.RunAsAdmin && TryActivateRunning(target))
+        if (!hasArgs && !action.RunAsAdmin && TryActivateRunning(startPath))
             return;
 
         try
         {
-            var info = new ProcessStartInfo(target) { UseShellExecute = true };
-            if (hasArgs && AcceptsArguments(target))
-                info.Arguments = action.Arguments;
-            if (action.RunAsAdmin && AcceptsArguments(target))
+            var info = new ProcessStartInfo(startPath) { UseShellExecute = true };
+            if (hasArgs && AcceptsArguments(startPath))
+                info.Arguments = startArgs;
+            if (!string.IsNullOrWhiteSpace(check.WorkingDirectory))
+                info.WorkingDirectory = check.WorkingDirectory;
+            if (action.RunAsAdmin && AcceptsArguments(startPath))
                 info.Verb = "runas";
 
             Process.Start(info)?.Dispose();
@@ -240,8 +316,18 @@ public static class ActionDispatcher
         string exe = (target ?? "").Trim().Trim('"');
         if (exe.Length == 0)
             return false;
-        if (Directory.Exists(exe))
-            return false;
+        if (LaunchTarget.TryProbe(exe, LaunchTarget.ProbeMs, out bool present) && present)
+        {
+            try
+            {
+                if (Directory.Exists(exe))
+                    return false;
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         string ext = Path.GetExtension(exe);
         if (ext.Length > 0 && !ext.Equals(".exe", StringComparison.OrdinalIgnoreCase))
@@ -254,7 +340,7 @@ public static class ActionDispatcher
         string? fullExe = null;
         try
         {
-            if (File.Exists(exe))
+            if (present)
                 fullExe = Path.GetFullPath(exe);
         }
         catch { /* PATH-only вроде notepad.exe */ }
@@ -354,16 +440,21 @@ public static class ActionDispatcher
 
         uint foreThread = GetWindowThreadProcessId(GetForegroundWindow(), out _);
         uint thisThread = GetCurrentThreadId();
-        if (foreThread != 0 && foreThread != thisThread)
-            AttachThreadInput(foreThread, thisThread, true);
+        bool attached = false;
+        try
+        {
+            if (foreThread != 0 && foreThread != thisThread)
+                attached = AttachThreadInput(foreThread, thisThread, true);
 
-        bool ok = SetForegroundWindow(hWnd);
-        BringWindowToTop(hWnd);
-
-        if (foreThread != 0 && foreThread != thisThread)
-            AttachThreadInput(foreThread, thisThread, false);
-
-        return ok || GetForegroundWindow() == hWnd;
+            bool ok = SetForegroundWindow(hWnd);
+            BringWindowToTop(hWnd);
+            return ok || GetForegroundWindow() == hWnd;
+        }
+        finally
+        {
+            if (attached)
+                AttachThreadInput(foreThread, thisThread, false);
+        }
     }
 
     private const int SwRestore = 9;
@@ -411,7 +502,7 @@ public static class ActionDispatcher
     private static void RaiseFriendly(MenuAction action, Exception ex)
     {
         string raw = ex.Message ?? "";
-        bool missing = IsMissingFileError(raw) || action.PathMissing;
+        bool missing = IsMissingFileError(raw) || LaunchTarget.IsGone(action.Value);
         string path = (action.Value ?? "").Trim();
 
         if (missing)
@@ -528,7 +619,8 @@ public static class ActionDispatcher
         return ext.Equals(".exe", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".bat", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".cmd", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase);
+            || ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".url", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void SendShortcut(string shortcut)

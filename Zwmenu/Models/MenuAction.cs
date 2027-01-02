@@ -256,10 +256,18 @@ public sealed class MenuAction: INotifyPropertyChanged
         Task.Run(() =>
         {
             bool missing;
-            try { missing = !File.Exists(value) && !Directory.Exists(value); }
+            try { missing = Zwmenu.Services.LaunchTarget.IsGone(value); }
             catch { missing = false; }
-            if (string.Equals(_missingKey, key, StringComparison.Ordinal))
-                _missingState = missing ? 1 : 2;
+            if (!string.Equals(_missingKey, key, StringComparison.Ordinal))
+                return;
+            _missingState = missing ? 1 : 2;
+            if (!missing)
+                return;
+            var app = System.Windows.Application.Current;
+            if (app?.Dispatcher != null && !app.Dispatcher.CheckAccess())
+                app.Dispatcher.BeginInvoke(() => OnChanged(nameof(PathMissing)));
+            else
+                OnChanged(nameof(PathMissing));
         });
     }
 

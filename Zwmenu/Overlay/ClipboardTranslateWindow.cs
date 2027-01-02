@@ -134,6 +134,13 @@ public sealed class ClipboardTranslateWindow : Window
 
     public static void ShowCurrent()
     {
+        var app = System.Windows.Application.Current;
+        if (app != null && !app.Dispatcher.CheckAccess())
+        {
+            app.Dispatcher.Invoke(ShowCurrent);
+            return;
+        }
+
         string text;
         try
         {

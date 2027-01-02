@@ -920,19 +920,24 @@ public partial class SettingsWindow: Window
             return;
         }
 
-        string? error = null;
-        void OnFailed(object? _, string message) => error = message;
-        ActionDispatcher.ActionFailed += OnFailed;
-        try
+        var edited = Edited;
+        Note("Проверяю запуск.");
+        _ = Task.Run(() =>
         {
-            ActionDispatcher.Execute(Edited);
-        }
-        finally
-        {
-            ActionDispatcher.ActionFailed -= OnFailed;
-        }
+            string? error = null;
+            void OnFailed(object? _, string message) => error = message;
+            ActionDispatcher.ActionFailed += OnFailed;
+            try
+            {
+                ActionDispatcher.Execute(edited);
+            }
+            finally
+            {
+                ActionDispatcher.ActionFailed -= OnFailed;
+            }
 
-        Note(error ?? $"«{Edited.Label}» открыто.");
+            Dispatcher.BeginInvoke(() => Note(error ?? $"«{edited.Label}» открыто."));
+        });
     }
 
     private void OnAddChild(object sender, RoutedEventArgs e)

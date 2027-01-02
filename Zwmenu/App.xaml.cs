@@ -70,6 +70,7 @@ public partial class App: Application
                 ClockMath.SelfCheck();
                 ProxySocks.SelfCheck();
                 EdgeLayout.SelfCheck();
+                LaunchTarget.SelfCheck();
                 File.WriteAllText(report, "ok");
                 Environment.Exit(0);
             }
@@ -343,8 +344,9 @@ public partial class App: Application
 
         if (_pathFix != null)
         {
-            _pathFix.Activate();
-            return;
+            try { _pathFix.Close(); }
+            catch { /* окно уже закрывается */ }
+            _pathFix = null;
         }
 
         if (_launcher == null)

@@ -138,11 +138,10 @@ public sealed class LauncherService: IDisposable
         if (string.IsNullOrWhiteSpace(live.Label) || live.Label == "Новый пункт")
             live.Label = Path.GetFileNameWithoutExtension(newPath);
         live.IconPath = "";
-        AppIconService.EnsureIcon(live);
 
         try
         {
-            MenuStore.Save(_actions);
+            MenuStore.Save(_actions, ensureIcons: false);
             ReloadFromDisk();
             return true;
         }
@@ -334,10 +333,34 @@ public sealed class LauncherService: IDisposable
     public void ReloadFromDisk()
     {
         CloseMenu();
-        ApplyConfig(MenuStore.Load());
+        ApplyConfig(MenuStore.Load(prepareIcons: false));
         EnsureMenuBuilt();
         ApplyMiddleClickSettings();
         ConfigChanged?.Invoke(this, EventArgs.Empty);
+
+        var actions = _actions;
+        _ = Task.Run(() =>
+        {
+            try { MenuStore.PrepareIcons(actions); }
+            catch { /* иконки подтянутся при следующем прогреве */ }
+            try
+            {
+                _dispatcher.BeginInvoke(() =>
+                {
+                    if (_disposed || !ReferenceEquals(_actions, actions))
+                        return;
+                    _menuDirty = true;
+                    if (_menu is not { IsMenuOpen: true })
+                        EnsureMenuBuilt();
+                    RingImageCache.WarmActions(actions);
+                    ConfigChanged?.Invoke(this, EventArgs.Empty);
+                });
+            }
+            catch
+            {
+                // диспетчер уже закрыт
+            }
+        });
     }
 
     private void ApplyConfig(MenuLoadResult result)
