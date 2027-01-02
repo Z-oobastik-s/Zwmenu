@@ -264,33 +264,9 @@ public sealed class ShelfWindow : Window
         };
     }
 
-    public static void Toggle()
-    {
-        var window = Ensure();
-        if (window.IsVisible)
-        {
-            window._wantOpen = false;
-            window.Hide();
-            window._game.Stop();
-            window.StoreOpen(false);
-            return;
-        }
+    public static void Toggle() => ShelfDock.Toggle();
 
-        window._wantOpen = true;
-        window.StoreOpen(true);
-        window.ApplyPresence();
-        if (!window.IsVisible && GameFocus.IsPlaying())
-            DesktopIcons.Toast("Полка спрятана, пока идёт игра");
-    }
-
-    public static void Restore()
-    {
-        if (!ShelfFiles.LoadPrefs().Open)
-            return;
-        var window = Ensure();
-        window._wantOpen = true;
-        window.ApplyPresence();
-    }
+    public static void Restore() => ShelfDock.Restore();
 
     private static ShelfWindow Ensure()
     {
@@ -374,26 +350,7 @@ public sealed class ShelfWindow : Window
         }
     }
 
-    public static void ApplyLook()
-    {
-        var window = _current;
-        if (window == null)
-            return;
-        if (!window.IsVisible)
-        {
-            window.ReadLook();
-            return;
-        }
-
-        var prefs = ShelfFiles.CurrentLook();
-        bool order = prefs.Sort != window._sort
-            || prefs.Layout != window._layout
-            || !string.Equals(prefs.KindOrder, window._kindOrder, StringComparison.Ordinal);
-        if (order)
-            window.Refresh();
-        else
-            window.Fit();
-    }
+    public static void ApplyLook() => ShelfDock.ApplyLook();
 
     private void OnShelfWheel(object sender, MouseWheelEventArgs e)
     {

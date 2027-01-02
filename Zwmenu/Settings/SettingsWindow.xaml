@@ -1031,203 +1031,40 @@
                 </Grid.RowDefinitions>
                 <TextBlock Text="Полка" Style="{StaticResource PageTitle}"/>
                 <Grid Grid.Row="1">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*" MinHeight="240"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="10"/>
-                        <ColumnDefinition Width="300"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="280"/>
                     </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Text="Вид" Style="{StaticResource CardTitle}"/>
-                            <UniformGrid x:Name="ShelfLayoutGrid" Columns="6">
-                                <Button x:Name="ShelfLayShelf" Style="{StaticResource ChipButton}" Tag="0" Click="OnShelfLayout" Content="Полка"/>
-                                <Button x:Name="ShelfLayDock" Style="{StaticResource ChipButton}" Tag="1" Click="OnShelfLayout" Content="Док"/>
-                                <Button x:Name="ShelfLayColumn" Style="{StaticResource ChipButton}" Tag="2" Click="OnShelfLayout" Content="Колонка"/>
-                                <Button x:Name="ShelfLayGroups" Style="{StaticResource ChipButton}" Tag="3" Click="OnShelfLayout" Content="Группы"/>
-                                <Button x:Name="ShelfLayRibbon" Style="{StaticResource ChipButton}" Tag="4" Click="OnShelfLayout" Content="Лента"/>
-                                <Button x:Name="ShelfLayList" Style="{StaticResource ChipButton}" Tag="5" Click="OnShelfLayout" Content="Список"/>
-                                <Button x:Name="ShelfLayRail" Style="{StaticResource ChipButton}" Tag="6" Click="OnShelfLayout" Content="Рельс"/>
-                                <Button x:Name="ShelfLayPoster" Style="{StaticResource ChipButton}" Tag="7" Click="OnShelfLayout" Content="Плакаты"/>
-                                <Button x:Name="ShelfLayChips" Style="{StaticResource ChipButton}" Tag="8" Click="OnShelfLayout" Content="Фишки"/>
-                                <Button x:Name="ShelfLayIslands" Style="{StaticResource ChipButton}" Tag="9" Click="OnShelfLayout" Content="Острова"/>
-                                <Button x:Name="ShelfLayTop" Style="{StaticResource ChipButton}" Tag="10" Click="OnShelfLayout" Content="Сверху"/>
-                                <Button x:Name="ShelfLayCenter" Style="{StaticResource ChipButton}" Tag="11" Click="OnShelfLayout" Content="Центр"/>
-                                <Button x:Name="ShelfLayCover" Style="{StaticResource ChipButton}" Tag="12" Click="OnShelfLayout" Content="Обложка"/>
-                                <Button x:Name="ShelfLayCinema" Style="{StaticResource ChipButton}" Tag="13" Click="OnShelfLayout" Content="Кино"/>
-                                <Button x:Name="ShelfLayFan" Style="{StaticResource ChipButton}" Tag="14" Click="OnShelfLayout" Content="Колода"/>
-                                <Button x:Name="ShelfLayRing" Style="{StaticResource ChipButton}" Tag="15" Click="OnShelfLayout" Content="Кольцо"/>
-                                <Button x:Name="ShelfLayThrone" Style="{StaticResource ChipButton}" Tag="16" Click="OnShelfLayout" Content="Трон"/>
-                            </UniformGrid>
-                            <TextBlock x:Name="ShelfLayoutHint" Margin="0,6,0,0" Opacity="0.62" FontSize="12" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0,0,0,8">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="Как устроена" Style="{StaticResource CardTitle}"/>
+                                <TextBlock TextWrapping="Wrap" Opacity="0.78" FontSize="13" Margin="0,0,0,8"
+                                           Text="Папки стоят жемчужинами слева. Типы файлов лежат дугой внизу. Наведение открывает веер кругов, ещё одно наведение показывает круглое превью."/>
+                                <TextBlock TextWrapping="Wrap" Opacity="0.62" FontSize="12"
+                                           Text="Файлы читаются только когда нужны. Эскизы маленькие и хранятся в памяти. На слабом компьютере полка почти не грузит процессор, пока на неё не навели."/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="Поведение" Style="{StaticResource CardTitle}"/>
+                                <CheckBox x:Name="ShelfHideGameBox" Margin="0,4,0,0" Content="Прятать во время игры" Click="OnShelfClick"/>
+                                <CheckBox x:Name="ShelfAboveBox" Margin="0,8,0,0" Content="Поверх остальных окон" Click="OnShelfClick"/>
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="ShelfReset" Content="Вернуть вид полки" HorizontalAlignment="Left" MinWidth="148" Click="OnShelfReset"/>
+                    </StackPanel>
+                    <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Top" Text="Образец" Style="{StaticResource CardTitle}"/>
-                            <TextBlock x:Name="ShelfPreviewNote" DockPanel.Dock="Bottom" Margin="0,6,0,0" Opacity="0.7" FontSize="12" TextWrapping="Wrap"/>
-                            <Border Background="#FF0D0F13" CornerRadius="10" ClipToBounds="True" MinHeight="108">
-                                <Viewbox Margin="10" Stretch="Uniform">
-                                    <WrapPanel x:Name="ShelfPreview" Orientation="Horizontal"/>
-                                </Viewbox>
+                            <TextBlock x:Name="ShelfPreviewNote" DockPanel.Dock="Bottom" Margin="0,8,0,0" Opacity="0.7" FontSize="12" TextWrapping="Wrap"
+                                       Text="Слева папки, снизу типы. Веер и превью появляются у курсора."/>
+                            <Border Background="#FF0D0F13" CornerRadius="10" ClipToBounds="True" MinHeight="180">
+                                <Canvas x:Name="ShelfPreview" Width="240" Height="180"/>
                             </Border>
                         </DockPanel>
                     </Border>
-                </Grid>
-
-                <Grid Grid.Row="1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="10"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="10"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="Порядок" Style="{StaticResource CardTitle}"/>
-                            <ComboBox x:Name="ShelfSortCombo" DockPanel.Dock="Top" HorizontalAlignment="Stretch"
-                                      SelectionChanged="OnShelfSort"/>
-                            <TextBlock DockPanel.Dock="Top" Text="Очередь типов" Style="{StaticResource FieldLabel}" Margin="0,8,0,4"/>
-                            <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="0,6,0,0">
-                                <Button x:Name="ShelfKindUp" Content="Выше" Margin="0,0,4,0" Click="OnShelfKindUp"/>
-                                <Button x:Name="ShelfKindDown" Content="Ниже" Margin="4,0,0,0" Click="OnShelfKindDown"/>
-                            </UniformGrid>
-                            <ListBox x:Name="ShelfKindList" Background="#FF0D0F13" BorderBrush="#FF2A313A">
-                                <ListBox.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Columns="2"/>
-                                    </ItemsPanelTemplate>
-                                </ListBox.ItemsPanel>
-                            </ListBox>
-                        </DockPanel>
-                    </Border>
-                    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Text="Значки" Style="{StaticResource CardTitle}"/>
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock DockPanel.Dock="Left" Width="92" VerticalAlignment="Center" FontSize="13" Text="Размер"/>
-                                <TextBlock x:Name="ShelfIconLabel" DockPanel.Dock="Right" Width="36" TextAlignment="Right"
-                                           VerticalAlignment="Center" FontSize="13" Text="64"/>
-                                <Slider x:Name="ShelfIconSlider" Minimum="32" Maximum="96" TickFrequency="2"
-                                        IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
-                            </DockPanel>
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock DockPanel.Dock="Left" Width="92" VerticalAlignment="Center" FontSize="13" Text="Отступ"/>
-                                <TextBlock x:Name="ShelfGapLabel" DockPanel.Dock="Right" Width="36" TextAlignment="Right"
-                                           VerticalAlignment="Center" FontSize="13" Text="8"/>
-                                <Slider x:Name="ShelfGapSlider" Minimum="0" Maximum="32" TickFrequency="1"
-                                        IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
-                            </DockPanel>
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock DockPanel.Dock="Left" Width="92" VerticalAlignment="Center" FontSize="13" Text="Скругление"/>
-                                <TextBlock x:Name="ShelfRadiusLabel" DockPanel.Dock="Right" Width="36" TextAlignment="Right"
-                                           VerticalAlignment="Center" FontSize="13" Text="16"/>
-                                <Slider x:Name="ShelfRadiusSlider" Minimum="0" Maximum="36" TickFrequency="1"
-                                        IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
-                            </DockPanel>
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock DockPanel.Dock="Left" Width="92" VerticalAlignment="Center" FontSize="13" Text="Плотность"/>
-                                <TextBlock x:Name="ShelfPlateLabel" DockPanel.Dock="Right" Width="36" TextAlignment="Right"
-                                           VerticalAlignment="Center" FontSize="13" Text="94"/>
-                                <Slider x:Name="ShelfPlateSlider" Minimum="15" Maximum="100" TickFrequency="1"
-                                        IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
-                            </DockPanel>
-                            <CheckBox x:Name="ShelfNamesBox" Margin="0,4,0,0" Content="Показывать имена" Click="OnShelfClick"/>
-                            <DockPanel Margin="0,8,0,0">
-                                <TextBlock DockPanel.Dock="Left" Width="92" VerticalAlignment="Center" FontSize="13" Text="Имя"/>
-                                <TextBlock x:Name="ShelfNameSizeLabel" DockPanel.Dock="Right" Width="36" TextAlignment="Right"
-                                           VerticalAlignment="Center" FontSize="13" Text="12"/>
-                                <Slider x:Name="ShelfNameSizeSlider" Minimum="9" Maximum="18" TickFrequency="1"
-                                        IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
-                            </DockPanel>
-                        </StackPanel>
-                    </Border>
-                    <Border Grid.Column="4" Style="{StaticResource Card}" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Text="Место на экране" Style="{StaticResource CardTitle}"/>
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock DockPanel.Dock="Left" Width="92" VerticalAlignment="Center" FontSize="13" Text="Ширина"/>
-                                <TextBlock x:Name="ShelfWidthLabel" DockPanel.Dock="Right" Width="44" TextAlignment="Right"
-                                           VerticalAlignment="Center" FontSize="13" Text="100%"/>
-                                <Slider x:Name="ShelfWidthSlider" Minimum="40" Maximum="100" TickFrequency="5"
-                                        IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
-                            </DockPanel>
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock DockPanel.Dock="Left" Width="92" VerticalAlignment="Center" FontSize="13" Text="Рядов видно"/>
-                                <TextBlock x:Name="ShelfRowsLabel" DockPanel.Dock="Right" Width="44" TextAlignment="Right"
-                                           VerticalAlignment="Center" FontSize="13" Text="3"/>
-                                <Slider x:Name="ShelfRowsSlider" Minimum="1" Maximum="6" TickFrequency="1"
-                                        IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
-                            </DockPanel>
-                            <DockPanel Margin="0,0,0,8">
-                                <TextBlock DockPanel.Dock="Left" Width="92" VerticalAlignment="Center" FontSize="13" Text="В ряду"/>
-                                <TextBlock x:Name="ShelfColumnsLabel" DockPanel.Dock="Right" Width="44" TextAlignment="Right"
-                                           VerticalAlignment="Center" FontSize="13" Text="авто"/>
-                                <Slider x:Name="ShelfColumnsSlider" Minimum="0" Maximum="24" TickFrequency="1"
-                                        IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
-                            </DockPanel>
-                            <TextBlock Text="Выравнивание" Style="{StaticResource FieldLabel}"/>
-                            <WrapPanel Margin="0,0,0,8">
-                                <Button x:Name="ShelfAlignLeft" Tag="0" Content="Слева" MinWidth="68" Margin="0,0,4,4" Click="OnShelfAlign"/>
-                                <Button x:Name="ShelfAlignCenter" Tag="1" Content="Центр" MinWidth="68" Margin="0,0,4,4" Click="OnShelfAlign"/>
-                                <Button x:Name="ShelfAlignRight" Tag="2" Content="Справа" MinWidth="68" Margin="0,0,4,4" Click="OnShelfAlign"/>
-                            </WrapPanel>
-                            <CheckBox x:Name="ShelfBottomAuto" Content="Отступ снизу сам" Click="OnShelfClick"/>
-                            <DockPanel Margin="0,8,0,0">
-                                <TextBlock DockPanel.Dock="Left" Width="92" VerticalAlignment="Center" FontSize="13" Text="От низа"/>
-                                <TextBlock x:Name="ShelfBottomLabel" DockPanel.Dock="Right" Width="44" TextAlignment="Right"
-                                           VerticalAlignment="Center" FontSize="13" Text="0"/>
-                                <Slider x:Name="ShelfBottomSlider" Minimum="0" Maximum="200" TickFrequency="2"
-                                        IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
-                            </DockPanel>
-                        </StackPanel>
-                    </Border>
-                </Grid>
-
-                <Grid Grid.Row="2">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="10"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="10"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Card}" Margin="0">
-                        <StackPanel>
-                            <TextBlock Text="Много значков" Style="{StaticResource CardTitle}"/>
-                            <UniformGrid Columns="3">
-                                <Button x:Name="ShelfScrollFit" Tag="0" Content="Ужать" Margin="0,0,4,0" Click="OnShelfScroll"/>
-                                <Button x:Name="ShelfScrollX" Tag="1" Content="Вбок" Margin="2,0,2,0" Click="OnShelfScroll"/>
-                                <Button x:Name="ShelfScrollY" Tag="2" Content="Вниз" Margin="4,0,0,0" Click="OnShelfScroll"/>
-                            </UniformGrid>
-                            <TextBlock x:Name="ShelfScrollHint" Margin="0,6,0,0" Opacity="0.55" FontSize="12" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
-                        <StackPanel>
-                            <TextBlock Text="Отклик" Style="{StaticResource CardTitle}"/>
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock DockPanel.Dock="Left" Width="80" VerticalAlignment="Center" FontSize="13" Text="Наведение"/>
-                                <TextBlock x:Name="ShelfHoverLabel" DockPanel.Dock="Right" Width="44" TextAlignment="Right"
-                                           VerticalAlignment="Center" FontSize="13" Text="120%"/>
-                                <Slider x:Name="ShelfHoverSlider" Minimum="100" Maximum="160" TickFrequency="5"
-                                        IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnShelfSlider"/>
-                            </DockPanel>
-                            <CheckBox x:Name="ShelfPressBox" Margin="0,2,0,0" Content="Вдавливать при нажатии" Click="OnShelfClick"/>
-                            <CheckBox x:Name="ShelfHideGameBox" Margin="0,6,0,0" Content="Прятать во время игры" Click="OnShelfClick"/>
-                            <CheckBox x:Name="ShelfAboveBox" Margin="0,6,0,0" Content="Поверх остальных окон" Click="OnShelfClick"/>
-                        </StackPanel>
-                    </Border>
-                    <Button x:Name="ShelfReset" Grid.Column="4" Content="Вернуть вид полки"
-                            VerticalAlignment="Center" Margin="0,0,0,0" MinWidth="148"
-                            Click="OnShelfReset"/>
-                </Grid>
                 </Grid>
             </Grid>
             </ScrollViewer>

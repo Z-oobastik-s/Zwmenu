@@ -71,6 +71,8 @@ public partial class App: Application
                 ProxySocks.SelfCheck();
                 EdgeLayout.SelfCheck();
                 LaunchTarget.SelfCheck();
+                ShelfKind.SelfCheck();
+                ShelfDock.SelfCheck();
                 File.WriteAllText(report, "ok");
                 Environment.Exit(0);
             }

@@ -2113,8 +2113,6 @@ public partial class SettingsWindow: Window
     private void FitDensePages()
     {
         double wide = ActualWidth;
-        if (ShelfLayoutGrid != null)
-            ShelfLayoutGrid.Columns = wide >= 1180 ? 6 : wide >= 980 ? 4 : 3;
         if (RingLookGrid != null)
             RingLookGrid.Columns = wide >= 1100 ? 2 : 1;
 

@@ -45,7 +45,11 @@ static class CursorKeep
         if (sender is not Window window
             || sender is ScreenshotOverlayWindow
             || sender is DeskPetWindow
-            || sender is ShelfWindow)
+            || sender is ShelfWindow
+            || sender is ShelfDockWindow
+            || sender is ShelfFanWindow
+            || sender is ShelfPeekWindow
+            || sender is ShelfBinWindow)
             return;
         if (!Watched.Add(window))
             return;

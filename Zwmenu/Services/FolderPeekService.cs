@@ -35,6 +35,16 @@ public static class FolderPeekService
         return true;
     }
 
+    public static void Forget(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder))
+            return;
+        try { ListCache.TryRemove(Path.GetFullPath(folder), out _); }
+        catch { /* путь уже не нужен */ }
+    }
+
+    public static void ForgetAll() => ListCache.Clear();
+
     public static IReadOnlyList<FolderPeekEntry> List(string folder, int max = 36)
     {
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))

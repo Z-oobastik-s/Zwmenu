@@ -17,7 +17,7 @@ static class DeskLayer
     const uint GwOwner = 4;
     const uint Swp = 0x0001 | 0x0002 | 0x0010;
 
-    static readonly IntPtr[] Owned = new IntPtr[8];
+    static readonly IntPtr[] Owned = new IntPtr[16];
     [ThreadStatic] static StringBuilder? ClassBuf;
 
     /// <summary>Полка и зверёк. Их самих в расчёт не берём, иначе прячемся сами под себя.</summary>
